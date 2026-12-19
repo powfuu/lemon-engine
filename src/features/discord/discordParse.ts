@@ -34,9 +34,9 @@ export function parseMessages(json: string): DMessage[] {
     .sort((a, b) => a.at - b.at);
 }
 
-/** Read-only invite: View Channels (1024) + Read Message History (65536). */
+/** Invite with View Channel, Send Messages and Read Message History. */
 export const inviteUrl = (botId: string) =>
-  `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(botId)}&scope=bot&permissions=${1024 + 65536}`;
+  `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(botId)}&scope=bot&permissions=${1024 + 2048 + 65536}`;
 
 export interface DGuild { id: string; name: string }
 

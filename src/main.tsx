@@ -9,11 +9,20 @@ import { useGodot } from "./features/godot/godotStore";
 import { useDiscord } from "./features/discord/discord";
 import { useRuleLibrary } from "./features/agentConfig/library";
 import { initTheme } from "./features/theme/applyTheme";
+import { isTauri } from "./lib/platform";
 import { flushPendingWrites } from "./services/persistence";
 import "./styles/index.css";
 
+import { invoke } from "@tauri-apps/api/core";
+
+const showStartupStatus = (message: string) => {
+  if (isTauri) void invoke("startup_status", { message }).catch(console.error);
+};
+const minimumStartup = new Promise<void>((resolve) => window.setTimeout(resolve, isTauri ? 4400 : 0));
+
+showStartupStatus("Cargando tus preferencias…");
 // Load persisted state before the first render so the UI never flashes defaults.
-await Promise.all([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary].map((s) => s.persist.rehydrate()));
+await Promise.allSettled([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary].map((s) => s.persist.rehydrate()));
 initTheme();
 // Discord: reconnect silently with the token saved in the keyring (never read by the UI).
 void import("./services/secrets").then(({ secretPresent }) =>
@@ -21,6 +30,24 @@ void import("./services/secrets").then(({ secretPresent }) =>
 ).catch((e) => useDiscord.setState({ error: String(e) }));
 // Install Godot + export templates in the background on first launch.
 void import("./features/installer/installer").then((m) => m.ensureGodot().catch(() => undefined));
+
+const libraryState = useLibrary.getState();
+showStartupStatus(libraryState.roots.length ? "Buscando tus proyectos…" : "Preparando el espacio de trabajo…");
+const preparation = Promise.allSettled([
+  isTauri ? libraryState.scan() : undefined,
+  document.fonts?.load('600 16px "Inter Variable"'),
+]);
+// Let a slow disk or network folder finish in the background after the splash.
+const waitForPreparation = new Promise<void>((resolve) => {
+  const timeout = window.setTimeout(resolve, 5500);
+  void preparation.then(() => {
+    window.clearTimeout(timeout);
+    showStartupStatus("Preparando el espacio de trabajo…");
+    resolve();
+  });
+});
+await Promise.all([minimumStartup, waitForPreparation]);
+
 window.addEventListener("beforeunload", () => void flushPendingWrites());
 // macOS WebKit adds its own autocorrect / inline-prediction bubbles ("Jorge ×") to text fields.
 // They don't belong in an editor: switch them off on every input and textarea as it gets focus.

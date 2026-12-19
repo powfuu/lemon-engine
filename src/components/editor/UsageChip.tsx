@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ExternalLink, Gauge } from "lucide-react";
+import { ExternalLink, Gauge, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { codex, type CodexLimits, type LimitWindow } from "../../services/codex";
@@ -40,6 +40,7 @@ export function UsageChip() {
   const busyCount = useChats((s) => Object.values(s.threads).filter((t) => t.busy).length);
   const [limits, setLimits] = useState<CodexLimits | null>(null);
   const [open, setOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   useOverlay(open); // the native/integrated game is drawn above the page: let it step aside
   useEffect(() => {
     if (!isTauri) return;
@@ -48,6 +49,10 @@ export function UsageChip() {
     const t = window.setInterval(load, 30_000);
     return () => window.clearInterval(t);
   }, [busyCount]);
+  const refresh = async () => {
+    setRefreshing(true);
+    try { setLimits(await codex.limits()); } finally { setRefreshing(false); }
+  };
   const p = limits?.primary;
   const label = engine === "codex" ? (p ? `${limits?.plan ? `${limits.plan[0]!.toUpperCase()}${limits.plan.slice(1)} · ` : ""}${Math.round(p.usedPercent)} %` : "ChatGPT") : "API";
 
@@ -68,7 +73,7 @@ export function UsageChip() {
             className="absolute bottom-7 left-0 z-50 w-72 rounded-xl bg-surface/95 p-3.5 font-sans tracking-normal shadow-pop backdrop-blur-xl"
           >
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[12.5px] font-semibold text-fg">Consumo</span>
+              <div className="flex items-center gap-2"><span className="text-[12.5px] font-semibold text-fg">Consumo</span><button type="button" title="Actualizar consumo" aria-label="Actualizar consumo" onClick={() => void refresh()} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={refreshing ? "animate-spin" : undefined} /></button></div>
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">{engine === "codex" ? `ChatGPT${limits?.plan ? ` ${limits.plan}` : ""} · Codex` : "API key de OpenAI"}</span>
             </div>
             {limits?.primary || limits?.secondary ? (

@@ -68,11 +68,11 @@ El agente funciona como Claude Code CLI: lista, lee, busca, escribe, edita y bor
 
 ## Bot de Discord
 
-Solo lectura (la app nunca envía nada).
+La pestaña Discord permite leer canales de texto y publicar mensajes con la identidad del bot.
 
 1. discord.com/developers → New Application → Bot.
 2. Activa **Message Content Intent**.
-3. OAuth2 → URL Generator: scope `bot`, permisos View Channels + Read Message History; abre la URL e invita el bot a tu servidor.
+3. OAuth2 → URL Generator: scope `bot`, permisos View Channel, Send Messages y Read Message History. Si el bot ya está en el servidor, habilita esos permisos para su rol en los canales correspondientes.
 4. Copia el ID del servidor (Ajustes de Discord → Avanzado → Modo desarrollador → clic derecho en el servidor → Copiar ID).
 5. Pega el token del bot y el ID en Ajustes.
 
@@ -96,6 +96,6 @@ Verificado el 2026-12-18 en macOS (Apple Silicon): `npm run typecheck`, `npm tes
 Límites conocidos:
 
 - No hay recarga en caliente real de GDScript: el panel Juego re-exporta a HTML5 (modo web) o relanza Godot (modo nativo) al guardar.
-- Discord se consulta por sondeo (polling), solo lectura.
+- Discord actualiza el historial por sondeo y permite enviar mensajes de texto.
 - Los comandos del agente no están aislados más allá del `cwd`.
 - Deshacer depende de objetos git, que git conserva unas 2 semanas.

@@ -1,5 +1,5 @@
-//! Read-only Discord access. The bot token lives in the OS keyring (`secret_get("discord")`) and is
-//! never sent to the frontend. Only allowlisted GET routes exist; attachments are proxied from the
+//! Discord bot access. The bot token lives in the OS keyring (`secret_get("discord")`) and is
+//! never sent to the frontend. Reads use allowlisted routes; attachments are proxied from the
 //! Discord CDN (https + host allowlist, 10 MB cap) as data URLs.
 use base64::Engine;
 use std::sync::OnceLock;
@@ -106,13 +106,15 @@ pub struct BotInfo {
     pub name: String,
     /// Bot user id = application (client) id, used for the invite link.
     pub id: String,
+    pub avatar_url: String,
 }
 
 /// Bot name/id from a `/users/@me` body.
 pub fn bot_info(body: &str) -> Result<BotInfo, String> {
     let v: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
     let id = v["id"].as_str().filter(|s| is_id(s)).ok_or("Respuesta de Discord sin id")?.to_string();
-    Ok(BotInfo { name: v["username"].as_str().unwrap_or("bot").to_string(), id })
+    let avatar_url = v["avatar"].as_str().map(|hash| format!("https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=128")).unwrap_or_else(|| "https://cdn.discordapp.com/embed/avatars/0.png".into());
+    Ok(BotInfo { name: v["username"].as_str().unwrap_or("bot").to_string(), id, avatar_url })
 }
 
 /// Validates the token already in the keyring (it never leaves Rust) and returns the bot.
@@ -138,6 +140,33 @@ pub async fn discord_get(path: String) -> Result<String, String> {
         return Err(format!("Discord respondió {}", res.status()));
     }
     res.text().await.map_err(|e| e.to_string())
+}
+
+/// Publishes text from the channel composer as the configured bot.
+#[tauri::command]
+pub async fn discord_send_message(channel_id: String, content: String) -> Result<String, String> {
+    if !is_id(&channel_id) {
+        return Err("Canal de Discord no válido".into());
+    }
+    let content = content.trim();
+    if content.is_empty() || content.encode_utf16().count() > 2000 {
+        return Err("Escribe un mensaje de entre 1 y 2000 caracteres".into());
+    }
+    let token = secret_get("discord").ok_or("Discord no está conectado")?;
+    let body = serde_json::json!({ "content": content, "allowed_mentions": { "parse": [] } });
+    let res = client()
+        .post(format!("{API}/channels/{channel_id}/messages"))
+        .header("Authorization", format!("Bot {token}"))
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send().await.map_err(|e| e.to_string())?;
+    match res.status().as_u16() {
+        200..=299 => res.text().await.map_err(|e| e.to_string()),
+        401 => Err("Token de bot inválido".into()),
+        403 => Err("El bot necesita el permiso Enviar mensajes en este canal".into()),
+        429 => Err("Discord está limitando los envíos. Intenta de nuevo en unos segundos.".into()),
+        _ => Err(format!("Discord respondió {}", res.status())),
+    }
 }
 
 /// A CDN attachment as a data: URL. Capped at 10 MB.

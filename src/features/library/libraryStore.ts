@@ -58,7 +58,10 @@ export const useLibrary = create<LibraryState>()(
       },
       setSort: (sort) => set({ sort }),
       open: (path) => set((s) => ({ current: path, opened: { ...s.opened, [path]: Date.now() } })),
-      close: () => set({ current: null }),
+      close: () => {
+        set({ current: null });
+        void get().scan();
+      },
       createProject: async (name) => {
         const parent = get().roots[0] ?? (await openDialog({ directory: true, title: "Carpeta donde crear el proyecto" }));
         if (typeof parent !== "string") return;

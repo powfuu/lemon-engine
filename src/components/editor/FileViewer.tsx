@@ -7,11 +7,10 @@ import { AnimationEditor } from "../studio/AnimationEditor";
 import { SheetPlayer, analyzeSheet } from "../studio/SheetPlayer";
 import { ImageViewer } from "./ImageViewer";
 import { assetUrl, loadImage } from "../../features/studio/assets";
-import { isTauri } from "../../lib/platform";
 
 const IMAGE: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", bmp: "image/bmp" };
 const AUDIO: Record<string, string> = { ogg: "audio/ogg", wav: "audio/wav", mp3: "audio/mpeg" };
-const BINARY = /\.(import|ttf|otf|zip|exe|dll|so|dylib|pck|res|scn|glb|fbx|blend)$/i;
+const BINARY = /\.(import|ttf|otf|zip|exe|dll|so|dylib|pck|res|scn|glb|fbx|blend|docx|xlsx|pptx)$/i;
 
 /** Read-only preview of a project file: images (pixel-art friendly), audio, Markdown/code as text. */
 export function FileViewer({ root, file }: { root: string; file: string }) {
@@ -23,9 +22,12 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
   useEffect(() => {
     const roots = { game: root, studio: null };
     const mime = IMAGE[ext] ?? AUDIO[ext];
-    // Images/audio stream from disk via the asset protocol (no base64 over IPC).
-    if (mime && isTauri) setState({ url: assetUrl(root, file) });
-    else if (mime) fs.readBase64(roots, file).then((b) => setState({ url: `data:${mime};base64,${b}` }), (e) => setState({ error: String(e) }));
+    // Load media through the project protocol, with the scoped file reader as a fallback.
+    if (mime || ext === "pdf") {
+      void assetUrl(root, file).catch(() => "").then(async (url) => url ||
+        `data:${mime ?? "application/pdf"};base64,${await fs.readBase64(roots, file)}`
+      ).then((url) => setState({ url }), (e) => setState({ error: String(e) }));
+    }
     else if (BINARY.test(file)) setState({ error: "Archivo binario: ábrelo con su aplicación." });
     else fs.read(roots, file).then((r) => setState({ text: r.text }), (e) => setState({ error: String(e) }));
   }, [root, file, ext]);
@@ -56,6 +58,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
             <ImageViewer
               src={state.url}
               alt={file}
+              onError={() => setState({ error: "No se pudo cargar la imagen. Puedes abrirla con la app del sistema." })}
               onSize={(sz) => {
                 setNat(sz);
                 // Sprite sheets open straight into the animation player.
@@ -63,6 +66,8 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
               }}
             />
           </div>
+        ) : state.url && ext === "pdf" ? (
+          <iframe title={file} src={state.url} className="h-full w-full border-0 bg-white" />
         ) : state.url ? (
           <div className="grid h-full place-items-center"><audio controls src={state.url} /></div>
         ) : state.text !== undefined ? (

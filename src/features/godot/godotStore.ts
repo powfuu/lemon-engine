@@ -6,7 +6,6 @@ import { persistOptions } from "../../stores/persist";
 import { useSettings } from "../../stores/settingsStore";
 import { isTauri, isWindows } from "../../lib/platform";
 import { ensureGodot } from "../installer/installer";
-import { confirmDialog } from "../../components/ui/ConfirmDialog";
 import { reloadsGame, restartsNative, webBase } from "./urls";
 
 export interface NativeBounds { x: number; y: number; width: number; height: number; visible: boolean; top: boolean }
@@ -41,6 +40,7 @@ export interface GodotState {
 }
 
 let dirty = false;
+let webRun = 0;
 let lastBounds: NativeBounds | null = null;
 let nativeRun = 0;
 let restartTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +54,7 @@ let listening = false;
 export const useGodot = create<GodotState>()(
   persist(
     (set, get) => ({
-      mode: "web",
+      mode: isWindows ? "web" : "integrated",
       status: "idle",
       reloadToken: 0,
       webReloadToken: 0,
@@ -62,9 +62,15 @@ export const useGodot = create<GodotState>()(
       webFile: {},
       gameRoot: null,
       log: [],
-      setMode: (mode) => {
+      setMode: (requested) => {
+        // Windows native HWND embedding is not reliable with every Godot GPU
+        // driver. Keep the Nativo toolbar action usable by selecting the
+        // working Web runtime inside the same viewport on Windows.
+        const mode = isWindows && requested !== "web" ? "web" : (requested === "native" ? "integrated" : requested);
         if (get().mode === mode) return;
-        set({ mode });
+        webRun++;
+        dirty = false;
+        set({ mode, status: "idle", webUrl: undefined, message: undefined });
         const { gameRoot } = get();
         if (mode === "web") {
           stopNative();
@@ -77,6 +83,8 @@ export const useGodot = create<GodotState>()(
       },
       setWebFile: (root, rel) => set((s) => ({ webFile: { ...s.webFile, [root]: rel } })),
       open: async (gameRoot) => {
+        webRun++;
+        dirty = false;
         stopNative();
         set({ gameRoot, status: "idle", message: undefined, webUrl: undefined });
         if (!isTauri) return;
@@ -84,20 +92,26 @@ export const useGodot = create<GodotState>()(
         const studio = useSettings.getState().studioPath;
         await invoke("watch_start", { roots: [gameRoot, studio].filter(Boolean) }).catch(() => undefined);
         if (!gameRoot) return;
-        if (get().mode === "web") await get().exportWeb();
+        if (isWindows && isNativeMode(get().mode)) {
+          set({ mode: "web" });
+          await get().exportWeb();
+        } else if (get().mode === "web") await get().exportWeb();
         else await get().runNative();
       },
       exportWeb: async () => {
-        const { gameRoot, status } = get();
-        if (!gameRoot) return;
+        const { gameRoot, status, mode } = get();
+        if (!gameRoot || mode !== "web") return;
         if (status === "exporting") { dirty = true; return; }
+        const run = ++webRun;
         set({ status: "exporting", message: undefined });
         try {
           const bin = await ensureGodot();
+          if (run !== webRun) return;
           const rel = await invoke<string>("godot_export_web", { godot: bin, root: gameRoot });
-          if (get().gameRoot !== gameRoot) return;
+          if (run !== webRun) return;
           set((s) => ({ status: "running", webUrl: webBase(isWindows) + rel, reloadToken: s.reloadToken + 1 }));
         } catch (e) {
+          if (run !== webRun) return;
           const msg = String(e);
           set((s) => ({ status: "error", message: msg, log: [...s.log, ...msg.split("\n")].slice(-500) }));
         }
@@ -112,31 +126,28 @@ export const useGodot = create<GodotState>()(
         set({ status: "exporting", message: undefined, ptyId: undefined });
         try {
           if (!(await invoke<boolean>("godot_bridge_installed", { root: gameRoot }))) {
-            const ok = await confirmDialog({
-              title: "Instalar puente de Lemon Engine",
-              message: "Se añadirá addons/lemon_bridge al proyecto (necesario para acoplar la ventana). ¿Continuar?",
-              okLabel: "Continuar",
-              danger: false,
-            });
-            if (!ok) { set({ mode: "web" }); void get().exportWeb(); return; }
-            await invoke("godot_install_bridge", { root: gameRoot });
+            set({ status: "error", message: "El proyecto no tiene instalado el puente de Lemon Engine. Instálalo una vez desde la configuración; ejecutar no modifica archivos." });
+            return;
           }
           if (stale()) return;
           const bin = await ensureGodot();
           if (stale()) return;
           const ch = new Channel<NativeEvent>();
+          let exited = false;
           ch.onmessage = (e) => {
             if (run !== nativeRun) return;
             if (e.event === "output") pushLog(e.data.split(/\r?\n/).filter(Boolean));
             else {
+              exited = true;
               pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
-              set({ status: "idle", ptyId: undefined });
+              const failed = e.data.code !== 0;
+              set({ status: failed ? "error" : "idle", ptyId: undefined, message: failed ? get().log.slice(-15).join("\n") : undefined });
             }
           };
           const b = lastBounds ?? { x: 0, y: 0, width: 640, height: 480, visible: false, top: true };
           const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: get().mode === "integrated", onEvent: ch });
           if (stale()) { void invoke("godot_stop"); return; }
-          set({ status: "running", ptyId: started.id });
+          if (!exited) set({ status: "running", ptyId: started.id });
         } catch (e) {
           if (run !== nativeRun) return;
           const msg = String(e);
@@ -144,6 +155,8 @@ export const useGodot = create<GodotState>()(
         }
       },
       stop: () => {
+        webRun++;
+        dirty = false;
         stopNative();
         set({ status: "idle", webUrl: undefined, message: undefined });
       },

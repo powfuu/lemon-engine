@@ -14,7 +14,7 @@ import { fs, type FsEntry } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
 import { windowDragProps } from "../../hooks/useWindowDrag";
 import { useResize } from "../../hooks/useResize";
-import { isMac, isTauri } from "../../lib/platform";
+import { isMac, isTauri, isWindows } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { windowControlsPad } from "../layout/WindowControls";
 import { LogoMark } from "../ui/Logo";
@@ -89,8 +89,10 @@ function Toolbar({ path }: { path: string }) {
         <ToolButton icon={<Play size={14} fill="currentColor" />} label="Jugar" tone="play" active={playing} onClick={() => void g.reload()} disabled={g.status === "exporting"} />
         <ToolButton icon={<Square size={12} fill="currentColor" />} tone="stop" label="Detener" onClick={g.stop} disabled={g.status === "idle"} />
         <div className="mx-0.5 h-4 w-px bg-line" />
-        <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
-        <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
+        {!isWindows && <>
+          <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
+          <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
+        </>}
       </div>
       <div className="flex-1" />
 

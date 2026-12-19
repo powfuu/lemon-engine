@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lemon Engine</title>
+    <style>
+      :root { color-scheme: dark; background: #101114; color: #f5f6f7; font: 13px "Segoe UI", system-ui, sans-serif; }
+      body { margin: 0; overflow: hidden; user-select: none; }
+      main {
+        position: relative; isolation: isolate; height: 100vh; box-sizing: border-box;
+        padding: 38px 40px 30px; display: flex; flex-direction: column;
+      }
+      main::before {
+        content: ""; position: absolute; z-index: -1; inset: 0;
+        background: #191b20;
+        clip-path: polygon(100% 0, 100% 72%, 57% 72%);
+      }
+      img { width: 58px; height: 58px; }
+      h1 { margin: 18px 0 7px; font-size: 37px; font-weight: 650; letter-spacing: -.05em; line-height: 1.1; }
+      #version { color: #a4a8b2; font-size: 12px; font-variant-numeric: tabular-nums; }
+      #startup-status { margin: auto 0 12px; color: #d3d5da; }
+      #progress-value { float: right; color: #9297a1; font-variant-numeric: tabular-nums; }
+      .progress { height: 2px; background: #33363c; overflow: hidden; }
+      .progress-fill { display: block; height: 100%; width: 0%; background: #ffd600; transition: width 180ms linear; box-shadow: 0 0 10px #ffd60066; }
+      footer { margin-top: 21px; color: #9297a1; font-size: 11px; display: flex; justify-content: space-between; }
+      @media (prefers-reduced-motion: reduce) { .progress-fill { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="./lemon.png" alt="" />
+      <h1>Lemon Engine</h1>
+      <div id="version"></div>
+      <p id="startup-status" role="status">Iniciando Lemon Engine… <span id="progress-value">0%</span></p>
+      <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
+      <footer><span>Team Lemon</span><span id="platform"></span></footer>
+    </main>
+  </body>
+  <script>
+    (() => { const fill = document.getElementById('progress-fill'); const value = document.getElementById('progress-value'); const started = performance.now(); const duration = 4200;
+      const tick = (now) => { const p = Math.min(100, Math.round(((now - started) / duration) * 100)); fill.style.width = p + '%'; value.textContent = p + '%'; if (p < 100) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })();
+  </script>
+</html>

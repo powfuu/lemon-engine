@@ -1,4 +1,7 @@
 import { MotionConfig } from "framer-motion";
+import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { isTauri } from "../lib/platform";
 import { useLibrary } from "../features/library/libraryStore";
 import { useUi } from "../stores/uiStore";
 import { LibraryView } from "../components/library/LibraryView";
@@ -14,11 +17,16 @@ import { CommandPalette } from "../components/palette/CommandPalette";
 import { AgentConfigDialog } from "../components/agent/AgentConfigDialog";
 import { DownloadsPanel } from "../components/ui/DownloadsPanel";
 import { WindowControls } from "../components/layout/WindowControls";
+import { checkForUpdates } from "../services/updater";
 
 /** Library (start screen) → Editor for the opened project. Settings is a modal over both. */
 export function App() {
   const current = useLibrary((s) => s.current);
   const { settingsOpen, setSettingsOpen } = useUi();
+  useEffect(() => {
+    if (isTauri) void invoke("startup_ready").catch(console.error);
+    void checkForUpdates();
+  }, []);
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary label={current ? "Editor" : "Biblioteca"}>

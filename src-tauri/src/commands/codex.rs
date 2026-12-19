@@ -73,11 +73,26 @@ fn candidates() -> Vec<PathBuf> {
     }
     #[cfg(windows)]
     {
-        if let Some(a) = std::env::var_os("APPDATA") {
-            v.push(PathBuf::from(&a).join("npm").join("codex.cmd"));
-        }
         if let Some(l) = std::env::var_os("LOCALAPPDATA") {
             v.push(PathBuf::from(&l).join("Programs").join("ChatGPT").join("resources").join("codex-cli").join("bin").join("codex.exe"));
+        }
+        // The current ChatGPT/Codex desktop app is packaged as an MSIX app. Its bundled CLI
+        // lives under the versioned WindowsApps folder, which is not necessarily on Lemon's PATH.
+        if let Ok(packages) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages")
+        {
+            for package in packages.enum_keys().flatten().filter(|n| n.starts_with("OpenAI.Codex_")) {
+                if let Ok(key) = packages.open_subkey(package) {
+                    if let Ok(root) = key.get_value::<String, _>("PackageRootFolder") {
+                        let root = PathBuf::from(root);
+                        v.push(root.join("app/resources/codex.exe"));
+                        v.push(root.join("app/resources/codex-cli/bin/codex.exe"));
+                    }
+                }
+            }
+        }
+        if let Some(a) = std::env::var_os("APPDATA") {
+            v.push(PathBuf::from(&a).join("npm").join("codex.cmd"));
         }
     }
     #[cfg(not(windows))]
@@ -85,9 +100,12 @@ fn candidates() -> Vec<PathBuf> {
         v.push(h.join(".npm-global/bin/codex"));
         v.push(h.join(".local/bin/codex"));
     }
+    #[cfg(windows)]
+    let path = crate::process::fresh_path().map(std::ffi::OsString::from).unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default());
+    #[cfg(not(windows))]
     let path = std::env::var_os("PATH").unwrap_or_default();
     for dir in std::env::split_paths(&path) {
-        for name in if cfg!(windows) { &["codex.cmd", "codex.exe"][..] } else { &["codex"][..] } {
+        for name in if cfg!(windows) { &["codex.exe", "codex.cmd"][..] } else { &["codex"][..] } {
             v.push(dir.join(name));
         }
     }

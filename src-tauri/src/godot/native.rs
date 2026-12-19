@@ -1,5 +1,7 @@
 //! Native Godot run: bridge install, spawn and window bounds sync (spike).
-use crate::terminal::{PtyManager, SpawnOptions};
+use crate::terminal::PtyManager;
+#[cfg(not(windows))]
+use crate::terminal::SpawnOptions;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
@@ -86,12 +88,17 @@ pub struct Started {
 }
 
 struct Native {
+    #[cfg(not(windows))]
     pty_id: u32,
+    #[cfg(windows)]
+    child: std::sync::Arc<Mutex<std::process::Child>>,
     #[cfg_attr(not(windows), allow(dead_code))]
     pid: Option<u32>,
     port: u16,
     #[cfg(windows)]
     hwnd: Option<isize>,
+    #[cfg(windows)]
+    started_at: std::time::Instant,
     /// macOS "Integrado": game drawn inside the webview.
     #[cfg(target_os = "macos")]
     embed: Option<super::embed_macos::Host>,
@@ -117,11 +124,19 @@ fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32,
     ))
 }
 
-pub fn stop(state: &GodotNative, ptys: &PtyManager) {
+pub fn stop(state: &GodotNative, _ptys: &PtyManager) {
     if let Some(n) = state.0.lock().unwrap().take() {
         #[cfg(target_os = "macos")]
         if let Some(h) = &n.embed { h.stop() }
-        let _ = ptys.kill(n.pty_id);
+        #[cfg(not(windows))]
+        let _ = _ptys.kill(n.pty_id);
+        #[cfg(windows)]
+        {
+            let _ = n.child.lock().unwrap().kill();
+            if let Some(pid) = n.pid {
+                let _ = std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
+            }
+        }
     }
 }
 
@@ -140,8 +155,7 @@ pub fn run(
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
         .port();
-    let (x, y, w, h) = rect(win, &b, true)?;
-    // Windows: both native modes are reparented into Lemon Engine (embed_windows), so nothing extra.
+    let (x, y, w, h) = rect(win, &b, !cfg!(windows))?;
     #[cfg(target_os = "macos")]
     let embed = if integrated { Some(super::embed_macos::Host::start(win)?) } else { None };
     #[allow(unused_mut)]
@@ -150,31 +164,89 @@ pub fn run(
     if let Some((_, p)) = &embed {
         pre = vec!["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")];
     }
-    let opts = SpawnOptions {
+    let args: Vec<String> = vec![
+        "--path".into(), root.into(), "--windowed".into(),
+    ].into_iter().chain(pre).chain([
+        "--position".into(), format!("{x},{y}"),
+        "--resolution".into(), format!("{w}x{h}"),
+        "--".into(), format!("--lemon-port={port}"),
+    ]).collect();
+    #[cfg(not(windows))]
+    let (id, pid) = ptys.spawn(SpawnOptions {
         program: godot.to_string(),
-        args: vec![
-            "--path".into(), root.into(), "--windowed".into(),
-        ].into_iter().chain(pre).chain([
-            "--position".into(), format!("{x},{y}"),
-            "--resolution".into(), format!("{w}x{h}"),
-            "--".into(), format!("--lemon-port={port}"),
-        ]).collect(),
+        args,
         cwd: Some(root.to_string()),
         env: Default::default(),
         cols: 120,
         rows: 40,
-    };
-    let (id, pid) = ptys.spawn(opts, ch).map_err(|e| format!("{e:?}"))?;
+    }, ch).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    let (id, pid, child) = spawn_windows(godot, root, &args, ch)?;
     *state.0.lock().unwrap() = Some(Native {
+        #[cfg(not(windows))]
         pty_id: id,
+        #[cfg(windows)]
+        child,
         pid,
         port,
         #[cfg(windows)]
         hwnd: None,
+        #[cfg(windows)]
+        started_at: std::time::Instant::now(),
         #[cfg(target_os = "macos")]
         embed: embed.map(|(h, _)| h),
     });
     Ok(Started { id, pid })
+}
+
+#[cfg(windows)]
+fn spawn_windows(
+    godot: &str,
+    root: &str,
+    args: &[String],
+    channel: Channel<PtyEvent>,
+) -> Result<(u32, Option<u32>, std::sync::Arc<Mutex<std::process::Child>>), String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::sync::Arc;
+    // The console wrapper starts another process. Use the GUI executable so its PID owns the HWND.
+    let path = Path::new(godot);
+    let gui = path.file_stem().and_then(|s| s.to_str())
+        .and_then(|s| s.strip_suffix("_console"))
+        .map(|s| path.with_file_name(format!("{s}.exe")))
+        .filter(|p| p.is_file());
+    let mut child = crate::process::command(gui.as_deref().unwrap_or(path))
+        .args(args).current_dir(root).stdin(Stdio::null())
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("No se pudo iniciar Godot: {e}"))?;
+    let pid = child.id();
+    let streams: Vec<Box<dyn std::io::Read + Send>> = vec![
+        Box::new(child.stdout.take().unwrap()),
+        Box::new(child.stderr.take().unwrap()),
+    ];
+    let readers: Vec<_> = streams.into_iter().map(|stream| {
+        let channel = channel.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
+                let _ = channel.send(PtyEvent::Output(String::from_utf8_lossy(&line).into_owned()));
+            }
+        })
+    }).collect();
+    let child = Arc::new(Mutex::new(child));
+    let monitor = child.clone();
+    std::thread::spawn(move || {
+        let code = loop {
+            let status = monitor.lock().unwrap().try_wait();
+            match status {
+                Ok(Some(status)) => break status.code().map(|c| c as u32),
+                Err(_) => break None,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            }
+        };
+        for reader in readers { let _ = reader.join(); }
+        let _ = channel.send(PtyEvent::Exit { code });
+    });
+    Ok((pid, Some(pid), child))
 }
 
 /// Forwards one input event (from the editor's viewport overlay) to the game over the bridge.
@@ -198,9 +270,12 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
     let Some(n) = g.as_mut() else { return Ok(()) };
     #[cfg(windows)]
     {
-        let (x, y, w, h) = rect(win, &b, false)?;
-        let parent = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
-        super::embed_windows::place(&mut n.hwnd, n.pid, parent, (x, y, w, h), b.visible);
+         let (x, y, w, h) = rect(win, &b, false)?;
+         let parent = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
+         let attached = super::embed_windows::place(&mut n.hwnd, n.pid, parent, (x, y, w, h), b.visible)?;
+         if b.visible && !attached && n.started_at.elapsed().as_secs() >= 15 {
+             return Err("Godot no abrió una ventana para integrar. Revisa la consola de Godot.".into());
+        }
         Ok(())
     }
     #[cfg(not(windows))]

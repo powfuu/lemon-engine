@@ -8,7 +8,9 @@ pub mod watch;
 pub mod embed_windows;
 
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 
 #[derive(Serialize)]
 pub struct GodotInfo {
@@ -127,7 +129,19 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     if !root_p.join("project.godot").is_file() {
         return Err("La carpeta no contiene project.godot".into());
     }
-    let cfg_path = root_p.join("export_presets.cfg");
+    // Godot writes import sidecars and can update export_presets.cfg while exporting.
+    // Export from a private mirror so simply running the game never dirties the user's repo.
+    static EXPORT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = EXPORT.lock().map_err(|e| e.to_string())?;
+    let workspace = tempfile::Builder::new().prefix("lemon-web-").tempdir()
+        .map_err(|e| format!("No se pudo preparar la exportación temporal: {e}"))?;
+    let staging = workspace.path();
+    let source = root_p.canonicalize().map_err(|e| e.to_string())?;
+    if staging.canonicalize().map_err(|e| e.to_string())?.starts_with(&source) {
+        return Err("La carpeta temporal no puede estar dentro del proyecto".into());
+    }
+    copy_project(&source, staging)?;
+    let cfg_path = staging.join("export_presets.cfg");
     let cfg = std::fs::read_to_string(&cfg_path).unwrap_or_default();
     if !has_web_preset(&cfg) {
         // Configure it for the user instead of sending them to Godot's export dialog.
@@ -135,7 +149,9 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     }
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
     let out = crate::process::command(godot)
-        .args(["--headless", "--path", root, "--export-debug", "Web"])
+        .args(["--headless", "--path"])
+        .arg(staging)
+        .args(["--export-debug", "Web"])
         .arg(out_dir.join("index.html"))
         .output()
         .map_err(|e| format!("No se pudo ejecutar Godot: {e}"))?;
@@ -145,8 +161,31 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
         return Err(format!("Faltan las plantillas de exportación de Godot {ver} (Editor → Gestionar plantillas de exportación)"));
     }
     if !out.status.success() {
-        let lines: Vec<&str> = stderr.lines().collect();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = if stderr.trim().is_empty() { stdout.lines().collect() } else { stderr.lines().collect() };
         return Err(lines[lines.len().saturating_sub(20)..].join("\n"));
+    }
+    if !out_dir.join("index.html").is_file() {
+        return Err("Godot terminó sin generar index.html".into());
+    }
+    Ok(())
+}
+
+/// Mirrors a Godot project into Lemon's cache, excluding only editor/VCS state.
+/// Godot is free to create or rewrite import files in this copy during export.
+fn copy_project(source: &Path, target: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(target).map_err(|e| format!("No se pudo crear el proyecto temporal: {e}"))?;
+    for entry in std::fs::read_dir(source).map_err(|e| format!("No se pudo leer el proyecto: {e}"))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if matches!(name.to_str(), Some(".git" | ".godot")) { continue; }
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        let dest = target.join(&name);
+        if kind.is_dir() {
+            copy_project(&entry.path(), &dest)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), dest).map_err(|e| format!("No se pudo copiar {}: {e}", name.to_string_lossy()))?;
+        }
     }
     Ok(())
 }

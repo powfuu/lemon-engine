@@ -28,6 +28,8 @@ func _ready() -> void:
 		w.unfocusable = true
 		w.mouse_passthrough = true
 	else:
+		# Windows will re-parent this native window into the studio viewport.
+		# Remove decorations early to avoid a black/captioned frame during attach.
 		w.borderless = true
 	process_mode = Node.PROCESS_MODE_ALWAYS # keep listening while the game is paused
 	udp.bind(port, "127.0.0.1")

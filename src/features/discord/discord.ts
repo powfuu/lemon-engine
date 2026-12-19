@@ -13,6 +13,7 @@ interface DiscordState {
   botName: string;
   /** Bot user id = application id (for the invite link). */
   botId: string;
+  botAvatarUrl: string;
   /** Server the dock reads; local, with the studio config as fallback. */
   guildId: string;
   guilds: DGuild[];
@@ -29,6 +30,7 @@ interface DiscordState {
   disconnect: () => Promise<void>;
   loadChannels: () => Promise<void>;
   loadMessages: (channelId: string, before?: string) => Promise<void>;
+  sendMessage: (channelId: string, content: string) => Promise<void>;
   poll: (channelId: string) => () => void;
   saveGuildId: (id: string) => Promise<void>;
 }
@@ -41,6 +43,7 @@ export const useDiscord = create<DiscordState>()(
       connected: false,
       botName: "",
       botId: "",
+      botAvatarUrl: "",
       guildId: "",
       guilds: [],
       channels: [],
@@ -48,13 +51,24 @@ export const useDiscord = create<DiscordState>()(
       loading: false,
       error: null,
       exhausted: {},
+      sendMessage: async (channelId, content) => {
+        const reply = await invoke<string>("discord_send_message", { channelId, content });
+        const [message] = parseMessages(`[${reply}]`);
+        if (!message) return;
+        set((s) => {
+          if (!s.connected) return s;
+          const previous = s.messages[channelId] ?? [];
+          const next = [...previous.filter((m) => m.id !== message.id), message].sort((a, b) => a.at - b.at);
+          return { messages: { ...s.messages, [channelId]: next } };
+        });
+      },
       connect: async (token) => {
         await invoke<string>("discord_connect", { token });
         await get().reconnect();
       },
       reconnect: async () => {
-        const bot = await invoke<{ name: string; id: string }>("discord_bot");
-        set({ connected: true, botName: bot.name, botId: bot.id, error: null });
+        const bot = await invoke<{ name: string; id: string; avatar_url: string }>("discord_bot");
+        set({ connected: true, botName: bot.name, botId: bot.id, botAvatarUrl: bot.avatar_url, error: null });
         const guilds = await get().loadGuilds();
         const { guildId } = get();
         // One server: pick it; chosen server gone: forget it.
@@ -68,7 +82,7 @@ export const useDiscord = create<DiscordState>()(
       },
       disconnect: async () => {
         await removeSecret("discord");
-        set({ connected: false, botName: "", botId: "", guildId: "", guilds: [], channels: [], messages: {}, exhausted: {}, error: null });
+        set({ connected: false, botName: "", botId: "", botAvatarUrl: "", guildId: "", guilds: [], channels: [], messages: {}, exhausted: {}, error: null });
       },
       loadChannels: async () => {
         const guildId = get().guildId || (await readConfig().catch(() => null))?.discord.guildId || "";
@@ -119,6 +133,6 @@ export const useDiscord = create<DiscordState>()(
         await get().loadChannels();
       },
     }),
-    { ...persistOptions, name: "lemon.discord", partialize: (s) => ({ connected: s.connected, botName: s.botName, botId: s.botId, guildId: s.guildId }) },
+    { ...persistOptions, name: "lemon.discord", partialize: (s) => ({ connected: s.connected, botName: s.botName, botId: s.botId, botAvatarUrl: s.botAvatarUrl, guildId: s.guildId }) },
   ),
 );

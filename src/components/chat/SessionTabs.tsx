@@ -38,7 +38,7 @@ export function SessionTabs({ path, id }: { path: string; id: string }) {
             onClick={() => useUi.getState().setThread(path, s.id)}
             onDoubleClick={() => setEditing(s.id)}
             title={s.focus ? `Se encarga de: ${s.focus}` : "Doble clic para renombrar"}
-            className={cn("group flex h-7 max-w-44 shrink-0 cursor-default items-center gap-1.5 rounded-lg pl-2 pr-1 text-[12px] transition-colors", s.id === id ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}
+            className={cn("group flex h-7 max-w-44 shrink-0 cursor-default items-center gap-1.5 rounded-lg pl-2 pr-2 text-[12px] transition-colors", s.id === id ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}
           >
             {s.busy ? <Loader2 size={11} className="shrink-0 animate-spin text-accent" /> : <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", s.id === id ? "bg-accent" : "bg-faint")} />}
             {editing === s.id ? (

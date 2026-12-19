@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { isTauri } from "../../lib/platform";
+import { isTauri, isWindows } from "../../lib/platform";
+import { webBase } from "../godot/urls";
 import { fs } from "../../services/workspace";
 
 export type AssetKind = "sprite" | "animation" | "background" | "tileset" | "ui" | "audio" | "font" | "scene";
@@ -28,16 +28,25 @@ export const useAssets = create<{ root: string | null; items: Asset[]; loading: 
 
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", gif: "image/gif" };
 let version = 0;
+const projectRoots = new Map<string, Promise<number>>();
 
 const rel = (path: string) => path.replace(/^res:\/\//, "");
 
 /**
- * URL for a project file served straight from disk by Tauri's asset protocol: the webview streams
- * and decodes it natively (off the main thread), nothing goes through IPC as base64.
+ * URL for a project file served by Lemon's scoped project protocol. This works for projects on any
+ * Windows drive without granting the WebView broad filesystem access.
  */
-export function assetUrl(root: string, path: string): string {
-  const full = `${root.replace(/[\\/]+$/, "")}/${rel(path)}`;
-  return isTauri ? `${convertFileSrc(full)}?v=${version}` : "";
+export async function assetUrl(root: string, path: string): Promise<string> {
+  if (!isTauri) return "";
+  let project = projectRoots.get(root);
+  if (!project) {
+    project = invoke<number>("web_root_register", { root });
+    projectRoots.set(root, project);
+    project.catch(() => projectRoots.delete(root));
+  }
+  const index = await project;
+  const file = rel(path).split(/[\\/]/).map(encodeURIComponent).join("/");
+  return `${webBase(isWindows)}p/${index}/${file}?v=${version}`;
 }
 
 /** Same file as a data: URL (fallback when the asset protocol can't serve it). */
@@ -47,8 +56,10 @@ async function dataUrl(root: string, path: string): Promise<string> {
   return `data:${mime};base64,${await fs.readBase64({ game: root, studio: null }, r)}`;
 }
 
-/** Kept for callers that want a promise. */
-export const imageUrl = async (root: string, path: string) => assetUrl(root, path) || dataUrl(root, path);
+export const imageUrl = async (root: string, path: string) => {
+  const url = await assetUrl(root, path).catch(() => "");
+  return url || dataUrl(root, path);
+};
 
 const imgs = new Map<string, Promise<HTMLImageElement>>();
 const load = (src: string, cors: boolean) =>
@@ -66,8 +77,10 @@ export function loadImage(root: string, path: string): Promise<HTMLImageElement>
   const key = `${root}::${rel(path)}::${version}`;
   let p = imgs.get(key);
   if (!p) {
-    const url = assetUrl(root, path);
-    p = (url ? load(url, true) : Promise.reject(new Error("no asset protocol"))).catch(() => dataUrl(root, path).then((u) => load(u, false)));
+    p = assetUrl(root, path).then((url) => {
+      if (!url) throw new Error("Protocolo de archivos no disponible");
+      return load(url, true);
+    }).catch(() => dataUrl(root, path).then((u) => load(u, false)));
     p.catch(() => imgs.delete(key));
     imgs.set(key, p);
   }

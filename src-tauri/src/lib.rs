@@ -10,8 +10,59 @@ mod terminal;
 use tauri::Manager;
 use terminal::PtyManager;
 
+#[tauri::command]
+fn startup_status(app: tauri::AppHandle, message: String) {
+    if let Some(splash) = app.get_webview_window("splash") {
+        let text = serde_json::Value::String(message);
+        let _ = splash.eval(format!("document.getElementById('startup-status').textContent = {text}"));
+    }
+}
+
+#[tauri::command]
+fn startup_ready(app: tauri::AppHandle) -> tauri::Result<()> {
+    if let Some(splash) = app.get_webview_window("splash") {
+        if let Some(main) = app.get_webview_window("main") {
+            main.show()?;
+            splash.destroy()?;
+            main.set_focus()?;
+        }
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .on_page_load(|view, payload| {
+            if view.label() != "splash" || payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let version = &view.app_handle().package_info().version;
+            let build = if cfg!(debug_assertions) { " · Desarrollo" } else { "" };
+            let os = if cfg!(windows) { "Windows" } else { "macOS" };
+            let arch = match std::env::consts::ARCH {
+                "x86_64" => "x64",
+                "aarch64" => "ARM64",
+                other => other,
+            };
+            let _ = view.eval(format!(
+                "document.getElementById('version').textContent = 'Versión {version}{build}';
+                 document.getElementById('platform').textContent = '{os} · {arch}';"
+            ));
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            // Keep the main window accessible even if frontend initialization fails.
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+                let _ = startup_ready(handle);
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "splash" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                window.app_handle().exit(0);
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -26,6 +77,8 @@ pub fn run() {
         .manage(godot::native::GodotNative::default())
         .register_asynchronous_uri_scheme_protocol("lemon", protocol::handle)
         .invoke_handler(tauri::generate_handler![
+            startup_status,
+            startup_ready,
             commands::system::platform_info,
             commands::terminal::pty_spawn,
             commands::terminal::pty_write,
@@ -141,6 +194,7 @@ pub fn run() {
             commands::godot::godot_stop,
             commands::discord::discord_connect,
             commands::discord::discord_get,
+            commands::discord::discord_send_message,
             commands::discord::discord_attachment,
         ])
         .build(tauri::generate_context!())

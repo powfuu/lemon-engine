@@ -7,7 +7,7 @@ import { cn } from "../../lib/cn";
  * Image viewer that always opens fitted to the panel: wheel/pinch zooms toward the cursor,
  * drag pans, double-click toggles fit ↔ 100 %. Pixel art stays sharp when zoomed in.
  */
-export function ImageViewer({ src, alt, onSize }: { src: string; alt: string; onSize?: (s: { w: number; h: number }) => void }) {
+export function ImageViewer({ src, alt, onSize, onError }: { src: string; alt: string; onSize?: (s: { w: number; h: number }) => void; onError?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 });
@@ -86,6 +86,7 @@ export function ImageViewer({ src, alt, onSize }: { src: string; alt: string; on
         alt={alt}
         draggable={false}
         decoding="async"
+        onError={onError}
         onLoad={(e) => {
           const s = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
           setNat(s);

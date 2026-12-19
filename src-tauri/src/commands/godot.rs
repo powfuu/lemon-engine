@@ -81,8 +81,8 @@ pub fn godot_run_native(
     if !native::bridge_installed(&root) {
         return Err("Falta instalar el puente de Lemon Engine en el proyecto".into());
     }
-    // Already consented: keep our own addon file current (new bridge features).
-    native::install_bridge(&root)?;
+    // Never rewrite the user's project when launching. Bridge installation is
+    // an explicit setup action; running the game must remain git-clean.
     native::run(&state, &ptys, &window, &godot, &root, bounds, integrated.unwrap_or(false), on_event)
 }
 

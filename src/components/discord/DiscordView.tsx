@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Hash, RefreshCw, Send } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
 import { ensureThread } from "../../features/chat/activeThread";
@@ -22,8 +22,9 @@ async function sendToAgent(channel: string, m: DMessage) {
 }
 
 export function DiscordView({ channelId, compact = false }: { channelId: string; compact?: boolean }) {
-  const { connected, guildId, channels, messages, loading, error, exhausted, loadMessages, loadChannels, poll } = useDiscord();
+  const { connected, guildId, channels, messages, loading, error, exhausted, loadMessages, loadChannels, poll, botName, botAvatarUrl } = useDiscord();
   const list = messages[channelId] ?? [];
+  const history = useRef<HTMLDivElement>(null);
   const channel = channels.find((c) => c.id === channelId)?.name ?? channelId;
 
   useEffect(() => {
@@ -50,14 +51,14 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
           <button onClick={() => void openUrl(`https://discord.com/developers/applications/${useDiscord.getState().botId}/bot`)} className="underline">Abrir</button>
         </div>
       )}
-      <div className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
+      <div ref={history} className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
         {error && <p className="mb-2 rounded-md bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         {list.length > 0 && !exhausted[channelId] && (
           <button onClick={() => void loadMessages(channelId, list[0]?.id)} className="mx-auto mb-3 block text-[12px] text-accent hover:underline">Cargar anteriores</button>
         )}
         {list.map((m) => (
           <article key={m.id} className="group relative -mx-2 flex gap-3 rounded-lg px-2 py-2 hover:bg-surface/40">
-            {m.avatarUrl ? <img src={m.avatarUrl} alt="" className="size-8 shrink-0 rounded-full" /> : <div className="size-8 shrink-0 rounded-full bg-surface" />}
+            {(m.avatarUrl || (m.author === botName && botAvatarUrl)) ? <img src={m.avatarUrl || botAvatarUrl} alt="" className="size-8 shrink-0 rounded-full object-cover" /> : <div className="size-8 shrink-0 rounded-full bg-surface" />}
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
                 <span className="text-[13px] font-medium text-fg">{m.author}</span>
@@ -76,7 +77,52 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
         ))}
         {!loading && list.length === 0 && !error && <p className="py-10 text-center text-[12.5px] text-faint">Sin mensajes.</p>}
       </div>
-      <div className="shrink-0 border-t border-line-soft px-4 py-1.5 text-center text-[11px] text-faint">Solo lectura</div>
+      <DiscordComposer key={channelId} channelId={channelId} channel={channel} onSent={() => {
+        requestAnimationFrame(() => history.current?.scrollTo({ top: history.current.scrollHeight }));
+      }} />
     </div>
+  );
+}
+
+function DiscordComposer({ channelId, channel, onSent }: { channelId: string; channel: string; onSent: () => void }) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const send = async () => {
+    const content = draft.trim();
+    if (!content || inFlight.current) return;
+    inFlight.current = true;
+    setSending(true);
+    setError("");
+    try {
+      await useDiscord.getState().sendMessage(channelId, content);
+      setDraft("");
+      onSent();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  };
+  return (
+    <form className="shrink-0 border-t border-line-soft px-3 py-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {error && <p role="alert" className="mb-1 text-[12px] text-error">{error}</p>}
+      <div className="flex items-end gap-2">
+        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={2000}
+          readOnly={sending} aria-label={`Mensaje para #${channel}`} placeholder={`Escribir en #${channel} como bot`}
+          className="min-w-0 flex-1 resize-none rounded-md bg-surface px-2 py-1.5 text-[13px] text-fg outline-none focus:ring-1 focus:ring-accent"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send();
+            }
+          }} />
+        <button type="submit" disabled={sending || !draft.trim()} className="btn-primary flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] disabled:opacity-40">
+          <Send size={12} /> {sending ? "Enviando…" : "Enviar"}
+        </button>
+      </div>
+    </form>
   );
 }

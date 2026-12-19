@@ -49,7 +49,7 @@ export function DiscordSetup() {
       <div className="mx-auto flex max-w-md flex-col gap-4 px-5 py-6">
         <div>
           <div className="text-[14px] font-semibold text-fg">Conectar Discord</div>
-          <div className="mt-0.5 text-[12px] text-muted">Solo lectura: Lemon Engine lee los canales del equipo, nunca escribe.</div>
+          <div className="mt-0.5 text-[12px] text-muted">Lee los canales del equipo y envía mensajes de texto con el bot.</div>
         </div>
         <ol className="flex flex-col gap-4">
           <Step n={1} done={connected} active={step === 1} title={connected ? `Bot conectado: ${botName}` : "Token del bot"}>

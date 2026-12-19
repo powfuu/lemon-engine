@@ -46,12 +46,12 @@ test("parseMessages orders newest last and classifies attachments", () => {
 });
 
 // lemon-discord-AC-2
-test("inviteUrl asks only for read permissions (view channels + read history)", () => {
+test("inviteUrl asks for view, send and read history permissions", () => {
   const u = new URL(inviteUrl("1583441797135335528"));
   assert.equal(u.origin + u.pathname, "https://discord.com/oauth2/authorize");
   assert.equal(u.searchParams.get("client_id"), "1583441797135335528");
   assert.equal(u.searchParams.get("scope"), "bot");
-  assert.equal(u.searchParams.get("permissions"), String(1024 + 65536));
+  assert.equal(u.searchParams.get("permissions"), String(1024 + 2048 + 65536));
 });
 
 // lemon-discord-AC-2

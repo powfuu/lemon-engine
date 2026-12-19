@@ -1,9 +1,9 @@
 import { motion } from "framer-motion";
-import { AppWindow, Globe, PanelsTopLeft, Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
+import { Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import { rememberBounds, useGodot, type GodotMode } from "../../features/godot/godotStore";
+import { rememberBounds, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
@@ -11,7 +11,7 @@ import { Select } from "../ui/Select";
 import { nativeVisible } from "../../features/godot/urls";
 import { useUi } from "../../stores/uiStore";
 import { godotButton, godotKey } from "../../features/godot/inputForward";
-import { isMac, isTauri } from "../../lib/platform";
+import { isMac, isTauri, isWindows } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 
 const STATUS = { idle: "Off", exporting: "Cargando", running: "Live", error: "Error" } as const;
@@ -41,12 +41,6 @@ function useBoxSize(ref: React.RefObject<HTMLDivElement | null>): Size {
   return box;
 }
 
-const MODES: { id: GodotMode; icon: typeof Globe; label: string; hint: string }[] = [
-  { id: "web", icon: Globe, label: "Web", hint: "Exportación HTML5 dentro de Lemon Engine" },
-  { id: "native", icon: AppWindow, label: "Ventana", hint: isMac ? "Godot nativo en una ventana alineada al viewport" : "Godot nativo incrustado en el viewport" },
-  { id: "integrated", icon: PanelsTopLeft, label: "Integrado", hint: isMac ? "Godot dibujado dentro de Lemon Engine (Godot 4.4+, experimental). Si falla, usa Ventana." : "Godot nativo incrustado en el viewport" },
-];
-
 const tbtn = "grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function GodotPanel({ root }: { root: string | null }) {
@@ -59,10 +53,22 @@ export function GodotPanel({ root }: { root: string | null }) {
   const boxSize = useBoxSize(box);
   const projectSize = useProjectSize(root);
   const preset = RESOLUTIONS.find((r) => r.id === gameRes) ?? RESOLUTIONS[0]!;
-  const rect = fitRect(boxSize, preset.id === "project" ? projectSize : preset, gameScale);
+  // Native Godot is a child HWND on Windows: let it follow the complete
+  // available panel on resize instead of preserving a fixed 16:9 letterbox.
+  // Web keeps the proportional preview selected by the user.
+  const rect = g.mode === "web"
+    ? fitRect(boxSize, preset.id === "project" ? projectSize : preset, gameScale)
+    : { x: 0, y: 0, w: boxSize.w, h: boxSize.h };
   const native = g.mode !== "web";
+  useEffect(() => { if (g.mode === "native") g.setMode("integrated"); }, [g.mode]);
   const live = native && g.status === "running";
   useNativeBounds(game, !!root && native);
+  useEffect(() => {
+    // On Windows open() and setMode() already start Godot. A second start
+    // races the first HWND and would also undo an explicit Stop.
+    if (isWindows || !root || !native || g.status !== "idle" || !isTauri) return;
+    void g.runNative();
+  }, [root, native, g.status]);
   useEffect(() => setPaused(false), [g.status]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -85,14 +91,6 @@ export function GodotPanel({ root }: { root: string | null }) {
   return (
     <div className="absolute inset-0 flex flex-col">
       <div className="no-scrollbar flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-line-soft px-2 [&>*]:shrink-0">
-        <div role="radiogroup" aria-label="Modo de juego" className="flex gap-0.5 rounded-lg bg-bg/70 p-0.5">
-          {MODES.map((m) => (
-            <button key={m.id} role="radio" aria-checked={g.mode === m.id} title={m.hint} disabled={m.id !== "web" && !isTauri} onClick={() => g.setMode(m.id)} className={cn("flex h-6 items-center gap-1.5 rounded-md px-2 text-[11.5px] transition disabled:opacity-40", g.mode === m.id ? "bg-surface-2 text-fg" : "text-muted hover:text-fg-2")}>
-              <m.icon size={12} strokeWidth={1.9} />{m.label}
-            </button>
-          ))}
-        </div>
-        <div className="mx-1 h-4 w-px bg-line" />
         <Select ariaLabel="Resolución" className="w-48" value={gameRes} onChange={(v) => set({ gameRes: v })} options={RESOLUTIONS.map((r) => ({ value: r.id, label: r.id === "project" && projectSize ? `Proyecto (${projectSize.w} × ${projectSize.h})` : r.label }))} />
         <Select ariaLabel="Escala" className="w-24" value={String(gameScale)} onChange={(v) => set({ gameScale: v === "fit" ? "fit" : (Number(v) as 1 | 2) })} options={[{ value: "fit", label: "Ajustar" }, { value: "1", label: "100 %" }, { value: "2", label: "200 %" }]} />
         <div className="mx-1 h-4 w-px bg-line" />
@@ -122,7 +120,7 @@ export function GodotPanel({ root }: { root: string | null }) {
           <div ref={game} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} className={cn("absolute", g.mode === "integrated" && isMac ? "bg-transparent" : "bg-black")}>
             {native ? (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">
-                {g.status === "running" ? "" : g.status === "exporting" ? "Iniciando Godot…" : "Juego detenido. Pulsa Jugar para iniciarlo."}
+                {g.status === "running" ? (isMac ? "" : "Iniciando viewport de Godot…") : g.status === "exporting" ? "Iniciando Godot…" : "Juego detenido. Pulsa Jugar para iniciarlo."}
                 {isMac && live && <InputCapture />}
               </div>
             ) : g.webUrl ? (
@@ -200,9 +198,19 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
         top: true,
       };
       rememberBounds(b);
-      void invoke("godot_set_bounds", { bounds: b }).catch(() => undefined);
+      const { mode, ptyId } = useGodot.getState();
+      void invoke("godot_set_bounds", { bounds: b }).catch((error) => {
+        const current = useGodot.getState();
+        if (alive && ptyId !== undefined && current.ptyId === ptyId && current.mode === mode && current.status === "running") {
+          current.stop();
+          if (isWindows) {
+            toast({ kind: "info", title: "Nativo no pudo integrarse", detail: "Se abrió Web automáticamente para mantener el juego visible." });
+            current.setMode("web");
+          } else useGodot.setState({ status: "error", message: String(error) });
+        }
+      });
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(sync); };
+    const schedule = () => { if (alive && !raf) raf = requestAnimationFrame(sync); };
     const ro = new ResizeObserver(schedule);
     if (ref.current) ro.observe(ref.current);
     const un: Array<() => void> = [];
@@ -224,7 +232,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     // window on Windows) and notice minimising, which fires no event on every platform.
     const tick = window.setInterval(() => {
       void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; } schedule(); }, schedule);
-    }, 500);
+    }, isWindows ? 200 : 500);
     const unsub = useUi.subscribe(schedule);
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("resize", schedule);

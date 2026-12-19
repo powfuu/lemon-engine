@@ -50,7 +50,7 @@ export function ToolButton({ icon, label, onClick, disabled, active, tone }: { i
       className={cn(
         "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-all duration-150 disabled:opacity-35",
         active ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2 hover:text-fg",
-        tone === "play" && (active ? "bg-success/15 text-success shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-success)_45%,transparent),0_0_18px_-4px_var(--color-success)]" : "text-success"),
+        tone === "play" && (active ? "bg-success/15 text-success" : "text-success"),
         tone === "stop" && "text-error",
       )}
     >

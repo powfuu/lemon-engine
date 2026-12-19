@@ -71,6 +71,7 @@ pub fn mime(ext: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "bmp" => "image/bmp",
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
         "mp3" => "audio/mpeg",
@@ -79,26 +80,30 @@ pub fn mime(ext: &str) -> &'static str {
         "woff2" => "font/woff2",
         "woff" => "font/woff",
         "ttf" => "font/ttf",
+        "pdf" => "application/pdf",
         "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
 
-fn reply(status: u16, body: Vec<u8>, ctype: &str) -> Response<Vec<u8>> {
-    Response::builder()
+fn reply(status: u16, body: Vec<u8>, ctype: &str, origin: Option<&str>) -> Response<Vec<u8>> {
+    let mut response = Response::builder()
         .status(status)
         .header("Content-Type", ctype)
         .header("Cross-Origin-Opener-Policy", "same-origin")
         .header("Cross-Origin-Embedder-Policy", "require-corp")
         .header("Cross-Origin-Resource-Policy", "cross-origin")
-        .header("Cache-Control", "no-store")
-        .body(body)
-        .unwrap()
+        .header("Cache-Control", "no-store");
+    if let Some(origin) = origin.filter(|o| matches!(*o, "http://tauri.localhost" | "tauri://localhost" | "http://localhost:1420")) {
+        response = response.header("Access-Control-Allow-Origin", origin).header("Vary", "Origin");
+    }
+    response.body(body).unwrap()
 }
 
 pub fn handle<R: tauri::Runtime>(ctx: UriSchemeContext<'_, R>, req: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let app = ctx.app_handle().clone();
     let path = req.uri().path().to_string();
+    let origin = req.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_string);
     std::thread::spawn(move || {
         let file = route(&path).and_then(|(root, rel)| {
             let base = match root {
@@ -110,9 +115,9 @@ pub fn handle<R: tauri::Runtime>(ctx: UriSchemeContext<'_, R>, req: Request<Vec<
         let res = match file.and_then(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
             Some((f, body)) => {
                 let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("");
-                reply(200, body, mime(ext))
+                reply(200, body, mime(ext), origin.as_deref())
             }
-            None => reply(404, b"404".to_vec(), "text/plain"),
+            None => reply(404, b"404".to_vec(), "text/plain", origin.as_deref()),
         };
         responder.respond(res);
     });
