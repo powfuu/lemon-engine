@@ -1,0 +1,52 @@
+name: release
+
+# Every push to master publishes installers: macOS (.dmg, Apple Silicon + Intel) and Windows (.exe NSIS + .msi).
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: build-${{ github.run_number }}
+          releaseName: Lemon Engine (build ${{ github.run_number }})
+          releaseBody: |
+            Instaladores de Lemon Engine generados desde `${{ github.sha }}`.
+            - macOS: descarga el `.dmg`, ábrelo y arrastra Lemon Engine a Aplicaciones (la primera vez: clic derecho → Abrir).
+            - Windows: descarga el `.exe` (o el `.msi`) y ejecútalo. Si SmartScreen avisa: Más información → Ejecutar de todos modos.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

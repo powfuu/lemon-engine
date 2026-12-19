@@ -4,6 +4,12 @@ extends Node
 # the editor captures mouse/keyboard over its viewport and forwards them here.
 var udp := PacketPeerUDP.new()
 var forwarded := false
+# Recording: frames saved as PNGs into rec_dir every 1/rec_fps s (Lemon Engine turns them into a GIF).
+var rec_dir := ""
+var rec_fps := 15.0
+var rec_max_w := 960
+var rec_acc := 0.0
+var rec_n := 0
 
 func _ready() -> void:
 	var port := -1
@@ -26,7 +32,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # keep listening while the game is paused
 	udp.bind(port, "127.0.0.1")
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
+	if rec_dir != "":
+		rec_acc += d
+		if rec_acc >= 1.0 / rec_fps:
+			rec_acc = fmod(rec_acc, 1.0 / rec_fps)
+			_grab()
 	while udp.get_available_packet_count() > 0:
 		var m = JSON.parse_string(udp.get_packet().get_string_from_utf8())
 		if typeof(m) != TYPE_DICTIONARY:
@@ -56,6 +67,19 @@ func _command(m: Dictionary) -> void:
 		"step":
 			get_tree().paused = false
 			stepping = true
+		"record":
+			if bool(m.get("on", false)):
+				var dir := str(m.get("dir", ""))
+				if dir == "" or dir.find("..") >= 0:
+					return
+				DirAccess.make_dir_recursive_absolute(dir)
+				rec_fps = clampf(float(m.get("fps", 15)), 1.0, 30.0)
+				rec_max_w = int(m.get("max_w", 960))
+				rec_acc = 0.0
+				rec_n = 0
+				rec_dir = dir
+			else:
+				rec_dir = ""
 		"screenshot":
 			# "tmp": absolute temp file chosen by Lemon Engine (copied to the clipboard, then deleted).
 			var tmp := str(m.get("tmp", ""))
@@ -101,3 +125,13 @@ func _inject(e: Dictionary) -> void:
 			mm.position = Vector2(float(e.get("x", 0)), float(e.get("y", 0))) * size
 			mm.global_position = mm.position
 			Input.parse_input_event(mm)
+
+# One recording frame: the game's last drawn image, scaled down to rec_max_w.
+func _grab() -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		return
+	if img.get_width() > rec_max_w:
+		img.resize(rec_max_w, int(img.get_height() * float(rec_max_w) / img.get_width()), Image.INTERPOLATE_BILINEAR)
+	img.save_png(rec_dir.path_join("f%05d.png" % rec_n))
+	rec_n += 1

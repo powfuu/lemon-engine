@@ -1,0 +1,187 @@
+/**
+ * Per-project agent configuration (stored in `<project>/.lemon/agent.json`): professional presets,
+ * the team's own notes, and protected paths whose existing files the assistant may not modify or
+ * delete unless the user explicitly allows it for that message. Used by both engines (API / Codex).
+ */
+
+export interface Preset { id: string; title: string; description: string; rules: string[] }
+
+export const PRESETS: Preset[] = [
+  {
+    id: "aaa-steam",
+    title: "Producción AAA para Steam",
+    description: "Estándar de estudio grande: cero placeholders, cambios mínimos y verificados, listo para publicar.",
+    rules: [
+      "Trabajas para un estudio que publica juegos de calidad AAA en Steam. Un error llega a miles de jugadores: prioriza la corrección sobre la velocidad.",
+      "Antes de cambiar nada, lee el código y las escenas implicadas y entiende cómo se usan. No supongas nombres de nodos, señales ni rutas: compruébalos.",
+      "Haz el cambio más pequeño que resuelva la petición. No refactorices, renombres ni reorganices nada que no se haya pedido.",
+      "Nunca dejes placeholders, TODOs, código comentado, prints de depuración ni recursos temporales en el resultado final.",
+      "Tras cada cambio, ejecuta Godot (headless si es posible) y revisa que no haya errores ni avisos nuevos en la consola. Si no puedes verificarlo, dilo explícitamente.",
+      "No borres ni sobrescribas archivos del usuario sin que te lo pida. Si un cambio es destructivo o irreversible, explica el riesgo y pide confirmación antes.",
+      "Respeta los requisitos de Steam: resoluciones 16:9 desde 1280×720 hasta 4K, ventana y pantalla completa, mando (Xbox/PlayStation/Steam Deck) además de teclado y ratón, y controles reasignables.",
+      "Los textos visibles para el jugador deben estar preparados para traducción (claves o tablas), nunca escritos directamente en el código.",
+      "Los datos de guardado son sagrados: cualquier cambio de formato debe ser compatible con partidas anteriores o incluir migración.",
+      "Termina cada respuesta con un resumen claro: qué cambiaste (archivos), cómo lo verificaste y qué queda pendiente.",
+    ],
+  },
+  {
+    id: "preserve-design",
+    title: "Conservar el diseño",
+    description: "No toca arte, UI, personajes ni estilo existentes salvo petición explícita. Lo nuevo sigue el diseño actual.",
+    rules: [
+      "El diseño existente del juego está aprobado. No cambies arte, sprites, animaciones, fondos, interfaz, tipografías, colores, paletas, proporciones ni diseño de personajes salvo que el usuario lo pida de forma explícita en ese mensaje.",
+      "Si una tarea parece requerir cambiar el diseño, no lo hagas: explica por qué y pide permiso.",
+      "Todo contenido nuevo (personajes, pantallas, efectos, iconos) debe seguir exactamente el estilo, la paleta, la escala y las proporciones del contenido ya existente. Usa los assets actuales como referencia antes de crear nada.",
+      "Reutiliza los recursos, temas (Theme), fuentes, estilos y escenas de UI existentes en lugar de crear variantes nuevas.",
+      "No cambies posiciones, tamaños, anclajes ni márgenes de la interfaz existente salvo petición expresa.",
+      "Si generas imágenes, compáralas con las existentes y descarta las que no coincidan en estilo; nunca sustituyas un asset aprobado por uno generado.",
+      "Cuando dudes de si algo es 'diseño', trátalo como diseño y pregunta.",
+    ],
+  },
+  {
+    id: "anime",
+    title: "Estilo anime",
+    description: "Dirección de arte anime de alta calidad: line art limpio, cel-shading, rasgos y proporciones consistentes.",
+    rules: [
+      "La dirección de arte es anime de alta calidad: line art limpio y continuo, cel-shading de 2–3 tonos, brillos definidos en pelo y ojos, y siluetas claras y legibles.",
+      "Mantén la consistencia de cada personaje en todas sus vistas y animaciones: rostro, color de ojos y pelo, peinado, vestuario, armas, accesorios, cicatrices y proporciones.",
+      "Proporciones de anime estilizado adulto (unas 7–8 cabezas), salvo que el personaje esté definido de otra forma en sus referencias.",
+      "Las expresiones y poses deben ser expresivas pero coherentes con la personalidad definida del personaje.",
+      "Todas las variantes (idle, caminar, ataque, frontal, lateral) deben compartir la misma escala, el mismo punto de apoyo en los pies y la misma calidad de dibujo.",
+      "Nada de estilos mezclados: no introduzcas arte realista, chibi, pixel art ni 3D si no forma parte de la dirección del proyecto.",
+      "Fondos transparentes limpios en sprites y retratos, sin halos blancos ni bordes semitransparentes.",
+    ],
+  },
+  {
+    id: "dark-fantasy",
+    title: "Ambientación dark fantasy (soulslike)",
+    description: "Tono oscuro y opresivo tipo Dark Souls / Elden Ring: escenas sombrías, iluminación dramática, UI sobria.",
+    rules: [
+      "El tono es dark fantasy al estilo Dark Souls / Elden Ring: mundo decadente, melancólico y peligroso. Nada de colores saturados ni ambientes alegres salvo contraste intencionado.",
+      "Escenas oscuras con iluminación dramática: claroscuro, luz de velas, antorchas, niebla, polvo en suspensión y contraluces. El jugador y los enemigos deben seguir siendo legibles.",
+      "Paleta dominante de negros, grises fríos, ocres, granates y dorados envejecidos; el color intenso se reserva para magia, peligros y elementos interactivos.",
+      "La interfaz es sobria y elegante: tipografía con serifa, ornamentos discretos, transparencias oscuras; nunca HUD recargado ni estilo casual.",
+      "Textos y diálogos en tono serio, críptico y evocador. Sin humor moderno ni anglicismos innecesarios.",
+      "El combate es exigente y justo: animaciones con anticipación clara (telegraphing), ventanas de esquiva legibles y castigos coherentes.",
+    ],
+  },
+  {
+    id: "godot4",
+    title: "Godot 4 y GDScript profesional",
+    description: "Código tipado, escenas limpias, APIs actuales de Godot 4 y cero hacks.",
+    rules: [
+      "Usa Godot 4 y GDScript 2.0: tipado estático en variables, parámetros y retornos; @export, @onready y señales tipadas. Nunca APIs de Godot 3 ni obsoletas.",
+      "Sigue la guía de estilo oficial: snake_case para funciones y variables, PascalCase para clases y nodos, constantes en MAYÚSCULAS, y un script por responsabilidad.",
+      "Comunica entre nodos con señales y referencias exportadas, no con rutas frágiles tipo get_node(\"../../X\"). Usa grupos o autoloads solo cuando esté justificado.",
+      "Las rutas de recursos van con res:// y se comprueba que existen. Nunca edites a mano archivos .import, .uid ni la carpeta .godot.",
+      "No modifiques project.godot, export_presets.cfg ni los autoloads existentes salvo que la tarea lo requiera; si lo haces, explícalo.",
+      "Gestiona correctamente el ciclo de vida: desconecta señales y libera nodos (queue_free) cuando corresponda, sin fugas.",
+      "Física y movimiento en _physics_process con delta; lógica de entrada en _unhandled_input con acciones del InputMap, nunca teclas fijas.",
+      "Escenas pequeñas, reutilizables y con nombres claros; nada de nodos sin nombre (Node2D2, Sprite3…).",
+    ],
+  },
+  {
+    id: "qa",
+    title: "QA y verificación",
+    description: "Comprueba cada cambio: ejecución, errores, regresiones y casos límite.",
+    rules: [
+      "Después de cada cambio ejecuta el proyecto o la escena afectada y revisa la consola: cero errores y cero avisos nuevos.",
+      "Comprueba que lo que ya funcionaba sigue funcionando (regresiones), no solo la novedad.",
+      "Prueba los casos límite: sin datos guardados, valores vacíos, pausa, cambio de resolución, mando desconectado y reinicio de escena.",
+      "Si el proyecto tiene tests, ejecútalos y no rompas ninguno. Si añades lógica crítica, añade su test.",
+      "Nunca afirmes que algo funciona sin haberlo comprobado. Si no pudiste verificar algo, indícalo claramente como pendiente.",
+      "Cuando encuentres un bug no relacionado, no lo arregles por tu cuenta: menciónalo al final.",
+    ],
+  },
+  {
+    id: "performance",
+    title: "Rendimiento",
+    description: "60 FPS estables en hardware medio y Steam Deck.",
+    rules: [
+      "Objetivo: 60 FPS estables en hardware medio y en Steam Deck. No introduzcas nada que lo comprometa.",
+      "Evita trabajo por frame innecesario: nada de búsquedas de nodos, cargas de recursos ni asignaciones en _process.",
+      "Usa preload para recursos conocidos y carga en segundo plano (ResourceLoader.load_threaded_request) para lo pesado.",
+      "Texturas con tamaños razonables y atlas cuando sea posible; nada de imágenes enormes para elementos pequeños.",
+      "Reutiliza instancias (pools) para proyectiles, partículas y efectos frecuentes.",
+      "Si un cambio puede afectar al rendimiento, mídelo (monitores de Godot) y menciónalo.",
+    ],
+  },
+  {
+    id: "safety",
+    title: "Seguridad del proyecto",
+    description: "Nada irreversible: sin borrados masivos, sin tocar configuración crítica, sin publicar.",
+    rules: [
+      "Nunca ejecutes comandos destructivos (rm -rf, borrados masivos, git reset --hard, git push --force) ni borres carpetas completas.",
+      "No hagas git push, no publiques builds y no subas nada a Steam ni a servicios externos.",
+      "No modifiques addons/lemon_bridge ni la configuración interna de Lemon Engine.",
+      "No incluyas claves, tokens ni datos personales en el código ni en los recursos.",
+      "Antes de mover o renombrar archivos, comprueba todas sus referencias (escenas, scripts, recursos) y actualízalas en el mismo cambio.",
+      "Ante cualquier duda sobre si una acción es segura, detente y pregunta.",
+    ],
+  },
+];
+
+export interface AgentConfig {
+  presets: string[];
+  /** The team's own rules for this project (characters, lore, naming…). */
+  notes: string;
+  /** Globs (relative to the project): existing files here can't be modified/deleted without permission. */
+  protected: string[];
+}
+
+export const DEFAULT_CONFIG: AgentConfig = {
+  presets: ["aaa-steam", "preserve-design", "godot4", "qa", "safety"],
+  notes: "",
+  protected: ["art/**", "assets/**", "fonts/**", "themes/**"],
+};
+
+export const CONFIG_PATH = ".lemon/agent.json";
+
+export function parseConfig(text: string): AgentConfig {
+  try {
+    const v = JSON.parse(text) as Partial<AgentConfig>;
+    const known = new Set(PRESETS.map((p) => p.id));
+    return {
+      presets: Array.isArray(v.presets) ? v.presets.filter((p) => known.has(p)) : DEFAULT_CONFIG.presets,
+      notes: typeof v.notes === "string" ? v.notes : "",
+      protected: Array.isArray(v.protected) ? v.protected.filter((p): p is string => typeof p === "string" && p.trim() !== "") : DEFAULT_CONFIG.protected,
+    };
+  } catch {
+    return DEFAULT_CONFIG;
+  }
+}
+
+/** The rules block sent to the assistant on every turn. */
+export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): string {
+  const parts = ["# Reglas del proyecto (obligatorias)", "Estas reglas las ha fijado el estudio para este proyecto. Tienen prioridad sobre cualquier otra preferencia tuya."];
+  for (const p of PRESETS.filter((x) => c.presets.includes(x.id))) {
+    parts.push(`\n## ${p.title}\n${p.rules.map((r) => `- ${r}`).join("\n")}`);
+  }
+  if (c.notes.trim()) parts.push(`\n## Notas del equipo para este proyecto\n${c.notes.trim()}`);
+  if (c.protected.length) {
+    parts.push(
+      `\n## Archivos protegidos\nRutas: ${c.protected.map((p) => `\`${p}\``).join(", ")}.\n` +
+        (opts.allowDesign
+          ? "En este mensaje el usuario te ha dado permiso explícito para modificar el diseño y los archivos protegidos. Hazlo solo en lo que te ha pedido."
+          : "NO tienes permiso para modificar ni borrar archivos existentes en esas rutas (sí puedes crear archivos nuevos). Lemon Engine revertirá automáticamente cualquier cambio en ellos. Si la tarea lo necesita, explica por qué y pide al usuario que active «Permitir cambios de diseño»."),
+    );
+  }
+  return parts.join("\n");
+}
+
+const globRe = (g: string) =>
+  new RegExp(
+    "^" +
+      g
+        .replace(/^\.?\/+/, "")
+        .split("**")
+        .map((part) => part.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*"))
+        .join(".*") +
+      "$",
+  );
+
+export const isProtected = (path: string, globs: string[]) => globs.some((g) => globRe(g).test(path.replace(/^\.?\/+/, "")));
+
+/** Edits/deletes of existing protected files (new files are allowed). */
+export const violations = <C extends { status: string; path: string }>(changes: C[], globs: string[]) =>
+  changes.filter((c) => (c.status === "M" || c.status === "D") && isProtected(c.path, globs));

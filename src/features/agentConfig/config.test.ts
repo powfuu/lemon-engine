@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_CONFIG, PRESETS, isProtected, parseConfig, renderRules, violations } from "./config.ts";
+
+// lemon-agent-AC-1
+test("presets are complete: id, title, description and substantial rules; no duplicates", () => {
+  const ids = PRESETS.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const p of PRESETS) {
+    assert.ok(p.title && p.description, p.id);
+    assert.ok(p.rules.length >= 6, `${p.id} has at least 6 rules`);
+  }
+  for (const id of ["aaa-steam", "preserve-design", "anime", "dark-fantasy", "godot4", "qa", "safety"]) assert.ok(ids.includes(id), id);
+});
+
+// lemon-agent-AC-1
+test("defaults protect existing art and keep production + design presets on", () => {
+  assert.ok(DEFAULT_CONFIG.presets.includes("aaa-steam") && DEFAULT_CONFIG.presets.includes("preserve-design"));
+  assert.ok(DEFAULT_CONFIG.protected.length > 0);
+});
+
+// lemon-agent-AC-2
+test("parseConfig tolerates missing/invalid files and unknown presets", () => {
+  assert.deepEqual(parseConfig(""), DEFAULT_CONFIG);
+  assert.deepEqual(parseConfig("{nope"), DEFAULT_CONFIG);
+  const c = parseConfig(JSON.stringify({ presets: ["anime", "inventado"], notes: "Eva lleva siempre la espada a la espalda", protected: ["art/**"] }));
+  assert.deepEqual(c.presets, ["anime"]);
+  assert.equal(c.notes, "Eva lleva siempre la espada a la espalda");
+});
+
+// lemon-agent-AC-2
+test("renderRules includes every chosen preset, the project notes and the protected paths", () => {
+  const r = renderRules({ presets: ["preserve-design", "anime"], notes: "Paleta: negro, granate y oro.", protected: ["art/**", "scenes/ui/**"] }, { allowDesign: false });
+  assert.match(r, /Conservar el diseño/);
+  assert.match(r, /Estilo anime/);
+  assert.match(r, /Paleta: negro, granate y oro\./);
+  assert.match(r, /art\/\*\*/);
+  assert.match(r, /NO tienes permiso/);
+  assert.match(renderRules({ ...DEFAULT_CONFIG }, { allowDesign: true }), /permiso explícito/);
+});
+
+// lemon-agent-AC-3
+test("isProtected matches globs; violations only count edits/deletes of existing protected files", () => {
+  const prot = ["art/**", "scenes/ui/*.tscn", "project.godot"];
+  assert.ok(isProtected("art/eva/idle.png", prot));
+  assert.ok(isProtected("scenes/ui/hud.tscn", prot));
+  assert.ok(!isProtected("scenes/ui/sub/x.tscn", prot));
+  assert.ok(isProtected("project.godot", prot));
+  assert.ok(!isProtected("scripts/player.gd", prot));
+  const v = violations([{ status: "M", path: "art/eva.png" }, { status: "A", path: "art/nuevo.png" }, { status: "D", path: "art/old.png" }, { status: "M", path: "scripts/a.gd" }], prot);
+  assert.deepEqual(v.map((c) => c.path), ["art/eva.png", "art/old.png"]);
+});

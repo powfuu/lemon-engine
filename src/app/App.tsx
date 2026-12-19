@@ -11,6 +11,7 @@ import { TitleTooltips } from "../components/ui/TitleTooltips";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { CredentialsDialog } from "../components/git/CredentialsDialog";
 import { CommandPalette } from "../components/palette/CommandPalette";
+import { AgentConfigDialog } from "../components/agent/AgentConfigDialog";
 import { DownloadsPanel } from "../components/ui/DownloadsPanel";
 import { WindowControls } from "../components/layout/WindowControls";
 
@@ -31,6 +32,7 @@ export function App() {
       <WindowControls />
       <DownloadsPanel />
       <CommandPalette />
+      <AgentConfigDialog />
       <Toaster />
       <ConfirmDialog />
       <TitleTooltips />

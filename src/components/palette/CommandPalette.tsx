@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AppWindow, Camera, CornerDownLeft, FileCode2, Folder, Gamepad2, GitBranch, Globe, Hash, Image as ImageIcon, KeyRound, LibraryBig,
-  Maximize2, MessageSquare, PanelLeft, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
+  Maximize2, MessageSquare, PanelLeft, ShieldCheck, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -49,6 +49,7 @@ function actions(close: () => void): Item[] {
       { id: "console", group: "Acciones", icon: <Terminal size={14} />, label: "Consola", run: run(() => ui.set({ bottomOpen: true, bottomTab: "consola" })) },
       { id: "discord", group: "Acciones", icon: <Hash size={14} />, label: "Discord", run: run(() => ui.set({ bottomOpen: true, bottomTab: "discord" })) },
       { id: "git", group: "Acciones", icon: <GitBranch size={14} />, label: "Git", run: run(() => ui.set({ bottomOpen: true, bottomTab: "git" })) },
+      { id: "agent-cfg", group: "Acciones", icon: <ShieldCheck size={14} />, label: "Agente del proyecto: reglas y presets", run: run(() => useUi.setState({ agentConfigOpen: true })) },
       { id: "new-chat", group: "Acciones", icon: <MessageSquarePlus size={14} />, label: "Nueva conversación", run: run(() => newThread(project)) },
       { id: "library", group: "Acciones", icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", run: run(() => useLibrary.getState().close()) },
     );

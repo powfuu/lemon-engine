@@ -30,7 +30,7 @@ import { AssetBrowser } from "../studio/AssetBrowser";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
-import { Command, LibraryBig, MoreHorizontal, ChevronUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Command, LibraryBig, MoreHorizontal, ShieldCheck, ChevronUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { modKey } from "../../lib/platform";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -106,6 +106,7 @@ function Toolbar({ path }: { path: string }) {
         trigger={<MoreHorizontal size={16} />}
         items={[
           { icon: <Command size={14} />, label: "Paleta de comandos", hint: `${modKey}K`, onSelect: () => useUi.setState({ paletteOpen: true }) },
+          { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
           { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
         ]}

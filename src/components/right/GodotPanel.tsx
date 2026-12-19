@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { AppWindow, Globe, PanelsTopLeft, Camera, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AppWindow, Globe, PanelsTopLeft, Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { rememberBounds, useGodot, type GodotMode } from "../../features/godot/godotStore";
@@ -99,6 +99,7 @@ export function GodotPanel({ root }: { root: string | null }) {
         <button className={tbtn} title={paused ? "Reanudar" : "Pausar"} disabled={!live} onClick={() => { send("pause", { on: !paused }); setPaused(!paused); }}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>
         <button className={tbtn} title="Avanzar un fotograma" disabled={!live || !paused} onClick={() => send("step")}><StepForward size={14} /></button>
         <button className={tbtn} title="Copiar captura al portapapeles" disabled={!live} onClick={shot}><Camera size={14} /></button>
+        <RecordButton live={live} />
         <div className="flex-1" />
         <span title={g.message ?? undefined} className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wider", g.status === "error" ? "bg-error/10 text-error" : g.status === "running" ? "bg-success/10 text-success" : "text-faint")}>
           <span className={cn("h-1.5 w-1.5 rounded-full bg-current", (g.status === "exporting" || g.status === "running") && "animate-pulse")} />
@@ -242,4 +243,53 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       void invoke("godot_set_bounds", { bounds: { x: 0, y: 0, width: 1, height: 1, visible: false, top: false } }).catch(() => undefined);
     };
   }, [enabled, ref]);
+}
+
+
+const MAX_REC_S = 60;
+
+/** Records the running game; on stop the clip is turned into a GIF and copied to the clipboard. */
+function RecordButton({ live }: { live: boolean }) {
+  const [since, setSince] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const stop = useCallback(async () => {
+    setSince(null);
+    setBusy(true);
+    try {
+      const r = await invoke<{ seconds: number; bytes: number; frames: number }>("godot_record_stop");
+      toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `GIF · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
+    } catch (e) {
+      toast({ kind: "error", title: "No se pudo guardar el vídeo", detail: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (since === null) return;
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() - since >= MAX_REC_S * 1000) void stop();
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [since, stop]);
+  // The game stopped while recording: finish the clip with what we have.
+  useEffect(() => { if (!live && since !== null) void stop(); }, [live, since, stop]);
+  const start = () =>
+    void invoke("godot_record_start").then(() => { setSince(Date.now()); setNow(Date.now()); }, (e) => toast({ kind: "error", title: "No se pudo grabar", detail: String(e) }));
+  const secs = since === null ? 0 : Math.floor((now - since) / 1000);
+  if (busy)
+    return <span className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] text-muted"><Loader2 size={13} className="animate-spin" /> Procesando…</span>;
+  if (since !== null)
+    return (
+      <button onClick={() => void stop()} title="Parar y copiar el vídeo" className="flex h-7 items-center gap-1.5 rounded-md bg-error/15 px-2 font-mono text-[11px] text-error hover:bg-error/25">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-error" /> {String(Math.floor(secs / 60)).padStart(2, "0")}:{String(secs % 60).padStart(2, "0")}
+        <Square size={10} fill="currentColor" />
+      </button>
+    );
+  return (
+    <button className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent" title="Grabar vídeo (se copia al parar)" disabled={!live} onClick={start}>
+      <Video size={14} />
+    </button>
+  );
 }

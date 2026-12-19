@@ -20,6 +20,7 @@ pub fn run() {
         .manage(commands::openai::Cancels::default())
         .manage(commands::exec::Runs::default())
         .manage(commands::codex::CodexRuns::default())
+        .manage(commands::recording::Recording::default())
         .manage(protocol::WebRoots::default())
         .manage(godot::watch::Watcher::default())
         .manage(godot::native::GodotNative::default())
@@ -117,6 +118,8 @@ pub fn run() {
             commands::godot::godot_input,
             commands::godot::godot_command,
             commands::godot::godot_screenshot_clipboard,
+            commands::recording::godot_record_start,
+            commands::recording::godot_record_stop,
             commands::assets::assets_index,
             commands::assets::project_files,
             commands::discord::discord_bot,

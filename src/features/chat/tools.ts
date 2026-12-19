@@ -1,3 +1,4 @@
+import { isProtected } from "../agentConfig/config";
 import { uid } from "../../lib/id";
 import { gitService } from "../../services/git";
 import { openai } from "../../services/openai";
@@ -21,7 +22,20 @@ export interface ToolCtx {
   ownerName: (threadId: string) => string;
   onOutput(chunk: string): void;
   setRunId(id: string | null): void;
+  /** Project's protected globs (empty when the user allowed design changes for this message). */
+  protect?: string[];
 }
+
+/** True when `path` is an existing protected game file (new files are always allowed). */
+async function guarded(ctx: ToolCtx, path: string): Promise<boolean> {
+  if (!ctx.protect?.length || path.startsWith("@studio/") || !isProtected(path, ctx.protect)) return false;
+  const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return fs.list(ctx.roots, dir).then((l) => l.some((e) => e.name === name), () => false);
+}
+
+const PROTECTED_MSG = (path: string) =>
+  `Bloqueado: ${path} es un archivo protegido por la configuración del proyecto (diseño aprobado). No lo modifiques. Si la tarea lo requiere, explícaselo al usuario y pídele que active «Permitir cambios de diseño».`;
 
 export interface ToolResult { ok: boolean; output: string; image?: string }
 
@@ -137,6 +151,7 @@ async function generateImage(ctx: ToolCtx, args: Record<string, unknown>): Promi
 export async function runTool(ctx: ToolCtx, name: ToolName, args: Record<string, unknown>): Promise<ToolResult> {
   const path = text(args.path);
   try {
+    if ((name === "write_file" || name === "edit_file" || name === "delete_file") && (await guarded(ctx, path))) return { ok: false, output: PROTECTED_MSG(path) };
     switch (name) {
       case "list_files": {
         if (bool(args.recursive)) return { ok: true, output: truncate((await fs.tree(ctx.roots, path, 500)).join("\n") || "(vacío)") };

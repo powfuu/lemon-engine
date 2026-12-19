@@ -19,6 +19,8 @@ import { TOOL_DEFS, runTool, type ToolName } from "./tools";
 import { codex } from "../../services/codex";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
+import { DEFAULT_CONFIG, renderRules, violations, type AgentConfig } from "../agentConfig/config";
+import { loadAgentConfig } from "../agentConfig/store";
 
 export interface Turn {
   id: string;
@@ -69,6 +71,9 @@ interface ChatState {
   queues: Record<string, QueuedMsg[]>;
   /** Removes a queued message; with `toDraft` it goes back to the composer to edit. */
   unqueue: (threadId: string, id: string, toDraft?: boolean) => void;
+  /** «Permitir cambios de diseño» for the next message only. */
+  allowDesign: Record<string, boolean>;
+  setAllowDesign: (threadId: string, on: boolean) => void;
   runIds: Record<string, string | null>;
   newThread: (projectId: string, agentId: string) => string;
   setAgent: (threadId: string, agentId: string) => void;
@@ -82,10 +87,10 @@ interface ChatState {
 }
 
 /** Non-reactive per-thread runtime: stop flag and file versions read by the agent. */
-const runtime = new Map<string, { stopped: boolean; versions: Map<string, string> }>();
+const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; allowDesign: boolean }>();
 const rt = (id: string) => {
   let r = runtime.get(id);
-  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map() }));
+  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, allowDesign: false }));
   return r;
 };
 
@@ -137,13 +142,14 @@ export const useChats = create<ChatState>()(
         const settings = useSettings.getState();
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
-        let prompt = text;
+        const rules = renderRules(rt(threadId).cfg, { allowDesign: rt(threadId).allowDesign });
+        let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
         if (!th().codexSession) {
           // First turn: give Codex the same project context the API assistant gets.
           const agent = findAgent(th().agentId);
           const game = await currentGame(roots.game).catch(() => null);
           const instructions = await buildInstructions(agent, roots, game?.slug, { gameName: projectName(roots.game), gameSlug: game?.slug, studio: !!roots.studio });
-          prompt = `<contexto_lemon_engine>\n${instructions}\n</contexto_lemon_engine>\n\n${text}`;
+          prompt = `<contexto_lemon_engine>\n${instructions}\n</contexto_lemon_engine>\n\n${prompt}`;
         }
         const runId = uid();
         set((s) => ({ runIds: { ...s.runIds, [threadId]: runId } }));
@@ -187,8 +193,9 @@ export const useChats = create<ChatState>()(
         const roots = rootsOf(th().projectId);
         const path = th().projectId;
         const game = path ? await currentGame(path).catch(() => null) : null;
-        const instructions = await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio });
+        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg, { allowDesign: r.allowDesign })}`;
         const ctxBase = {
+          protect: r.allowDesign ? [] : r.cfg.protected,
           threadId, turnId, roots, versions: r.versions, timeoutSec: settings.commandTimeoutSec,
           godot: settings.godotPath || null, spritesModel: resolveModel({ role: "sprites" }, settings.models),
           isBusy, ownerName: (t: string) => findAgent(get().threads[t]?.agentId ?? "").name,
@@ -272,6 +279,8 @@ export const useChats = create<ChatState>()(
         threads: {},
         drafts: {},
         queues: {},
+        allowDesign: {},
+        setAllowDesign: (threadId, on) => set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: on } })),
         runIds: {},
         newThread: (projectId, agentId) => {
           const id = uid();
@@ -319,6 +328,10 @@ export const useChats = create<ChatState>()(
           }));
           set((s) => ({ drafts: { ...s.drafts, [threadId]: { text: "", images: [] } } }));
 
+          // Project rules + one-shot design permission for this turn.
+          r.cfg = roots.game ? await loadAgentConfig(roots.game) : DEFAULT_CONFIG;
+          r.allowDesign = !!get().allowDesign[threadId];
+          if (r.allowDesign) set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: false } }));
           const snap = await snapshots(roots);
           patchTurn(threadId, turnId, { checkpoints: snap.out });
           if (snap.failed) addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: "Sin git: no se podrá deshacer" });
@@ -338,8 +351,17 @@ export const useChats = create<ChatState>()(
           const closed = [];
           for (const c of checkpoints) {
             try {
-              const after = await checkpoint.snapshot(c.repo);
-              files += (await checkpoint.changes(c.repo, c.before, after)).length;
+              let after = await checkpoint.snapshot(c.repo);
+              let changed = await checkpoint.changes(c.repo, c.before, after);
+              // Design protection: undo edits/deletes of existing protected files (any engine).
+              const bad = c.repo === roots.game && !r.allowDesign ? violations(changed, r.cfg.protected) : [];
+              if (bad.length) {
+                await checkpoint.restore(c.repo, c.before, bad);
+                addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: `Protección de diseño: se revirtieron ${bad.length} ${bad.length === 1 ? "cambio" : "cambios"} en archivos protegidos (${bad.slice(0, 4).map((b) => b.path).join(", ")}${bad.length > 4 ? "…" : ""}). Activa «Permitir cambios de diseño» si querías cambiarlos.` });
+                after = await checkpoint.snapshot(c.repo);
+                changed = await checkpoint.changes(c.repo, c.before, after);
+              }
+              files += changed.length;
               closed.push({ ...c, after });
             } catch {
               closed.push(c);

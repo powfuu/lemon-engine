@@ -29,6 +29,8 @@ interface UiState {
   overlays: number;
   /** ⌘K command palette. */
   paletteOpen: boolean;
+  /** Per-project agent rules dialog. */
+  agentConfigOpen: boolean;
   /** Image to preselect in the spritesheet dialog (set by the Assets browser). */
   sheetSeed: string | null;
   setSheetSeed: (p: string | null) => void;
@@ -61,6 +63,7 @@ export const useUi = create<UiState>()(
       viewportMax: false,
       overlays: 0,
       paletteOpen: false,
+      agentConfigOpen: false,
       sheetSeed: null,
       setSheetSeed: (sheetSeed) => set({ sheetSeed }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -76,6 +79,6 @@ export const useUi = create<UiState>()(
       setActiveDoc: (activeDoc) => set({ activeDoc }),
       setThread: (project, id) => set((s) => ({ activeThread: { ...s.activeThread, [project]: id } })),
     }),
-    { ...persistOptions, name: "lemon.ui", partialize: ({ settingsOpen: _s, viewportMax: _m, overlays: _o, paletteOpen: _k, sheetSeed: _p, setSheetSeed: _f, ...rest }) => rest },
+    { ...persistOptions, name: "lemon.ui", partialize: ({ settingsOpen: _s, viewportMax: _m, overlays: _o, paletteOpen: _k, agentConfigOpen: _a, sheetSeed: _p, setSheetSeed: _f, ...rest }) => rest },
   ),
 );
