@@ -242,6 +242,54 @@ pub fn fs_edit(roots: Roots, path: String, old: String, new: String, replace_all
     Ok(version(out.as_bytes()))
 }
 
+fn save_copy(source: &Path, dest: &Path) -> Result<(), String> {
+    let original = source.canonicalize().map_err(|e| e.to_string())?;
+    if dest.canonicalize().is_ok_and(|p| p == original) {
+        return Err("Elige otro nombre o carpeta para la copia".into());
+    }
+    let mut input = std::fs::File::open(source).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dest.parent().ok_or("Destino inválido")?)
+        .map_err(|e| e.to_string())?;
+    std::io::copy(&mut input, &mut tmp).map_err(|e| e.to_string())?;
+    tmp.persist(dest).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[test]
+fn export_binary_outside_project() {
+    let project = tempfile::tempdir().unwrap();
+    let external = tempfile::tempdir().unwrap();
+    let source = project.path().join("imagen.png");
+    let dest = external.path().join("copia.png");
+    let data = [0, 255, 13, 10];
+    std::fs::write(&source, data).unwrap();
+    assert!(save_copy(&source, &source).is_err());
+    save_copy(&source, &dest).unwrap();
+    assert_eq!(std::fs::read(dest).unwrap(), data);
+    assert_eq!(std::fs::read(source).unwrap(), data);
+}
+
+#[tauri::command]
+pub async fn fs_save_copy(app: tauri::AppHandle, roots: Roots, path: String) -> Result<Option<String>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let source = resolve(&roots, &path)?;
+    if !source.is_file() {
+        return Err("Selecciona un archivo del proyecto".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = source.file_name().ok_or("Archivo inválido")?.to_string_lossy();
+        let mut dialog = app.dialog().file().set_file_name(name.into_owned());
+        if let Ok(desktop) = app.path().desktop_dir() {
+            dialog = dialog.set_directory(desktop);
+        }
+        let Some(file) = dialog.blocking_save_file() else { return Ok(None) };
+        let dest = file.into_path().map_err(|e| e.to_string())?;
+        save_copy(&source, &dest)?;
+        Ok(Some(dest.to_string_lossy().into_owned()))
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub fn fs_trash_file(roots: Roots, path: String) -> Result<(), String> {
     let target = resolve_write(&roots, &path)?;

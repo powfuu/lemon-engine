@@ -232,7 +232,7 @@ mod tests {
         let r = scan(&[d.to_string_lossy().into_owned()]).unwrap();
         let paths: Vec<_> = r.iter().map(|i| i.path.clone()).collect();
         assert_eq!(paths.len(), 2, "{paths:?}");
-        let a = r.iter().find(|i| i.path.ends_with("/a")).unwrap();
+        let a = r.iter().find(|i| std::path::Path::new(&i.path).ends_with("a")).unwrap();
         assert_eq!(a.branch.as_deref(), Some("main"));
         assert!(a.created > 0 && a.modified > 0);
         assert!(scan(&["/".into()]).is_err());

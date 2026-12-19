@@ -1,11 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Trash2 } from "lucide-react";
+import { Save, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { notifyProjectChange } from "../../services/projectChanges";
 import { confirmDialog } from "../ui/ConfirmDialog";
 import { ContextMenu } from "../ui/ContextMenu";
+
+async function saveCopy(root: string, path: string) {
+  try {
+    const destination = await invoke<string | null>("fs_save_copy", { roots: { game: root, studio: null }, path });
+    if (destination) toast({ kind: "success", title: "Copia guardada", detail: destination });
+  } catch (e) {
+    toast({ kind: "error", title: "No se pudo guardar la copia", detail: String(e) });
+  }
+}
 
 export async function trashFile(root: string, path: string, references: string[] = []) {
   const warning = references.length ? `\nSe usa en ${references.length} archivo(s). Las referencias pueden romperse.` : "";
@@ -22,5 +31,8 @@ export async function trashFile(root: string, path: string, references: string[]
 
 export function FileActions({ root, path, references, children }: { root: string; path: string; references?: string[]; children: ReactNode }) {
   if (/^(?:\.git|\.godot)(?:\/|$)|^project\.godot$/i.test(path)) return children;
-  return <ContextMenu items={[{ icon: Trash2, label: "Eliminar archivo", danger: true, onSelect: () => void trashFile(root, path, references) }]}>{children}</ContextMenu>;
+  return <ContextMenu items={[
+    { icon: Save, label: "Guardar como…", onSelect: () => void saveCopy(root, path) },
+    { icon: Trash2, label: "Eliminar archivo", danger: true, onSelect: () => void trashFile(root, path, references) },
+  ]}>{children}</ContextMenu>;
 }

@@ -176,7 +176,7 @@ mod tests {
         assert!(switch(repo, "--orphan").is_err());
 
         let path = add_worktree(repo, "lemon/claude-1", true).unwrap();
-        assert!(path.ends_with("app.worktrees/lemon-claude-1"));
+        assert!(Path::new(&path).ends_with(Path::new("app.worktrees").join("lemon-claude-1")));
         assert!(Path::new(&path).join("f").exists());
         let w = worktrees(repo).unwrap();
         assert_eq!(w.len(), 2);
