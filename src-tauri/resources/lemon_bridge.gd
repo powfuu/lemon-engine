@@ -6,7 +6,7 @@ var udp := PacketPeerUDP.new()
 var forwarded := false
 # Recording: frames saved as PNGs into rec_dir every 1/rec_fps s (Lemon Engine turns them into a GIF).
 var rec_dir := ""
-var rec_fps := 15.0
+var rec_fps := 12.0
 var rec_max_w := 960
 var rec_acc := 0.0
 var rec_n := 0
@@ -126,12 +126,25 @@ func _inject(e: Dictionary) -> void:
 			mm.global_position = mm.position
 			Input.parse_input_event(mm)
 
-# One recording frame: the game's last drawn image, scaled down to rec_max_w.
+# One recording frame. Only the GPU readback happens on the game thread; scaling and writing raw
+# RGBA bytes run on worker threads so the game keeps its frame rate while recording.
 func _grab() -> void:
 	var img := get_viewport().get_texture().get_image()
 	if img == null or img.is_empty():
 		return
-	if img.get_width() > rec_max_w:
-		img.resize(rec_max_w, int(img.get_height() * float(rec_max_w) / img.get_width()), Image.INTERPOLATE_BILINEAR)
-	img.save_png(rec_dir.path_join("f%05d.png" % rec_n))
+	var n := rec_n
 	rec_n += 1
+	WorkerThreadPool.add_task(_write_frame.bind(img, rec_dir, n, rec_max_w))
+
+static func _write_frame(img: Image, dir: String, n: int, max_w: int) -> void:
+	if img.get_width() > max_w:
+		img.resize(max_w, int(img.get_height() * float(max_w) / img.get_width()), Image.INTERPOLATE_BILINEAR)
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var tmp := dir.path_join("f%05d.part" % n)
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_buffer(img.get_data())
+	f.close()
+	DirAccess.rename_absolute(tmp, dir.path_join("f%05d_%dx%d.rgba" % [n, img.get_width(), img.get_height()]))

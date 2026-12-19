@@ -8,8 +8,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::State;
 
-pub const FPS: u16 = 15;
-const MAX_W: u32 = 960;
+pub const FPS: u16 = 12;
+const MAX_W: u32 = 800;
 
 #[derive(Default)]
 pub struct Recording(Mutex<Option<(PathBuf, Instant)>>);
@@ -26,14 +26,23 @@ pub struct Recorded {
 /// Frame PNGs (f00000.png, f00001.png, …) in order.
 fn frames(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect())
+        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png" || x == "rgba")).collect())
         .unwrap_or_default();
     v.sort();
     v
 }
 
-/// Decodes one PNG as RGBA8.
+/// Decodes one frame as RGBA8: raw `fNNNNN_WxH.rgba` (written by the game's worker threads) or PNG.
 fn read_rgba(p: &Path) -> Result<(u16, u16, Vec<u8>), String> {
+    if p.extension().is_some_and(|x| x == "rgba") {
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let (w, h) = stem.rsplit_once('_').and_then(|(_, d)| d.split_once('x')).and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?))).ok_or("Nombre de fotograma no válido")?;
+        let data = std::fs::read(p).map_err(|e| e.to_string())?;
+        if data.len() != w as usize * h as usize * 4 {
+            return Err("Fotograma incompleto".into());
+        }
+        return Ok((w, h, data));
+    }
     let mut dec = png::Decoder::new(std::fs::File::open(p).map_err(|e| e.to_string())?);
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = dec.read_info().map_err(|e| e.to_string())?;
@@ -52,14 +61,14 @@ fn read_rgba(p: &Path) -> Result<(u16, u16, Vec<u8>), String> {
 
 /// Encodes the frames as a looping GIF at `fps`. Frames with another size than the first are skipped.
 pub fn encode_gif(frames: &[PathBuf], fps: u16, out: &Path) -> Result<usize, String> {
-    let first = frames.first().ok_or("No se grabó ningún fotograma")?;
-    let (w, h, _) = read_rgba(first)?;
+    // First readable frame sets the size (a frame still being written may be incomplete).
+    let (w, h, _) = frames.iter().find_map(|p| read_rgba(p).ok()).ok_or("No se grabó ningún fotograma")?;
     let mut enc = gif::Encoder::new(std::fs::File::create(out).map_err(|e| e.to_string())?, w, h, &[]).map_err(|e| e.to_string())?;
     enc.set_repeat(gif::Repeat::Infinite).map_err(|e| e.to_string())?;
     let delay = (100 / fps.max(1)).max(2); // hundredths of a second
     let mut n = 0;
     for p in frames {
-        let (fw, fh, mut rgba) = read_rgba(p)?;
+        let Ok((fw, fh, mut rgba)) = read_rgba(p) else { continue };
         if (fw, fh) != (w, h) {
             continue;
         }
@@ -102,7 +111,17 @@ pub async fn godot_record_stop(rec: State<'_, Recording>, godot: State<'_, Godot
     let (dir, started) = rec.0.lock().unwrap().take().ok_or("No se está grabando")?;
     let _ = native::send(&godot, &serde_json::json!({ "cmd": "record", "on": false }));
     tauri::async_runtime::spawn_blocking(move || {
-        std::thread::sleep(Duration::from_millis(300)); // last frame being written
+        // Background writers may still be finishing: wait until the frame count settles (max 3 s).
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut last = usize::MAX;
+        loop {
+            std::thread::sleep(Duration::from_millis(250));
+            let n = frames(&dir).len();
+            if n == last || Instant::now() > deadline {
+                break;
+            }
+            last = n;
+        }
         let list = frames(&dir);
         let out = dir.with_file_name(format!("{}.gif", dir.file_name().unwrap().to_string_lossy().replace("lemon-rec", "Lemon-grabacion")));
         let result = encode_gif(&list, FPS, &out);
@@ -131,6 +150,28 @@ mod tests {
         e.set_depth(png::BitDepth::Eight);
         let data: Vec<u8> = (0..w * h).flat_map(|_| [rgb[0], rgb[1], rgb[2], 255]).collect();
         e.write_header().unwrap().write_image_data(&data).unwrap();
+    }
+
+    // lemon-record-AC-2
+    #[test]
+    fn raw_frames_from_background_threads_are_read_in_order() {
+        let d = std::env::temp_dir().join(format!("lemon-rec-raw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // Godot writes "fNNNNN_WxH.rgba" (raw RGBA8), possibly out of order (worker threads).
+        std::fs::write(d.join("f00001_2x1.rgba"), [0, 255, 0, 255, 0, 255, 0, 255]).unwrap();
+        std::fs::write(d.join("f00000_2x1.rgba"), [255, 0, 0, 255, 255, 0, 0, 255]).unwrap();
+        std::fs::write(d.join("f00002_2x1.rgba"), [1, 2, 3]).unwrap(); // truncated: skipped
+        let list = frames(&d);
+        assert_eq!(list.len(), 3);
+        assert!(list[0].ends_with("f00000_2x1.rgba"));
+        let (w, h, px) = read_rgba(&list[0]).unwrap();
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(&px[..4], &[255, 0, 0, 255]);
+        assert!(read_rgba(&list[2]).is_err());
+        let out = d.join("o.gif");
+        assert_eq!(encode_gif(&list, 15, &out).unwrap(), 2);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // lemon-record-AC-1
