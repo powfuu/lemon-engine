@@ -15,6 +15,19 @@ export function ensureThread(project = useLibrary.getState().current): string | 
   return next;
 }
 
+/** Adds a parallel session to the active chat (same group) and focuses it. */
+export function newSession(project = useLibrary.getState().current): string | undefined {
+  if (!project) return undefined;
+  const chats = useChats.getState();
+  const cur = chats.threads[useUi.getState().activeThread[project] ?? ""];
+  if (!cur) return newThread(project);
+  const group = cur.group ?? cur.id;
+  const n = Object.values(chats.threads).filter((t) => t.projectId === project && (t.group ?? t.id) === group).length + 1;
+  const id = chats.newThread(project, cur.agentId, { group, title: `Sesión ${n}` });
+  useUi.getState().setThread(project, id);
+  return id;
+}
+
 /** Starts a fresh conversation in the dock. */
 export function newThread(project = useLibrary.getState().current): string | undefined {
   if (!project) return undefined;

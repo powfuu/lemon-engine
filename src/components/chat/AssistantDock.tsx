@@ -7,6 +7,7 @@ import { findAgent } from "../../features/agents/seed";
 import { useUi } from "../../stores/uiStore";
 import { cn } from "../../lib/cn";
 import { ChatView } from "./ChatView";
+import { SessionTabs } from "./SessionTabs";
 
 const ago = (t?: number) => {
   if (!t) return "";
@@ -102,10 +103,11 @@ export function AssistantDock({ path }: { path: string }) {
         <button onClick={() => setHistory(!history)} title="Conversaciones" className={cn("flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px]", history ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
           <History size={13} /> {count}
         </button>
-        <button onClick={() => { newThread(path); setHistory(false); }} title="Nueva conversación" className="flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] text-muted hover:bg-surface-2 hover:text-fg">
+        <button onClick={() => { newThread(path); setHistory(false); }} title="Nuevo chat" className="flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] text-muted hover:bg-surface-2 hover:text-fg">
           <Plus size={13} /> Nueva
         </button>
       </header>
+      {id && thread && !history && <SessionTabs path={path} id={id} />}
       <div className="relative min-h-0 flex-1">
         {id && thread && <div className="absolute inset-0"><ChatView id={id} /></div>}
         <AnimatePresence>{history && <Conversations path={path} active={id} onPick={() => setHistory(false)} />}</AnimatePresence>

@@ -19,6 +19,7 @@ import { TOOL_DEFS, runTool, type ToolName } from "./tools";
 import { codex } from "../../services/codex";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
+import { sessionsOf, sessionsPrompt } from "./sessions";
 import { DEFAULT_CONFIG, activeCustom, renderRules, violations, type AgentConfig } from "../agentConfig/config";
 import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
@@ -56,6 +57,11 @@ export interface ChatThread {
   updatedAt?: number;
   /** Codex thread id when this conversation runs on the ChatGPT plan (resumed every turn). */
   codexSession?: string;
+  /** Chat this session belongs to (parallel sessions share it); absent = its own chat. */
+  group?: string;
+  /** What this session is in charge of (told to it and to its sibling sessions). */
+  focus?: string;
+  createdAt?: number;
 }
 
 export interface Draft { text: string; images: string[] }
@@ -76,7 +82,8 @@ interface ChatState {
   allowDesign: Record<string, boolean>;
   setAllowDesign: (threadId: string, on: boolean) => void;
   runIds: Record<string, string | null>;
-  newThread: (projectId: string, agentId: string) => string;
+  newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string }) => string;
+  setFocus: (threadId: string, focus: string) => void;
   setAgent: (threadId: string, agentId: string) => void;
   setDraft: (threadId: string, draft: Draft) => void;
   addToComposer: (threadId: string, text: string, images?: string[]) => void;
@@ -143,7 +150,7 @@ export const useChats = create<ChatState>()(
         const settings = useSettings.getState();
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
-        const rules = renderRules(rt(threadId).cfg, { allowDesign: rt(threadId).allowDesign });
+        const rules = [renderRules(rt(threadId).cfg, { allowDesign: rt(threadId).allowDesign }), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
         let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
         if (!th().codexSession) {
           // First turn: give Codex the same project context the API assistant gets.
@@ -194,7 +201,7 @@ export const useChats = create<ChatState>()(
         const roots = rootsOf(th().projectId);
         const path = th().projectId;
         const game = path ? await currentGame(path).catch(() => null) : null;
-        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg, { allowDesign: r.allowDesign })}`;
+        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg, { allowDesign: r.allowDesign })}\n\n${sessionsPrompt(th(), sessionsOf(get().threads, th()))}`;
         const ctxBase = {
           protect: r.allowDesign ? [] : r.cfg.protected,
           threadId, turnId, roots, versions: r.versions, timeoutSec: settings.commandTimeoutSec,
@@ -283,11 +290,13 @@ export const useChats = create<ChatState>()(
         allowDesign: {},
         setAllowDesign: (threadId, on) => set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: on } })),
         runIds: {},
-        newThread: (projectId, agentId) => {
+        newThread: (projectId, agentId, opts) => {
           const id = uid();
-          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: Date.now() } } }));
+          const now = Date.now();
+          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: opts?.title ?? "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: now, createdAt: now, group: opts?.group ?? id } } }));
           return id;
         },
+        setFocus: (id, focus) => patchThread(id, (t) => ({ ...t, focus })),
         rename: (id, title) => patchThread(id, (t) => ({ ...t, title: title.trim() || t.title })),
         setAgent: (id, agentId) => patchThread(id, (t) => ({ ...t, agentId, lastResponseId: undefined })),
         setDraft: (id, draft) => set((s) => ({ drafts: { ...s.drafts, [id]: draft } })),
@@ -322,7 +331,7 @@ export const useChats = create<ChatState>()(
           patchThread(threadId, (x) => ({
             ...x,
             busy: true,
-            title: x.messages.some((m) => m.kind === "user") ? x.title : text.trim().slice(0, 48) || "Nueva conversación",
+            title: x.messages.some((m) => m.kind === "user") || x.title !== "Nueva conversación" ? x.title : text.trim().slice(0, 48) || "Nueva conversación",
             updatedAt: Date.now(),
             messages: [...x.messages, { id: uid(), kind: "user", text, images, at: now }],
             turns: [...x.turns, { id: turnId, startedAt: now, status: "running", checkpoints: [] }],
