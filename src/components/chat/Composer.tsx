@@ -1,5 +1,7 @@
+import { MAX_BYTES, MAX_IMAGES } from "../../features/studio/attachments";
+import { imageDrag } from "../../features/studio/transfers";
 import { ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
-import { useRef, type ClipboardEvent, type DragEvent } from "react";
+import { useRef, type ClipboardEvent } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
 import { useSettings } from "../../stores/settingsStore";
@@ -9,8 +11,7 @@ import { useChats, type Draft } from "../../features/chat/chatStore";
 import { toast } from "../../stores/toastStore";
 import { Select } from "../ui/Select";
 
-const MAX_IMAGES = 4;
-const MAX_BYTES = 10 * 1024 * 1024;
+
 const EMPTY: Draft = { text: "", images: [] };
 
 const toDataUrl = (f: File) =>
@@ -51,18 +52,12 @@ export function Composer({ threadId }: { threadId: string }) {
       void addFiles(files);
     }
   };
-  const onDrop = (e: DragEvent) => {
-    if (e.dataTransfer.files.length) {
-      e.preventDefault();
-      void addFiles([...e.dataTransfer.files]);
-    }
-  };
   const submit = () => void send(threadId, draft.text, draft.images);
   const hasText = draft.text.trim().length > 0 || draft.images.length > 0;
   const canSend = hasText;
 
   return (
-    <div className="shrink-0 px-3 pb-3 pt-2" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div className="shrink-0 px-3 pb-3 pt-2">
       {queue.length > 0 && (
         <div className="mb-2 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 px-1 text-[11px] text-faint"><ListOrdered size={12} /> En cola · se enviarán al terminar</div>
@@ -82,7 +77,7 @@ export function Composer({ threadId }: { threadId: string }) {
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {draft.images.map((u, i) => (
               <div key={i} className="group relative">
-                <img src={u} alt={`Adjunto ${i + 1}`} className="h-14 w-14 rounded-md object-cover bg-surface-2/60" />
+                <img {...imageDrag(u)} src={u} alt={`Adjunto ${i + 1}`} className="h-14 w-14 rounded-md object-cover bg-surface-2/60" />
                 <button
                   type="button"
                   aria-label="Quitar imagen"

@@ -1,7 +1,7 @@
-import { FileActions, trashFile } from "./DeleteFile";
+import { FileActions } from "./DeleteFile";
 import { useStudio } from "../../features/studio/studio";
-import { Trash2 } from "lucide-react";
-import { FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type } from "lucide-react";
+import { copyAsset, projectFile, startDrag, toAgent } from "../../features/studio/transfers";
+import { Copy, Paperclip, X, FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
 import { NEW_SPRITE_FRAMES } from "../../features/studio/spriteFrames";
@@ -37,7 +37,7 @@ function Thumb({ root, a }: { root: string; a: Asset }) {
   const Icon = ICON[a.kind];
   return (
     <div ref={ref} className="relative h-full w-full overflow-hidden bg-[conic-gradient(var(--color-surface)_25%,var(--color-bg-2)_0_50%,var(--color-surface)_0_75%,var(--color-bg-2)_0)] bg-[length:12px_12px]">
-      {url ? <img src={url} alt="" loading="lazy" decoding="async" onLoad={(e) => e.currentTarget.classList.remove("opacity-0")} className="absolute inset-0 h-full w-full object-contain p-1.5 opacity-0 transition-opacity duration-200 [image-rendering:pixelated]" /> : <div className="grid h-full place-items-center"><Icon size={22} className="text-faint" /></div>}
+      {url ? <img draggable={false} src={url} alt="" loading="lazy" decoding="async" onLoad={(e) => e.currentTarget.classList.remove("opacity-0")} className="absolute inset-0 h-full w-full object-contain p-1.5 opacity-0 transition-opacity duration-200 [image-rendering:pixelated]" /> : <div className="grid h-full place-items-center"><Icon size={22} className="text-faint" /></div>}
     </div>
   );
 }
@@ -113,6 +113,15 @@ export function AssetBrowser({ root }: { root: string }) {
   const tick = useStudio((s) => s.tick);
   const [selected, setSelected] = useState<string>();
   const sel = items.find((item) => item.path === selected);
+  const actions = (a: Asset) => {
+    const item = projectFile(root, a);
+    const failed = (err: unknown) => toast({ kind: "error", title: "No se pudo completar la acción", detail: String(err) });
+    return [
+      { icon: Paperclip, label: "Agregar al agente", onSelect: () => void toAgent([item]).catch(failed) },
+      { icon: Copy, label: item.image ? "Copiar" : "Copiar ruta", onSelect: () => void copyAsset(root, item).catch(failed) },
+    ];
+  };
+  const drag = (a: Asset) => ({ draggable: true, onDragStart: (e: React.DragEvent) => startDrag(e, projectFile(root, a)) });
   const setSel = (asset?: Asset) => setSelected(asset?.path);
   useEffect(() => { void load(root).catch((e) => toast({ kind: "error", title: "No se pudieron leer los assets", detail: String(e) })); }, [root, load, tick]);
   const [dragging, setDragging] = useState(false);
@@ -204,9 +213,9 @@ export function AssetBrowser({ root }: { root: string }) {
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
             {list.map((a) => (
-              <FileActions key={a.path} root={root} path={a.path} references={a.usedBy}>
+              <FileActions key={a.path} root={root} path={a.path} references={a.usedBy} actions={actions(a)}>
               <button
-                onClick={() => setSel(a)}
+                {...drag(a)} onClick={() => setSel(a)}
                 onDoubleClick={() => openAsset(a.path)}
                 title={a.path}
                 className={cn("flex w-full flex-col overflow-hidden rounded-md text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent", sel?.path === a.path ? "bg-accent/15 ring-1 ring-accent/70" : "bg-surface hover:bg-surface-2")}
@@ -225,7 +234,11 @@ export function AssetBrowser({ root }: { root: string }) {
       </div>
       {sel && (
         <aside className="flex w-72 shrink-0 flex-col border-l border-line-soft">
-          <div className="h-48 shrink-0 border-b border-line-soft"><Thumb root={root} a={sel} /></div>
+          <div className="relative h-48 shrink-0 border-b border-line-soft">
+            <div className="h-full cursor-grab" {...drag(sel)}><Thumb key={sel.path} root={root} a={sel} /></div>
+            <button aria-label="Cerrar detalles" title="Cerrar detalles" onClick={() => setSel()}
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-black/75 text-white hover:bg-black"><X size={15} /></button>
+          </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-[12px]">
             <div>
               <div className="selectable break-all text-[13px] font-semibold text-fg">{name(sel.path)}</div>
@@ -237,8 +250,14 @@ export function AssetBrowser({ root }: { root: string }) {
               <dt>Peso</dt><dd className="text-fg-2">{fmtSize(sel.size)}</dd>
             </dl>
             <div className="flex flex-col gap-1.5">
-              <button onClick={() => void trashFile(root, sel.path, sel.usedBy)} className="flex h-8 items-center justify-center gap-2 rounded-md text-[12px] text-error hover:bg-error/10"><Trash2 size={13} /> Eliminar asset</button>
               <button onClick={() => openAsset(sel.path)} className="h-8 shrink-0 rounded-md btn-primary text-[12px]">{sel.kind === "animation" ? "Editar animaciones" : "Abrir"}</button>
+              <div className="flex gap-1.5">
+                {actions(sel).map(({ icon: Icon, label, onSelect }) => (
+                  <button key={label} onClick={onSelect} className="flex h-8 grow items-center justify-center gap-1.5 rounded-md bg-surface-2/60 text-xs hover:bg-surface-2">
+                    <Icon size={13} />{label}
+                  </button>
+                ))}
+              </div>
               {IMAGE_KINDS.includes(sel.kind) && <button onClick={() => void newAnimation(sel)} className="h-8 rounded-md text-[12px] hover:bg-surface-2 bg-surface-2/60">Crear animación desde spritesheet</button>}
               <button onClick={() => void openFile(root, sel.path)} className="flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] text-muted hover:bg-surface-2 hover:text-fg bg-surface-2/60"><ExternalLink size={12} /> Abrir con la app del sistema</button>
             </div>

@@ -3,7 +3,7 @@ import { Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Sq
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import { rememberBounds, useGodot } from "../../features/godot/godotStore";
+import { rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
@@ -63,12 +63,20 @@ export function GodotPanel({ root }: { root: string | null }) {
   useEffect(() => { if (g.mode === "native") g.setMode("integrated"); }, [g.mode]);
   const live = native && g.status === "running";
   useNativeBounds(game, !!root && native);
+  const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
-    // On Windows open() and setMode() already start Godot. A second start
-    // races the first HWND and would also undo an explicit Stop.
-    if (isWindows || !root || !native || g.status !== "idle" || !isTauri) return;
-    void g.runNative();
-  }, [root, native, g.status]);
+    if (native) return;
+    const receive = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow || typeof e.data !== "string") return;
+      if (e.data === "[LemonReady]") setGameFrame(frame.current.contentWindow);
+      if (e.data.startsWith("[LemonPending] ")) useGodot.setState({ pendingChange: e.data.slice(15) });
+    };
+    window.addEventListener("message", receive);
+    return () => {
+      window.removeEventListener("message", receive);
+      setGameFrame(null);
+    };
+  }, [native, g.reloadToken]);
   useEffect(() => setPaused(false), [g.status]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,7 +111,8 @@ export function GodotPanel({ root }: { root: string | null }) {
           <span className={cn("h-1.5 w-1.5 rounded-full bg-current", (g.status === "exporting" || g.status === "running") && "animate-pulse")} />
           {STATUS[g.status]}
         </span>
-        <button className={tbtn} title="Recargar" onClick={() => { setLoaded(false); void g.reload(); }} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
+        {g.pendingChange && g.status === "running" && <span className="truncate text-xs text-warning" title={g.pendingChange}>Reinicio pendiente</span>}
+        <button className={tbtn} title="Reiniciar juego" onClick={() => { setLoaded(false); void g.reload(); }} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
         <button className={tbtn} title="Detener" onClick={g.stop} disabled={g.status === "idle"}><Square size={13} /></button>
         <button className={tbtn} title={viewportMax ? "Salir de pantalla completa (Esc)" : "Pantalla completa (⌘/Ctrl+Enter)"} onClick={() => set({ viewportMax: !viewportMax })}>{viewportMax ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
       </div>
@@ -124,7 +133,7 @@ export function GodotPanel({ root }: { root: string | null }) {
                 {isMac && live && <InputCapture />}
               </div>
             ) : g.webUrl ? (
-              <motion.iframe key={g.reloadToken} src={g.webUrl} title="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
+              <motion.iframe ref={frame} key={g.reloadToken} src={g.webUrl} title="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">{g.message ?? (g.status === "exporting" ? "Exportando…" : "Pulsa Jugar para exportar")}</div>
             )}

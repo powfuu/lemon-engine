@@ -137,7 +137,7 @@ export function SectionView({ scope, id }: { scope: SectionScope; id: SectionId 
         <Panel title="canal de discord" icon={<Hash size={13} className="text-faint" />}>
           <div className="space-y-3">
             <Select value={channel} ariaLabel="Canal de Discord" onChange={(v) => void pick(v)} options={[{ value: "", label: "Sin canal" }, ...channels.map((c) => ({ value: c.id, label: `#${c.name}`, group: c.parentName ?? undefined }))]} />
-            {channel && <div className="h-80 overflow-hidden rounded-lg bg-surface-2/60"><DiscordView channelId={channel} compact /></div>}
+            {channel && <div className="h-80 overflow-hidden rounded-lg bg-surface-2/60"><DiscordView key={channel} channelId={channel} compact /></div>}
           </div>
         </Panel>
         <div className="flex items-center justify-between pb-6 font-mono text-[11.5px] text-faint">

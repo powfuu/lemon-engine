@@ -1,3 +1,4 @@
+import type { Upload } from "../studio/attachments";
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -30,7 +31,7 @@ interface DiscordState {
   disconnect: () => Promise<void>;
   loadChannels: () => Promise<void>;
   loadMessages: (channelId: string, before?: string) => Promise<void>;
-  sendMessage: (channelId: string, content: string) => Promise<void>;
+  sendMessage: (channelId: string, content: string, files?: Upload[]) => Promise<void>;
   poll: (channelId: string) => () => void;
   saveGuildId: (id: string) => Promise<void>;
 }
@@ -51,8 +52,8 @@ export const useDiscord = create<DiscordState>()(
       loading: false,
       error: null,
       exhausted: {},
-      sendMessage: async (channelId, content) => {
-        const reply = await invoke<string>("discord_send_message", { channelId, content });
+      sendMessage: async (channelId, content, files) => {
+        const reply = await invoke<string>("discord_send_message", { channelId, content, files });
         const [message] = parseMessages(`[${reply}]`);
         if (!message) return;
         set((s) => {

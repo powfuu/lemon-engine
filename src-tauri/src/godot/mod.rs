@@ -147,6 +147,48 @@ pub fn detect(configured: &str) -> Result<GodotInfo, String> {
     Err(last)
 }
 
+// A bytecode export accepts reload(true) but continues running the old instructions.
+fn live_web_preset(cfg: &str) -> String {
+    let cfg = if has_web_preset(cfg) { cfg.to_owned() } else { with_web_preset(cfg) };
+    let mut out = String::new();
+    for section in cfg.split("\n[") {
+        if !out.is_empty() { out.push('['); }
+        let web = section.lines().any(|l| l.trim() == "name=\"Web\"");
+        for line in section.lines() {
+            if web && line.trim_start().starts_with("script_export_mode=") { continue; }
+            out.push_str(line);
+            if web && line.trim() == "name=\"Web\"" { out.push_str("\nscript_export_mode=0"); }
+            out.push('\n');
+        }
+    }
+    out
+}
+
+// Import and install the current bridge only in a disposable copy.
+fn preview_copy(root_p: &Path) -> Result<tempfile::TempDir, String> {
+    let workspace = tempfile::Builder::new().prefix("lemon-preview-").tempdir()
+        .map_err(|e| format!("No se pudo preparar la exportación temporal: {e}"))?;
+    let staging = workspace.path();
+    let source = root_p.canonicalize().map_err(|e| e.to_string())?;
+    if staging.canonicalize().map_err(|e| e.to_string())?.starts_with(&source) {
+        return Err("La carpeta temporal no puede estar dentro del proyecto".into());
+    }
+    copy_project(&source, staging)?;
+    native::install_bridge(staging.to_str().ok_or("Ruta temporal no válida")?)?;
+    Ok(workspace)
+}
+
+pub fn prepare_native(godot: &str, root: &str) -> Result<tempfile::TempDir, String> {
+    let workspace = preview_copy(Path::new(root))?;
+    let out = run_godot(crate::process::command(godot)
+        .args(["--headless", "--path"]).arg(workspace.path()).arg("--import"), 300, "Importación")?;
+    if !out.status.success() {
+        return Err(format!("Falló la importación: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    std::fs::create_dir_all(workspace.path().join(".godot/lemon-live")).map_err(|e| e.to_string())?;
+    Ok(workspace)
+}
+
 pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String> {
     let root_p = Path::new(root);
     if !root_p.join("project.godot").is_file() {
@@ -156,20 +198,11 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     // Export from a private mirror so simply running the game never dirties the user's repo.
     static EXPORT: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = EXPORT.lock().map_err(|e| e.to_string())?;
-    let workspace = tempfile::Builder::new().prefix("lemon-web-").tempdir()
-        .map_err(|e| format!("No se pudo preparar la exportación temporal: {e}"))?;
+    let workspace = preview_copy(root_p)?;
     let staging = workspace.path();
-    let source = root_p.canonicalize().map_err(|e| e.to_string())?;
-    if staging.canonicalize().map_err(|e| e.to_string())?.starts_with(&source) {
-        return Err("La carpeta temporal no puede estar dentro del proyecto".into());
-    }
-    copy_project(&source, staging)?;
     let cfg_path = staging.join("export_presets.cfg");
     let cfg = std::fs::read_to_string(&cfg_path).unwrap_or_default();
-    if !has_web_preset(&cfg) {
-        // Configure it for the user instead of sending them to Godot's export dialog.
-        std::fs::write(&cfg_path, with_web_preset(&cfg)).map_err(|e| format!("No se pudo crear el preset Web: {e}"))?;
-    }
+    std::fs::write(&cfg_path, live_web_preset(&cfg)).map_err(|e| format!("No se pudo crear el preset Web: {e}"))?;
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
     let out = run_godot(crate::process::command(godot)
         .args(["--headless", "--path"])
@@ -189,7 +222,11 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     if !out_dir.join("index.html").is_file() {
         return Err("Godot terminó sin generar index.html".into());
     }
-    Ok(())
+    let index = out_dir.join("index.html");
+    let html = std::fs::read_to_string(&index).map_err(|e| e.to_string())?;
+    let script = include_str!("../../resources/lemon_live.js");
+    std::fs::write(index, html.replacen("<head>", &format!("<head><script>{script}</script>"), 1))
+        .map_err(|e| e.to_string())
 }
 
 /// Mirrors a Godot project into Lemon's cache, excluding only editor/VCS state.
@@ -199,7 +236,7 @@ fn copy_project(source: &Path, target: &Path) -> Result<(), String> {
     for entry in std::fs::read_dir(source).map_err(|e| format!("No se pudo leer el proyecto: {e}"))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        if matches!(name.to_str(), Some(".git" | ".godot")) { continue; }
+        if matches!(name.to_str(), Some(".git" | ".godot" | ".lemon")) || name.to_string_lossy().ends_with("-git") && entry.path().join("HEAD").is_file() { continue; }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         let dest = target.join(&name);
         if kind.is_dir() {
@@ -213,12 +250,30 @@ fn copy_project(source: &Path, target: &Path) -> Result<(), String> {
 
 #[test]
 #[ignore = "Requires a local Godot installation and game"]
+fn smoke_native_import() {
+    let bin = std::env::var("LEMON_TEST_BIN").unwrap();
+    let root = std::env::var("LEMON_TEST_GAME").unwrap();
+    let preview = prepare_native(&bin, &root).unwrap();
+    let game = preview.path();
+    assert!(native::bridge_installed(game.to_str().unwrap()));
+    assert!(game.join(".godot/lemon-live").is_dir());
+    let out = run_godot(crate::process::command(&bin)
+        .args(["--headless", "--path"]).arg(game)
+        .args(["--quit-after", "5", "--log-file"]).arg(game.join("test.log"))
+        .args(["--", "--lemon-port=0"]), 60, "Prueba nativa").unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && !err.contains("SCRIPT ERROR") && !err.contains("Failed loading resource"), "{err}");
+}
+
+#[test]
+#[ignore = "Requires a local Godot installation and game"]
 fn smoke_web_export() {
     let bin = std::env::var("LEMON_TEST_BIN").unwrap();
     let root = std::env::var("LEMON_TEST_GAME").unwrap();
     let out = tempfile::tempdir().unwrap();
     assert!(detect(&bin).unwrap().version.starts_with("4.6.3.stable"));
     export_web(&bin, &root, out.path()).unwrap();
+    assert!(std::fs::read_to_string(out.path().join("index.html")).unwrap().contains("window.lemonReady"));
     for suffix in ["html", "wasm", "pck", "js"] {
         assert!(out.path().join(format!("index.{suffix}")).metadata().unwrap().len() > 0);
     }
@@ -249,6 +304,16 @@ mod tests {
         assert!(err.contains("4.3"));
         assert!(check_version("4.3.stable.official.x").is_ok());
         assert!(check_version("5.0.dev").is_ok());
+    }
+
+    #[test]
+    fn live_scripts_only_in_web_preview() {
+        let cfg = "[preset.0]\nname=\"Mac\"\nscript_export_mode=1\n[preset.1]\nname=\"Web\"\nscript_export_mode=2\n";
+        let result = live_web_preset(cfg);
+        assert!(result.contains("name=\"Mac\"\nscript_export_mode=1"));
+        assert!(result.contains("[preset.1]\nname=\"Web\"\nscript_export_mode=0"));
+        assert!(!result.contains("script_export_mode=2"));
+        assert!(live_web_preset("").contains("script_export_mode=0"));
     }
 
     #[test]

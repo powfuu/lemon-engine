@@ -136,3 +136,4 @@ body {
   --code-type: #953800; --code-punct: #1f2328; --code-addBg: #dafbe1; --code-delBg: #ffebe9;
   --code-add: #1a7f37; --code-del: #cf222e; --code-hunk: #0969da; --code-gutter: #8c959f;
 }
+.lemon-drop { outline: 2px dashed var(--color-accent); outline-offset: -4px; background-color: color-mix(in srgb, var(--color-accent) 6%, transparent); }

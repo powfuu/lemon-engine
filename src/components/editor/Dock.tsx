@@ -17,13 +17,14 @@ export function Dock({ title, icon, actions, children, className }: { title: Rea
 }
 
 /** Tabs used in dock title bars. */
-export function DockTabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon?: ReactNode }[]; value: T; onChange: (v: T) => void }) {
+export function DockTabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon?: ReactNode; onDragEnter?: React.DragEventHandler }[]; value: T; onChange: (v: T) => void }) {
   return (
     <div role="tablist" className="flex h-full items-stretch">
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
+          onDragEnter={t.onDragEnter}
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
           className={cn(

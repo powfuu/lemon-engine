@@ -1,3 +1,4 @@
+import { dropZone, imageDrag, toAgent } from "../../features/studio/transfers";
 import { motion } from "framer-motion";
 import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -149,7 +150,7 @@ function Message({ m }: { m: ChatMessage }) {
         <motion.div {...enter} className="ml-auto max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 text-[13.5px] leading-relaxed text-fg">
           {m.images.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
-              {m.images.map((u, i) => <img key={i} src={u} alt={`Adjunto ${i + 1}`} className="h-20 rounded-lg" />)}
+              {m.images.map((u, i) => <img {...imageDrag(u)} key={i} src={u} alt={`Adjunto ${i + 1}`} className="h-20 rounded-lg" />)}
             </div>
           )}
           <p className="selectable whitespace-pre-wrap break-words">{m.text}</p>
@@ -222,7 +223,7 @@ export function ChatView({ id }: { id: ID }) {
   const turnById = new Map(thread.turns.map((t) => [t.id, t]));
 
   return (
-    <div className="flex h-full flex-col">
+    <div {...dropZone((items) => toAgent(items, id))} className="flex h-full flex-col">
       <div
         ref={scroller}
         onScroll={(e) => {

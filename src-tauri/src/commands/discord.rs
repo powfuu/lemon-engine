@@ -142,24 +142,57 @@ pub async fn discord_get(path: String) -> Result<String, String> {
     res.text().await.map_err(|e| e.to_string())
 }
 
-/// Publishes text from the channel composer as the configured bot.
+#[derive(serde::Deserialize)]
+pub struct Upload {
+    name: String,
+    base64: String,
+}
+
+fn upload_form(files: Vec<Upload>, body: String) -> Result<reqwest::multipart::Form, String> {
+    use reqwest::multipart::{Form, Part};
+    if files.len() > 10 {
+        return Err("Máximo 10 archivos por mensaje".into());
+    }
+    let mut form = Form::new().text("payload_json", body);
+    for (i, file) in files.into_iter().enumerate() {
+        if file.name.trim().is_empty() || file.name.contains(['/', '\\']) || file.name.chars().any(char::is_control) {
+            return Err("Nombre de archivo no válido".into());
+        }
+        if file.base64.len() > MAX_ATTACHMENT.div_ceil(3) * 4 {
+            return Err("El adjunto supera 10 MB".into());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(file.base64).map_err(|_| "Adjunto no válido")?;
+        if !within_cap(bytes.len()) {
+            return Err("El adjunto supera 10 MB".into());
+        }
+        let part = Part::bytes(bytes).file_name(file.name);
+        form = form.part(format!("files[{i}]"), part);
+    }
+    Ok(form)
+}
+
+/// Only the composer's explicit send action publishes attachments.
 #[tauri::command]
-pub async fn discord_send_message(channel_id: String, content: String) -> Result<String, String> {
+pub async fn discord_send_message(channel_id: String, content: String, files: Option<Vec<Upload>>) -> Result<String, String> {
     if !is_id(&channel_id) {
         return Err("Canal de Discord no válido".into());
     }
     let content = content.trim();
-    if content.is_empty() || content.encode_utf16().count() > 2000 {
+    let files = files.unwrap_or_default();
+    if (content.is_empty() && files.is_empty()) || content.encode_utf16().count() > 2000 {
         return Err("Escribe un mensaje de entre 1 y 2000 caracteres".into());
     }
     let token = secret_get("discord").ok_or("Discord no está conectado")?;
     let body = serde_json::json!({ "content": content, "allowed_mentions": { "parse": [] } });
-    let res = client()
+    let request = client()
         .post(format!("{API}/channels/{channel_id}/messages"))
-        .header("Authorization", format!("Bot {token}"))
-        .header("Content-Type", "application/json")
-        .body(body.to_string())
-        .send().await.map_err(|e| e.to_string())?;
+        .header("Authorization", format!("Bot {token}"));
+    let request = if files.is_empty() {
+        request.header("Content-Type", "application/json").body(body.to_string())
+    } else {
+        request.multipart(upload_form(files, body.to_string())?)
+    };
+    let res = request.send().await.map_err(|e| e.to_string())?;
     match res.status().as_u16() {
         200..=299 => res.text().await.map_err(|e| e.to_string()),
         401 => Err("Token de bot inválido".into()),
@@ -232,6 +265,15 @@ mod tests {
     }
 
     // lemon-motor-app-AC-9
+    #[test]
+    fn attachment_form_checks_names_and_data() {
+        let file = |name: &str, data: &str| Upload { name: name.into(), base64: data.into() };
+        assert!(upload_form(vec![file("Eva 1.png", "YWJj")], "{}".into()).is_ok());
+        assert!(upload_form(vec![file("../test", "YWJj")], "{}".into()).is_err());
+        assert!(upload_form(vec![file("test", "!")], "{}".into()).is_err());
+        assert!(upload_form((0..11).map(|_| file("test", "YQ==")).collect(), "{}".into()).is_err());
+    }
+
     #[test]
     fn size_cap() {
         assert!(within_cap(MAX_ATTACHMENT));

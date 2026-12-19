@@ -1,3 +1,4 @@
+import { fs } from "../../services/workspace";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -9,7 +10,7 @@ import { ensureGodot } from "../installer/installer";
 import { onProjectChange } from "../../services/projectChanges";
 import { invalidateImages } from "../studio/assets";
 import { useStudio } from "../studio/studio";
-import { reloadsGame, restartsNative, webBase } from "./urls";
+import { reloadsGame, liveChange, webBase } from "./urls";
 
 export interface NativeBounds { x: number; y: number; width: number; height: number; visible: boolean; top: boolean }
 type NativeEvent = { event: "output"; data: string } | { event: "exit"; data: { code: number | null } };
@@ -21,6 +22,7 @@ export interface GodotState {
   mode: GodotMode;
   status: "idle" | "exporting" | "running" | "error";
   message?: string;
+  pendingChange?: string;
   webUrl?: string;
   ptyId?: number;
   /** Bumped after each successful export: remounts the game iframe. */
@@ -65,21 +67,18 @@ export const useGodot = create<GodotState>()(
       gameRoot: null,
       log: [],
       setMode: (requested) => {
-        // Windows native HWND embedding is not reliable with every Godot GPU
-        // driver. Keep the Nativo toolbar action usable by selecting the
-        // working Web runtime inside the same viewport on Windows.
-        const mode = isWindows && requested !== "web" ? "web" : (requested === "native" ? "integrated" : requested);
+        const mode = requested === "native" ? "integrated" : requested;
         if (get().mode === mode) return;
         webRun++;
         dirty = false;
-        set({ mode, status: "idle", webUrl: undefined, message: undefined });
+        set({ mode, status: "idle", pendingChange: undefined, webUrl: undefined, message: undefined });
         const { gameRoot } = get();
         if (mode === "web") {
           stopNative();
           if (gameRoot) void get().exportWeb();
         } else {
           stopNative();
-          set({ status: "idle", webUrl: undefined, message: undefined });
+          set({ status: "idle", pendingChange: undefined, webUrl: undefined, message: undefined });
           if (gameRoot) void get().runNative();
         }
       },
@@ -93,11 +92,8 @@ export const useGodot = create<GodotState>()(
         void ensureListener();
         const studio = useSettings.getState().studioPath;
         await invoke("watch_start", { roots: [gameRoot, studio].filter(Boolean) }).catch(() => undefined);
-        if (!gameRoot) return;
-        if (isWindows && isNativeMode(get().mode)) {
-          set({ mode: "web" });
-          await get().exportWeb();
-        } else if (get().mode === "web") await get().exportWeb();
+        if (!gameRoot || get().gameRoot !== gameRoot) return;
+        if (get().mode === "web") await get().exportWeb();
         else await get().runNative();
       },
       exportWeb: async () => {
@@ -105,7 +101,7 @@ export const useGodot = create<GodotState>()(
         if (!gameRoot || mode !== "web") return;
         if (status === "exporting") { dirty = true; return; }
         const run = ++webRun;
-        set({ status: "exporting", message: "Preparando Godot y las plantillas de exportación…" });
+        set({ status: "exporting", pendingChange: undefined, message: "Preparando Godot y las plantillas de exportación…" });
         try {
           const bin = await ensureGodot();
           if (run !== webRun) return;
@@ -126,20 +122,21 @@ export const useGodot = create<GodotState>()(
         if (!gameRoot || !isTauri) return;
         const run = ++nativeRun;
         const stale = () => run !== nativeRun || get().gameRoot !== gameRoot || !isNativeMode(get().mode);
-        set({ status: "exporting", message: undefined, ptyId: undefined });
+        set({ status: "exporting", pendingChange: undefined, message: undefined, ptyId: undefined });
         try {
-          if (!(await invoke<boolean>("godot_bridge_installed", { root: gameRoot }))) {
-            set({ status: "error", message: "El proyecto no tiene instalado el puente de Lemon Engine. Instálalo una vez desde la configuración; ejecutar no modifica archivos." });
-            return;
-          }
-          if (stale()) return;
           const bin = await ensureGodot();
           if (stale()) return;
           const ch = new Channel<NativeEvent>();
           let exited = false;
           ch.onmessage = (e) => {
             if (run !== nativeRun) return;
-            if (e.event === "output") pushLog(e.data.split(/\r?\n/).filter(Boolean));
+            if (e.event === "output") {
+              pushLog(e.data.split(/\r?\n/).filter(Boolean));
+              if (e.data.includes("[LemonPending]")) set({ pendingChange: e.data.split("[LemonPending]")[1]?.trim() });
+              if (/Failed to load script|Failed loading scene/.test(e.data) && !e.data.includes("[LemonPending]")) {
+                set({ message: get().log.slice(-12).join("\n"), status: "error" });
+              }
+            }
             else {
               exited = true;
               pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
@@ -149,8 +146,8 @@ export const useGodot = create<GodotState>()(
           };
           const b = lastBounds ?? { x: 0, y: 0, width: 640, height: 480, visible: false, top: true };
           const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: get().mode === "integrated", onEvent: ch });
-          if (stale()) { void invoke("godot_stop"); return; }
-          if (!exited) set({ status: "running", ptyId: started.id });
+          if (stale()) return;
+          if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id });
         } catch (e) {
           if (run !== nativeRun) return;
           const msg = String(e);
@@ -161,7 +158,7 @@ export const useGodot = create<GodotState>()(
         webRun++;
         dirty = false;
         stopNative();
-        set({ status: "idle", webUrl: undefined, message: undefined });
+        set({ status: "idle", pendingChange: undefined, webUrl: undefined, message: undefined });
       },
     }),
     { ...persistOptions, name: "lemon.godot", partialize: (s) => ({ mode: s.mode, webFile: s.webFile }) },
@@ -177,32 +174,99 @@ async function ensureListener() {
   if (listening) return;
   listening = true;
   let pending: ReturnType<typeof setTimeout> | undefined;
-  let forceNative = false;
   let pendingRoot = "";
-  const schedule = (root: string, restart: boolean) => {
+  const changed = new Set<string>();
+  const schedule = (root: string, paths: string[] = []) => {
     if (useGodot.getState().gameRoot !== root) return;
-    forceNative = restart || (pendingRoot === root && forceNative);
+    if (pendingRoot !== root) changed.clear();
     pendingRoot = root;
+    for (const path of paths) changed.add(path);
     clearTimeout(pending);
     pending = setTimeout(() => {
-      const state = useGodot.getState();
-      const restartGame = forceNative;
-      forceNative = false;
-      if (state.gameRoot !== root) return;
+      const files = [...changed];
+      changed.clear();
+      if (useGodot.getState().gameRoot !== root) return;
       invalidateImages();
       useStudio.getState().bump();
-      if (state.status !== "idle" && (state.mode === "web" || restartGame)) void state.reload();
-    }, 750);
+      for (const file of files) {
+        const change = liveChange(root, file);
+        if (change) void applyLive(root, change);
+      }
+    }, 250);
   };
-  onProjectChange((root) => schedule(root, true));
+  onProjectChange((root) => schedule(root));
   await listen<{ root: string; paths: string[] }>("project-changed", ({ payload }) => {
     const s = useGodot.getState();
     const studio = useSettings.getState().studioPath;
     if (payload.root === s.gameRoot) {
-      schedule(payload.root, restartsNative(payload.paths));
+      schedule(payload.root, payload.paths);
       if (reloadsGame(payload.paths)) useGodot.setState((x) => ({ webReloadToken: x.webReloadToken + 1 }));
     } else if (studio && payload.root === studio) {
       useGodot.setState((x) => ({ studioChanged: x.studioChanged + 1 }));
     }
   });
 }
+
+type Patch = { type: "lemon-patch"; path: string; source: string };
+let webFrame: Window | null = null;
+const waiting = new Map<string, Patch>();
+export function setGameFrame(frame: Window | null) {
+  webFrame = frame;
+  if (frame) {
+    for (const patch of waiting.values()) frame.postMessage(patch, "*");
+    waiting.clear();
+  }
+}
+
+const revisions = new Map<string, number>();
+async function applyLive(root: string, change: NonNullable<ReturnType<typeof liveChange>>) {
+  const state = useGodot.getState();
+  if (state.status !== "running" && state.status !== "exporting") return;
+  const { path, kind } = change;
+  const run = state.mode === "web" ? webRun : nativeRun;
+  const revision = (revisions.get(path) ?? 0) + 1;
+  revisions.set(path, revision);
+  const current = () => {
+    const next = useGodot.getState();
+    return next.gameRoot === root && next.mode === state.mode && revisions.get(path) === revision &&
+      run === (state.mode === "web" ? webRun : nativeRun);
+  };
+  try {
+    if (kind === "manual") {
+      useGodot.setState({ pendingChange: path });
+      return;
+    }
+    const roots = { game: root, studio: null };
+    const source = kind === "image" ? await fs.readBase64(roots, path) : (await fs.read(roots, path)).text;
+    if (!current()) return;
+    const patch: Patch = { type: "lemon-patch", path: "res://" + path, source };
+    if (state.mode === "web") {
+      if (webFrame) webFrame.postMessage(patch, "*");
+      else waiting.set(path, patch);
+    } else {
+      const id = useGodot.getState().ptyId;
+      if (id === undefined) { waiting.set(path, patch); return; }
+      await invoke("godot_patch", { id, patch: JSON.stringify(patch) });
+    }
+  } catch (error) {
+    if (current()) {
+      pushLog(["No se pudo actualizar " + path + ": " + String(error)]);
+      useGodot.setState({ pendingChange: path });
+    }
+  }
+}
+
+useGodot.subscribe((state, prev) => {
+  if (state.gameRoot !== prev.gameRoot || state.mode !== prev.mode || state.status === "idle" || state.status === "error" ||
+      (state.status === "exporting" && prev.status !== "exporting")) {
+    waiting.clear();
+    revisions.clear();
+    webFrame = null;
+  }
+  if (state.mode !== "web" && state.status === "running" && state.ptyId !== undefined && prev.status !== "running") {
+    for (const patch of waiting.values()) {
+      void invoke("godot_patch", { id: state.ptyId, patch: JSON.stringify(patch) }).catch(() => useGodot.setState({ pendingChange: patch.path }));
+    }
+    waiting.clear();
+  }
+});

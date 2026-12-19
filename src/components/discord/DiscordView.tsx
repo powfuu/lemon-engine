@@ -1,5 +1,7 @@
+import { prepareUploads, type Upload } from "../../features/studio/attachments";
+import { dropZone, startDrag, type Transfer } from "../../features/studio/transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Hash, Loader2, RefreshCw, Send } from "lucide-react";
+import { X, Hash, Loader2, RefreshCw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
@@ -24,6 +26,17 @@ async function sendToAgent(channel: string, m: DMessage) {
 export function DiscordView({ channelId, compact = false }: { channelId: string; compact?: boolean }) {
   const { connected, guildId, channels, messages, loading, error, exhausted, loadMessages, loadChannels, poll, botName, botAvatarUrl } = useDiscord();
   const list = messages[channelId] ?? [];
+  const [files, setFiles] = useState<Upload[]>([]);
+  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
+  const attach = async (items: Transfer[]) => {
+    if (pending || sending) throw new Error("Espera a que termine la operación en curso");
+    setPending(true);
+    try {
+      const next = await prepareUploads(items, files.length);
+      setFiles((prev) => [...prev, ...next]);
+    } finally { setPending(false); }
+  };
   const history = useRef<HTMLDivElement>(null);
   const channel = channels.find((c) => c.id === channelId)?.name ?? channelId;
 
@@ -37,7 +50,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
   if (!connected || !guildId) return <DiscordSetup />;
 
   return (
-    <div className="flex h-full flex-col">
+    <div {...dropZone(attach)} className="flex h-full flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-4">
         <Hash size={14} className="text-muted" />
         <span className="flex-1 truncate text-[13px] font-medium text-fg">{channel}</span>
@@ -64,7 +77,9 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
                 <span className="text-[13px] font-medium text-fg">{m.author}</span>
                 <span className="text-[11px] text-faint">{timeAgo(m.at)}</span>
               </div>
-              {m.content && <p className="select-text whitespace-pre-wrap break-words text-[13.5px] leading-6 text-fg-2">{m.content}</p>}
+              {m.content && <p draggable onDragStart={(e) => startDrag(e, {
+                text: "[Discord #" + channel + "] " + m.content, name: "mensaje", image: false, read: async () => m.content,
+              })} title="Arrastrar al agente" className="select-text whitespace-pre-wrap break-words text-[13.5px] leading-6 text-fg-2">{m.content}</p>}
               <DiscordMedia attachments={m.attachments} channelId={channelId} />
             </div>
             <button
@@ -77,16 +92,22 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
         ))}
         {!loading && list.length === 0 && !error && <p className="py-10 text-center text-[12.5px] text-faint">Sin mensajes.</p>}
       </div>
-      <DiscordComposer key={channelId} channelId={channelId} channel={channel} onSent={() => {
+      {pending && <p className="px-3 text-xs text-muted">Preparando adjuntos…</p>}
+      {files.length > 0 && <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-1">
+        {files.map((file, i) => <button key={i} disabled={sending} title={"Quitar " + file.name}
+          className="flex shrink-0 items-center gap-2 rounded-md bg-surface px-2 py-1 text-xs hover:text-error"
+          onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))}>{file.name}<X size={12} /></button>)}
+      </div>}
+      <DiscordComposer key={channelId} files={files} pending={pending} sending={sending} setSending={setSending} channelId={channelId} channel={channel} onSent={() => {
+        setFiles([]);
         requestAnimationFrame(() => history.current?.scrollTo({ top: history.current.scrollHeight }));
       }} />
     </div>
   );
 }
 
-function DiscordComposer({ channelId, channel, onSent }: { channelId: string; channel: string; onSent: () => void }) {
+function DiscordComposer({ channelId, channel, onSent, files, pending, sending, setSending }: { files: Upload[]; pending: boolean; sending: boolean; setSending: (value: boolean) => void; channelId: string; channel: string; onSent: () => void }) {
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -98,12 +119,12 @@ function DiscordComposer({ channelId, channel, onSent }: { channelId: string; ch
   const inFlight = useRef(false);
   const send = async () => {
     const content = draft.trim();
-    if (!content || inFlight.current) return;
+    if ((!content && !files.length) || pending || inFlight.current) return;
     inFlight.current = true;
     setSending(true);
     setError("");
     try {
-      await useDiscord.getState().sendMessage(channelId, content);
+      await useDiscord.getState().sendMessage(channelId, content, files);
       setDraft("");
       onSent();
     } catch (e) {
@@ -126,7 +147,7 @@ function DiscordComposer({ channelId, channel, onSent }: { channelId: string; ch
               void send();
             }
           }} />
-        <button type="submit" disabled={sending || !draft.trim()} className="inline-flex h-8 min-w-20 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-[12px] font-semibold leading-none text-black transition-colors hover:brightness-105 disabled:bg-surface-2 disabled:text-muted">
+        <button type="submit" disabled={sending || pending || (!draft.trim() && !files.length)} className="inline-flex h-8 min-w-20 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-[12px] font-semibold leading-none text-black transition-colors hover:brightness-105 disabled:bg-surface-2 disabled:text-muted">
           {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />} {sending ? "Enviando…" : "Enviar"}
         </button>
       </div>

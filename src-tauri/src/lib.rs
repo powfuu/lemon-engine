@@ -193,6 +193,7 @@ pub fn run() {
             commands::godot::godot_install_bridge,
             commands::godot::godot_run_native,
             commands::godot::godot_set_bounds,
+            commands::godot::godot_patch,
             commands::godot::godot_stop,
             commands::discord::discord_connect,
             commands::discord::discord_get,

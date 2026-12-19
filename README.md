@@ -72,7 +72,7 @@ La pestaña Discord permite leer canales de texto y publicar mensajes con la ide
 
 1. discord.com/developers → New Application → Bot.
 2. Activa **Message Content Intent**.
-3. OAuth2 → URL Generator: scope `bot`, permisos View Channel, Send Messages y Read Message History. Si el bot ya está en el servidor, habilita esos permisos para su rol en los canales correspondientes.
+3. OAuth2 → URL Generator: scope `bot`, permisos View Channel, Send Messages, Attach Files y Read Message History. Si el bot ya está en el servidor, habilita esos permisos para su rol en los canales correspondientes.
 4. Copia el ID del servidor (Ajustes de Discord → Avanzado → Modo desarrollador → clic derecho en el servidor → Copiar ID).
 5. Pega el token del bot y el ID en Ajustes.
 
@@ -95,7 +95,7 @@ Verificado el 2026-12-18 en macOS (Apple Silicon): `npm run typecheck`, `npm tes
 
 Límites conocidos:
 
-- No hay recarga en caliente real de GDScript: el panel Juego re-exporta a HTML5 (modo web) o relanza Godot (modo nativo) al guardar.
-- Discord actualiza el historial por sondeo y permite enviar mensajes de texto.
+- Juego mantiene la sesión en Nativo y Web al guardar. Actualiza GDScript, shaders y texturas PNG, JPEG o WebP cargadas del mismo tamaño. Para cambios estructurales de escenas, nuevos recursos o cambios de configuración, pulsa Reiniciar juego. Las vistas previas usan copias temporales del proyecto.
+- Discord permite arrastrar adjuntos a Assets o al agente y preparar hasta 10 adjuntos de 10 MB cada uno por mensaje. El bot publica al pulsar Enviar o Intro.
 - Los comandos del agente no están aislados más allá del `cwd`.
 - Deshacer depende de objetos git, que git conserva unas 2 semanas.

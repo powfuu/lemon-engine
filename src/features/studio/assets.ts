@@ -50,7 +50,7 @@ export async function assetUrl(root: string, path: string): Promise<string> {
 }
 
 /** Same file as a data: URL (fallback when the asset protocol can't serve it). */
-async function dataUrl(root: string, path: string): Promise<string> {
+export async function dataUrl(root: string, path: string): Promise<string> {
   const r = rel(path);
   const mime = MIME[r.split(".").pop()!.toLowerCase()] ?? "image/png";
   return `data:${mime};base64,${await fs.readBase64({ game: root, studio: null }, r)}`;

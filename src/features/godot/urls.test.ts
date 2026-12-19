@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { webBase, relInside, reloadsGame, collectHtml, nativeVisible, restartsNative } from "./urls.ts";
+import { liveChange, webBase, relInside, reloadsGame, collectHtml, nativeVisible, affectsPreview } from "./urls.ts";
 
 // lemon-motor-app-AC-godot lemon-motor-app-AC-11
 test("webBase por plataforma", () => {
@@ -36,12 +36,22 @@ test("nativeVisible solo con modo nativo, pestaña Juego, panel abierto y ventan
 });
 
 // lemon-motor-app-AC-godot lemon-motor-app-AC-11
-test("restartsNative ignora .godot, .git y addons/lemon_bridge", () => {
-  assert.equal(restartsNative(["/g/p/player.gd"]), true);
-  assert.equal(restartsNative(["/g/p/.godot/x.tmp", "/g/p/.git/index"]), false);
-  assert.equal(restartsNative(["/g/p/addons/lemon_bridge/lemon_bridge.gd"]), false);
+test("affectsPreview ignora .godot, .git y addons/lemon_bridge", () => {
+  assert.equal(affectsPreview(["/g/p/player.gd"]), true);
+  assert.equal(affectsPreview(["/g/p/.godot/x.tmp", "/g/p/.git/index"]), false);
+  assert.equal(affectsPreview(["/g/p/addons/lemon_bridge/lemon_bridge.gd"]), false);
   // Files Godot (re)generates on every launch/export must not restart the game (restart loop).
-  assert.equal(restartsNative(["/g/p/art/hero.png.import", "/g/p/scripts/game.gd.uid", "/g/p/export_presets.cfg"]), false);
-  assert.equal(restartsNative(["/g/p/art/hero.png.import", "/g/p/art/hero.png"]), true);
-  assert.equal(restartsNative(["/g/p/.godot/x", "/g/p/main.tscn"]), true);
+  assert.equal(affectsPreview(["/g/p/art/hero.png.import", "/g/p/scripts/game.gd.uid", "/g/p/export_presets.cfg"]), false);
+  assert.equal(affectsPreview(["/g/p/art/hero.png.import", "/g/p/art/hero.png"]), true);
+  assert.equal(affectsPreview(["/g/p/.godot/x", "/g/p/main.tscn"]), true);
+});
+
+test("hot reload separa los parches de los cambios estructurales e ignora cachés", () => {
+  assert.deepEqual(liveChange("/g", "/g/main.gd"), { path: "main.gd", kind: "text" });
+  assert.equal(liveChange("C:/g", "C:/g/art/a.png")?.kind, "image");
+  assert.equal(liveChange("/g", "/g/main.tscn")?.kind, "manual");
+  for (const file of ["../out.gd", ".godot/a.png", ".git/a.gd", ".vigilia-git/a.gd", "art/a.png.import", "addons/lemon_bridge/lemon_bridge.gd"]) {
+    assert.equal(liveChange("/g", "/g/" + file), undefined);
+  }
+  assert.equal(liveChange("/g", "/other/main.gd"), undefined);
 });

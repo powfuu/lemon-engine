@@ -95,6 +95,8 @@ struct Native {
     #[cfg_attr(not(windows), allow(dead_code))]
     pid: Option<u32>,
     port: u16,
+    workspace: tempfile::TempDir,
+    session: u32,
     #[cfg(windows)]
     hwnd: Option<isize>,
     #[cfg(windows)]
@@ -105,7 +107,20 @@ struct Native {
 }
 
 #[derive(Default)]
-pub struct GodotNative(Mutex<Option<Native>>);
+pub struct GodotNative(Mutex<Option<Native>>, pub Mutex<u64>);
+
+pub fn patch(state: &GodotNative, id: u32, patch: String) -> Result<(), String> {
+    use std::io::Write;
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let guard = state.0.lock().unwrap();
+    let game = guard.as_ref().filter(|n| n.session == id).ok_or("Sesión finalizada")?;
+    let dir = game.workspace.path().join(".godot/lemon-live");
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+    tmp.write_all(patch.as_bytes()).map_err(|e| e.to_string())?;
+    tmp.persist(dir.join(format!("{n:020}.json"))).map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 /// (x, y, w, h) in physical pixels. Screen-absolute on macOS, client-relative on Windows.
 fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32, i32), String> {
@@ -145,11 +160,12 @@ pub fn run(
     ptys: &PtyManager,
     win: &WebviewWindow,
     godot: &str,
-    root: &str,
+    workspace: tempfile::TempDir,
     b: Bounds,
     #[allow(unused_variables)] integrated: bool,
     ch: Channel<PtyEvent>,
 ) -> Result<Started, String> {
+    let root = workspace.path().to_str().ok_or("Ruta temporal no válida")?;
     stop(state, ptys);
     let port = std::net::UdpSocket::bind("127.0.0.1:0")
         .and_then(|s| s.local_addr())
@@ -189,6 +205,8 @@ pub fn run(
         child,
         pid,
         port,
+        workspace,
+        session: id,
         #[cfg(windows)]
         hwnd: None,
         #[cfg(windows)]

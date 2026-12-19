@@ -69,9 +69,9 @@ pub fn godot_install_bridge(root: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn godot_run_native(
-    state: State<GodotNative>,
-    ptys: State<PtyManager>,
+pub async fn godot_run_native(
+    state: State<'_, GodotNative>,
+    ptys: State<'_, PtyManager>,
     window: WebviewWindow,
     godot: String,
     root: String,
@@ -79,12 +79,17 @@ pub fn godot_run_native(
     integrated: Option<bool>,
     on_event: Channel<PtyEvent>,
 ) -> Result<Started, String> {
-    if !native::bridge_installed(&root) {
-        return Err("Falta instalar el puente de Lemon Engine en el proyecto".into());
-    }
-    // Never rewrite the user's project when launching. Bridge installation is
-    // an explicit setup action; running the game must remain git-clean.
-    native::run(&state, &ptys, &window, &godot, &root, bounds, integrated.unwrap_or(false), on_event)
+    let ticket = {
+        let mut generation = state.1.lock().unwrap();
+        *generation += 1;
+        *generation
+    };
+    let bin = godot.clone();
+    let workspace = tauri::async_runtime::spawn_blocking(move || godot::prepare_native(&bin, &root))
+        .await.map_err(|e| e.to_string())??;
+    let generation = state.1.lock().unwrap();
+    if *generation != ticket { return Err("Inicio cancelado".into()); }
+    native::run(&state, &ptys, &window, &godot, workspace, bounds, integrated.unwrap_or(false), on_event)
 }
 
 #[tauri::command]
@@ -107,7 +112,13 @@ pub fn godot_command(state: State<GodotNative>, command: serde_json::Value) -> R
 }
 
 #[tauri::command]
+pub fn godot_patch(state: State<GodotNative>, id: u32, patch: String) -> Result<(), String> {
+    native::patch(&state, id, patch)
+}
+
+#[tauri::command]
 pub fn godot_stop(state: State<GodotNative>, ptys: State<PtyManager>) {
+    *state.1.lock().unwrap() += 1;
     native::stop(&state, &ptys);
 }
 

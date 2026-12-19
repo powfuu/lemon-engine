@@ -1,3 +1,4 @@
+import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { useChats } from "../../features/chat/chatStore";
 import { Lock, LockOpen } from "lucide-react";
@@ -17,7 +18,7 @@ import { fs, type FsEntry } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
 import { windowDragProps } from "../../hooks/useWindowDrag";
 import { useResize } from "../../hooks/useResize";
-import { isMac, isTauri, isWindows } from "../../lib/platform";
+import { isMac, isTauri } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { windowControlsPad } from "../layout/WindowControls";
 import { LogoMark } from "../ui/Logo";
@@ -95,10 +96,8 @@ function Toolbar({ path }: { path: string }) {
         <ToolButton icon={<Play size={14} fill="currentColor" />} label="Jugar" tone="play" active={playing} onClick={() => void g.reload()} disabled={g.status === "exporting"} />
         <ToolButton icon={<Square size={12} fill="currentColor" />} tone="stop" label="Detener" onClick={g.stop} disabled={g.status === "idle"} />
         <div className="mx-0.5 h-4 w-px bg-line" />
-        {!isWindows && <>
-          <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
-          <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
-        </>}
+        <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
+        <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
       </div>
       <div className="flex-1" />
 
@@ -145,7 +144,8 @@ function FileNode({ path, entry, depth }: { path: string; entry: FsEntry; depth:
     setOpen(!open);
   };
   const row = (
-      <button onClick={toggle} title={entry.path} style={{ paddingLeft: 8 + depth * 12 }} className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px]", active ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
+      <button draggable={!entry.dir} onDragStart={(e) => !entry.dir && startDrag(e, projectFile(path, entry))}
+        onClick={toggle} title={entry.path} style={{ paddingLeft: 8 + depth * 12 }} className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px]", active ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
         {entry.dir ? (open ? <ChevronDown size={12} className="text-faint" /> : <ChevronRight size={12} className="text-faint" />) : <span className="w-3" />}
         {entry.dir ? <Folder size={13} className="text-accent/80" /> : <File size={13} className="text-muted" />}
         <span className="truncate">{entry.name}</span>
@@ -273,6 +273,13 @@ function DiscordDock() {
   );
 }
 
+function revealDiscord(e: React.DragEvent) {
+  if (!internal(e) && !e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  const ui = useUi.getState();
+  if (!ui.bottomOpen || ui.bottomTab !== "discord") ui.set({ bottomOpen: true, bottomTab: "discord" });
+}
+
 function BottomDock({ path }: { path: string }) {
   const tab = useUi((s) => s.bottomTab);
   const set = useUi((s) => s.set);
@@ -280,10 +287,10 @@ function BottomDock({ path }: { path: string }) {
   useEffect(() => {
     if (tab === "terminal") setStarted(true);
   }, [tab]);
-  const tabs: { id: BottomTab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: BottomTab; label: string; icon: React.ReactNode; onDragEnter?: React.DragEventHandler }[] = [
     { id: "consola", label: "Consola", icon: <Terminal size={12} /> },
     { id: "terminal", label: "Terminal", icon: <Terminal size={12} /> },
-    { id: "discord", label: "Discord", icon: <Hash size={12} /> },
+    { id: "discord", label: "Discord", onDragEnter: revealDiscord, icon: <Hash size={12} /> },
     { id: "web", label: "Web", icon: <Globe size={12} /> },
     { id: "git", label: "Git", icon: <GitBranch size={12} /> },
   ];
@@ -361,7 +368,7 @@ export function EditorView({ path }: { path: string }) {
               <ChevronUp size={14} />
               <span className="flex items-center gap-1.5"><Terminal size={11} /> Consola</span>
               <span onClick={() => set({ bottomTab: "terminal" })} className="flex items-center gap-1.5"><Terminal size={11} /> Terminal</span>
-              <span className="flex items-center gap-1.5"><Hash size={11} /> Discord</span>
+              <span onDragEnter={revealDiscord} className="flex items-center gap-1.5"><Hash size={11} /> Discord</span>
               <span className="flex items-center gap-1.5"><Globe size={11} /> Web</span>
               <span className="flex items-center gap-1.5"><GitBranch size={11} /> Git</span>
             </button>

@@ -5,7 +5,7 @@ import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { notifyProjectChange } from "../../services/projectChanges";
 import { confirmDialog } from "../ui/ConfirmDialog";
-import { ContextMenu } from "../ui/ContextMenu";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 
 async function saveCopy(root: string, path: string) {
   try {
@@ -29,9 +29,10 @@ export async function trashFile(root: string, path: string, references: string[]
   }
 }
 
-export function FileActions({ root, path, references, children }: { root: string; path: string; references?: string[]; children: ReactNode }) {
+export function FileActions({ root, path, references, actions = [], children }: { actions?: MenuItem[]; root: string; path: string; references?: string[]; children: ReactNode }) {
   if (/^(?:\.git|\.godot)(?:\/|$)|^project\.godot$/i.test(path)) return children;
   return <ContextMenu items={[
+    ...actions,
     { icon: Save, label: "Guardar como…", onSelect: () => void saveCopy(root, path) },
     { icon: Trash2, label: "Eliminar archivo", danger: true, onSelect: () => void trashFile(root, path, references) },
   ]}>{children}</ContextMenu>;
