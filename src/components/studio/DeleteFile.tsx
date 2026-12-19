@@ -1,0 +1,26 @@
+import { invoke } from "@tauri-apps/api/core";
+import { Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { useUi } from "../../stores/uiStore";
+import { toast } from "../../stores/toastStore";
+import { notifyProjectChange } from "../../services/projectChanges";
+import { confirmDialog } from "../ui/ConfirmDialog";
+import { ContextMenu } from "../ui/ContextMenu";
+
+export async function trashFile(root: string, path: string, references: string[] = []) {
+  const warning = references.length ? `\nSe usa en ${references.length} archivo(s). Las referencias pueden romperse.` : "";
+  if (!await confirmDialog({ title: "Mover a la papelera", message: `¿Eliminar «${path}» del proyecto?${warning}`, okLabel: "Eliminar", danger: true })) return;
+  try {
+    await invoke("fs_trash_file", { roots: { game: root, studio: null }, path });
+    useUi.getState().closeDoc("file:" + path);
+    notifyProjectChange(root);
+    toast({ kind: "success", title: "Archivo movido a la papelera", detail: path });
+  } catch (e) {
+    toast({ kind: "error", title: "No se pudo eliminar", detail: String(e) });
+  }
+}
+
+export function FileActions({ root, path, references, children }: { root: string; path: string; references?: string[]; children: ReactNode }) {
+  if (/^(?:\.git|\.godot)(?:\/|$)|^project\.godot$/i.test(path)) return children;
+  return <ContextMenu items={[{ icon: Trash2, label: "Eliminar archivo", danger: true, onSelect: () => void trashFile(root, path, references) }]}>{children}</ContextMenu>;
+}

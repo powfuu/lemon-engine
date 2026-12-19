@@ -243,6 +243,19 @@ pub fn fs_edit(roots: Roots, path: String, old: String, new: String, replace_all
 }
 
 #[tauri::command]
+pub fn fs_trash_file(roots: Roots, path: String) -> Result<(), String> {
+    let target = resolve_write(&roots, &path)?;
+    let base = Path::new(roots.game.as_deref().ok_or("Sin proyecto")?)
+        .canonicalize().map_err(|e| e.to_string())?;
+    let rel = target.strip_prefix(&base).map_err(|_| "Fuera del proyecto")?;
+    if !target.is_file() || base.join(&path) != target ||
+        rel.components().any(|c| matches!(c.as_os_str().to_string_lossy().to_lowercase().as_str(), ".git" | ".godot" | "project.godot")) {
+        return Err("Selecciona un archivo del proyecto que no sea un enlace ni un archivo protegido".into());
+    }
+    trash::delete(&target).map_err(|e| format!("No se pudo mover a la papelera: {e}"))
+}
+
+#[tauri::command]
 pub fn fs_delete(roots: Roots, path: String, expect_version: Option<String>) -> Result<(), String> {
     let t = resolve_write(&roots, &path)?;
     if is_base(&roots, &path, &t) {
@@ -410,6 +423,20 @@ mod tests {
     }
 
     // lemon-motor-app-AC-confine lemon-motor-app-AC-4
+    #[test]
+    fn trash_protects_project_and_internal_files() {
+        let g = tempfile::tempdir().unwrap();
+        let r = roots(g.path(), None);
+        for path in ["project.godot", ".git/config", ".godot/uid_cache.bin"] {
+            let file = g.path().join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "keep").unwrap();
+            assert!(fs_trash_file(r.clone(), path.into()).is_err());
+            assert!(file.is_file());
+        }
+        assert!(fs_trash_file(r, "".into()).is_err());
+    }
+
     #[test]
     fn delete_rules() {
         let g = tmp("del");

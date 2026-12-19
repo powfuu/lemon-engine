@@ -1,14 +1,14 @@
 {
   "name": "team-lemon-motor",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "test": "node --test 'src/**/*.test.ts'",
+    "test": "node --test \"src/**/*.test.ts\"",
     "tauri": "tauri",
     "doctor": "node scripts/check-toolchain.mjs"
   },

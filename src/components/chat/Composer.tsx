@@ -1,6 +1,4 @@
-import { ArrowUp, ListOrdered, ListPlus, Lock, LockOpen, Pencil, ShieldCheck, Square, X } from "lucide-react";
-import { useUi } from "../../stores/uiStore";
-import { cn } from "../../lib/cn";
+import { ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
 import { useRef, type ClipboardEvent, type DragEvent } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
@@ -35,8 +33,7 @@ export function Composer({ threadId }: { threadId: string }) {
   const past = useChats((s) => s.threads[threadId]?.messages)?.flatMap((m) => (m.kind === "user" && m.text.trim() ? [m.text] : [])) ?? [];
   const hist = useRef({ index: -1, draft: "" });
   const ref = useRef<HTMLTextAreaElement>(null);
-  const { setDraft, setAgent, send, stop, unqueue, setAllowDesign } = useChats.getState();
-  const allowDesign = useChats((s) => !!s.allowDesign[threadId]);
+  const { setDraft, setAgent, send, stop, unqueue } = useChats.getState();
 
   const addFiles = async (files: File[]) => {
     const imgs = files.filter((f) => f.type.startsWith("image/"));
@@ -136,27 +133,17 @@ export function Composer({ threadId }: { threadId: string }) {
             disabled={busy}
             options={ASSISTANTS.map((a) => ({ value: a.id, label: a.name }))}
             onChange={(v) => setAgent(threadId, v)}
-            className="w-32"
+            className="min-w-0 max-w-32 flex-1"
           />
           {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
-          <button
-            type="button"
-            onClick={() => setAllowDesign(threadId, !allowDesign)}
-            title={allowDesign ? "El próximo mensaje podrá cambiar el diseño y los archivos protegidos" : "Diseño protegido: pulsa para permitir cambios solo en el próximo mensaje"}
-            className={cn("flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11.5px] transition-colors", allowDesign ? "bg-warning/15 text-warning" : "text-faint hover:bg-surface-2 hover:text-fg-2")}
-          >
-            {allowDesign ? <LockOpen size={12} /> : <Lock size={12} />}
-            {allowDesign ? "Diseño editable (1 mensaje)" : "Diseño protegido"}
-          </button>
-          <button type="button" title="Reglas y presets del agente para este proyecto" onClick={() => useUi.setState({ agentConfigOpen: true })} className="grid h-7 w-7 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg-2"><ShieldCheck size={13} /></button>
-          <div className="flex-1" />
+          <div className="ml-auto" />
           {busy && (
-            <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">
+            <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">
               <Square size={11} fill="currentColor" />
             </button>
           )}
           {(!busy || hasText) && (
-            <button type="button" aria-label={busy ? "Poner en cola" : "Enviar"} title={busy ? "Poner en cola" : "Enviar"} disabled={!canSend} onClick={submit} className="grid h-8 w-8 place-items-center rounded-full bg-fg text-bg transition hover:opacity-90 disabled:bg-surface-2 disabled:text-faint">
+            <button type="button" aria-label={busy ? "Poner en cola" : "Enviar"} title={busy ? "Poner en cola" : "Enviar"} disabled={!canSend} onClick={submit} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-bg transition hover:opacity-90 disabled:bg-surface-2 disabled:text-faint">
               {busy ? <ListPlus size={14} /> : <ArrowUp size={14} />}
             </button>
           )}

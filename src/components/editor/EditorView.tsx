@@ -1,3 +1,6 @@
+import { FileActions } from "../studio/DeleteFile";
+import { useChats } from "../../features/chat/chatStore";
+import { Lock, LockOpen } from "lucide-react";
 import { ProjectTerminal } from "./ProjectTerminal";
 import { Images, ArrowDownToLine, ArrowUpFromLine, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Square, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -58,6 +61,8 @@ function HSplit({ height, onChange }: { height: number; onChange: (h: number) =>
 
 function Toolbar({ path }: { path: string }) {
   const g = useGodot();
+  const thread = useUi((s) => s.activeThread[path]);
+  const editable = useChats((s) => !!thread && !!s.allowDesign[thread]);
   const leftOpen = useUi((s) => s.leftOpen);
   const status = useGit((s) => s.byPath[path]);
   const [busy, setBusy] = useState<string>();
@@ -100,7 +105,7 @@ function Toolbar({ path }: { path: string }) {
       {status && (
         <>
           <ToolButton icon={<GitBranch size={13} />} label={status.branch ?? "git"} onClick={() => useUi.getState().set({ bottomOpen: true, bottomTab: "git" })} />
-          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull ${status.behind}` : "Pull"} disabled={!!busy} onClick={run("Pull", () => gitService.pull(path))} />
+          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull · ${status.behind} pendiente${status.behind === 1 ? "" : "s"}` : "Pull"} disabled={!!busy} onClick={run("Pull", () => gitService.pull(path))} />
           <ToolButton icon={<ArrowUpFromLine size={13} />} label={status.ahead ? `Push ${status.ahead}` : "Push"} disabled={!!busy} onClick={run("Push", () => gitService.push(path))} />
           <div className="mx-1 h-5 w-px bg-line" />
         </>
@@ -110,6 +115,11 @@ function Toolbar({ path }: { path: string }) {
         trigger={<MoreHorizontal size={16} />}
         items={[
           { icon: <Command size={14} />, label: "Paleta de comandos", hint: `${modKey}K`, onSelect: () => useUi.setState({ paletteOpen: true }) },
+          ...(thread ? [{
+            icon: editable ? <LockOpen size={14} /> : <Lock size={14} />,
+            label: editable ? "Diseño editable · Volver a proteger" : "Diseño protegido · Permitir un mensaje",
+            onSelect: () => useChats.getState().setAllowDesign(thread, !editable),
+          }] : []),
           { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
           { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
@@ -123,18 +133,27 @@ function FileNode({ path, entry, depth }: { path: string; entry: FsEntry; depth:
   const [open, setOpen] = useState(false);
   const [kids, setKids] = useState<FsEntry[]>();
   const active = useUi((s) => s.activeDoc === `file:${entry.path}`);
-  const toggle = async () => {
+  const tick = useStudio((s) => s.tick);
+  useEffect(() => {
+    if (!open || !entry.dir) return;
+    let current = true;
+    void fs.list({ game: path, studio: null }, entry.path).then((list) => { if (current) setKids(list); }, () => { if (current) setKids([]); });
+    return () => { current = false; };
+  }, [open, path, entry.dir, entry.path, tick]);
+  const toggle = () => {
     if (!entry.dir) return useUi.getState().openDoc({ kind: "file", path: entry.path });
-    if (!kids) setKids(await fs.list({ game: path, studio: null }, entry.path).catch(() => []));
     setOpen(!open);
   };
-  return (
-    <>
-      <button onClick={() => void toggle()} title={entry.path} style={{ paddingLeft: 8 + depth * 12 }} className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px]", active ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
+  const row = (
+      <button onClick={toggle} title={entry.path} style={{ paddingLeft: 8 + depth * 12 }} className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px]", active ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
         {entry.dir ? (open ? <ChevronDown size={12} className="text-faint" /> : <ChevronRight size={12} className="text-faint" />) : <span className="w-3" />}
         {entry.dir ? <Folder size={13} className="text-accent/80" /> : <File size={13} className="text-muted" />}
         <span className="truncate">{entry.name}</span>
       </button>
+  );
+  return (
+    <>
+      {entry.dir ? row : <FileActions root={path} path={entry.path}>{row}</FileActions>}
       {open && kids?.map((k) => <FileNode key={k.path} path={path} entry={k} depth={depth + 1} />)}
     </>
   );

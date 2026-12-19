@@ -2,6 +2,7 @@ import assert from "node:assert";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 /**
  * A Zustand selector that builds a new array/object on every call (filter, map,
@@ -18,7 +19,7 @@ function files(dir: string): string[] {
 }
 
 test("no store selector returns a freshly built collection", () => {
-  const root = new URL("..", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("..", import.meta.url));
   const offenders = files(root).flatMap((f) =>
     readFileSync(f, "utf8")
       .split("\n")

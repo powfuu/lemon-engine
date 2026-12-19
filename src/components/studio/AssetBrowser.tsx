@@ -1,3 +1,6 @@
+import { FileActions, trashFile } from "./DeleteFile";
+import { useStudio } from "../../features/studio/studio";
+import { Trash2 } from "lucide-react";
 import { FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
@@ -107,8 +110,11 @@ export function AssetBrowser({ root }: { root: string }) {
   const [kind, setKind] = useState<AssetKind | "all">("all");
   const [q, setQ] = useState("");
   const [size, setSize] = useState(112);
-  const [sel, setSel] = useState<Asset>();
-  useEffect(() => { void load(root).catch((e) => toast({ kind: "error", title: "No se pudieron leer los assets", detail: String(e) })); }, [root, load]);
+  const tick = useStudio((s) => s.tick);
+  const [selected, setSelected] = useState<string>();
+  const sel = items.find((item) => item.path === selected);
+  const setSel = (asset?: Asset) => setSelected(asset?.path);
+  useEffect(() => { void load(root).catch((e) => toast({ kind: "error", title: "No se pudieron leer los assets", detail: String(e) })); }, [root, load, tick]);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [destName, setDestName] = useState("assets");
@@ -198,12 +204,12 @@ export function AssetBrowser({ root }: { root: string }) {
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
             {list.map((a) => (
+              <FileActions key={a.path} root={root} path={a.path} references={a.usedBy}>
               <button
-                key={a.path}
                 onClick={() => setSel(a)}
                 onDoubleClick={() => openAsset(a.path)}
                 title={a.path}
-                className={cn("flex flex-col overflow-hidden rounded-md text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent", sel?.path === a.path ? "bg-accent/15 ring-1 ring-accent/70" : "bg-surface hover:bg-surface-2")}
+                className={cn("flex w-full flex-col overflow-hidden rounded-md text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent", sel?.path === a.path ? "bg-accent/15 ring-1 ring-accent/70" : "bg-surface hover:bg-surface-2")}
               >
                 <div style={{ height: size * 0.8 }} className="w-full"><Thumb root={root} a={a} /></div>
                 <div className="w-full min-w-0 px-2 py-1.5">
@@ -211,6 +217,7 @@ export function AssetBrowser({ root }: { root: string }) {
                   <div className="truncate text-[10.5px] text-faint">{a.width ? `${a.width}×${a.height}` : KIND_LABEL[a.kind]}</div>
                 </div>
               </button>
+              </FileActions>
             ))}
           </div>
           {!list.length && !loading && <div className="flex flex-col items-center gap-2 py-16 text-center text-[12.5px] text-faint"><FolderInput size={22} />No hay assets en esta categoría.<span className="text-muted">Arrastra aquí carpetas o archivos desde el Finder para añadirlos.</span></div>}
@@ -230,6 +237,7 @@ export function AssetBrowser({ root }: { root: string }) {
               <dt>Peso</dt><dd className="text-fg-2">{fmtSize(sel.size)}</dd>
             </dl>
             <div className="flex flex-col gap-1.5">
+              <button onClick={() => void trashFile(root, sel.path, sel.usedBy)} className="flex h-8 items-center justify-center gap-2 rounded-md text-[12px] text-error hover:bg-error/10"><Trash2 size={13} /> Eliminar asset</button>
               <button onClick={() => openAsset(sel.path)} className="h-8 shrink-0 rounded-md btn-primary text-[12px]">{sel.kind === "animation" ? "Editar animaciones" : "Abrir"}</button>
               {IMAGE_KINDS.includes(sel.kind) && <button onClick={() => void newAnimation(sel)} className="h-8 rounded-md text-[12px] hover:bg-surface-2 bg-surface-2/60">Crear animación desde spritesheet</button>}
               <button onClick={() => void openFile(root, sel.path)} className="flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] text-muted hover:bg-surface-2 hover:text-fg bg-surface-2/60"><ExternalLink size={12} /> Abrir con la app del sistema</button>

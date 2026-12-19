@@ -143,8 +143,10 @@ pub async fn git_merge_abort(repo: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn git_fetch(repo: String) -> Result<String, String> {
-    run(move || git::fetch(&repo)).await
+pub async fn git_fetch(repo: String, background: Option<bool>) -> Result<String, String> {
+    run(move || if background == Some(true) {
+        git::git(&repo, &["fetch", "--quiet", "--no-prune", "--no-tags", "--no-recurse-submodules"])
+    } else { git::fetch(&repo) }).await
 }
 
 #[tauri::command]

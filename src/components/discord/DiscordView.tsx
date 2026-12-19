@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Hash, RefreshCw, Send } from "lucide-react";
+import { Hash, Loader2, RefreshCw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
@@ -88,6 +88,13 @@ function DiscordComposer({ channelId, channel, onSent }: { channelId: string; ch
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = Math.min(112, field.scrollHeight) + "px";
+  }, [draft]);
   const inFlight = useRef(false);
   const send = async () => {
     const content = draft.trim();
@@ -109,18 +116,18 @@ function DiscordComposer({ channelId, channel, onSent }: { channelId: string; ch
   return (
     <form className="shrink-0 border-t border-line-soft px-3 py-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       {error && <p role="alert" className="mb-1 text-[12px] text-error">{error}</p>}
-      <div className="flex items-end gap-2">
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={2000}
-          readOnly={sending} aria-label={`Mensaje para #${channel}`} placeholder={`Escribir en #${channel} como bot`}
-          className="min-w-0 flex-1 resize-none rounded-md bg-surface px-2 py-1.5 text-[13px] text-fg outline-none focus:ring-1 focus:ring-accent"
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5 transition-colors focus-within:border-accent/60">
+        <textarea ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={2000}
+          readOnly={sending} aria-label={`Mensaje para #${channel}`} placeholder={`Mensaje en #${channel} como bot…`}
+          className="min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13px] leading-5 text-fg outline-none placeholder:text-faint"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
             }
           }} />
-        <button type="submit" disabled={sending || !draft.trim()} className="btn-primary flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] disabled:opacity-40">
-          <Send size={12} /> {sending ? "Enviando…" : "Enviar"}
+        <button type="submit" disabled={sending || !draft.trim()} className="inline-flex h-8 min-w-20 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-[12px] font-semibold leading-none text-black transition-colors hover:brightness-105 disabled:bg-surface-2 disabled:text-muted">
+          {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />} {sending ? "Enviando…" : "Enviar"}
         </button>
       </div>
     </form>

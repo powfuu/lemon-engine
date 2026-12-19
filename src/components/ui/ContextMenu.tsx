@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -38,7 +39,7 @@ export function ContextMenu({ items, children, onOpenChange }: { items: MenuItem
       }}
     >
       {children}
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {pos && (
           <motion.div
             role="menu"
@@ -69,7 +70,7 @@ export function ContextMenu({ items, children, onOpenChange }: { items: MenuItem
             ))}
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </div>
   );
 }

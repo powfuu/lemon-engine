@@ -161,6 +161,7 @@ pub fn run() {
             commands::fs::fs_write,
             commands::fs::fs_edit,
             commands::fs::fs_delete,
+            commands::fs::fs_trash_file,
             commands::fs::fs_search,
             commands::fs::fs_read_base64,
             commands::fs::fs_write_base64,

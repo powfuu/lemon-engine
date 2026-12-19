@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const SRC = new URL("..", import.meta.url).pathname;
+import { fileURLToPath } from "node:url";
+const SRC = fileURLToPath(new URL("..", import.meta.url));
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);

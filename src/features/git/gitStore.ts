@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { gitService, type GitStatus } from "../../services/git";
+import { gitMore, gitService, type GitStatus } from "../../services/git";
 import { useLibrary } from "../library/libraryStore";
 import { isTauri } from "../../lib/platform";
 
@@ -11,6 +11,8 @@ interface GitState {
 }
 
 const inflight = new Set<string>();
+const fetching = new Set<string>();
+const lastFetch = new Map<string, number>();
 
 export const useGit = create<GitState>()((set) => ({
   byPath: {},
@@ -38,6 +40,12 @@ function refreshActiveWorkspace() {
   const path = useLibrary.getState().current;
   if (document.hidden || !path) return;
   void useGit.getState().refresh(path);
+  if (fetching.has(path) || Date.now() - (lastFetch.get(path) ?? 0) < 60_000) return;
+  fetching.add(path);
+  lastFetch.set(path, Date.now());
+  void gitMore.checkUpstream(path).then(() => useGit.getState().refresh(path), () => {
+    // Offline projects retain their last known upstream state.
+  }).finally(() => fetching.delete(path));
 }
 
 if (isTauri) {

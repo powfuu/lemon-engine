@@ -1,3 +1,4 @@
+import { useStudio } from "../../features/studio/studio";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fs } from "../../services/workspace";
@@ -14,6 +15,7 @@ const BINARY = /\.(import|ttf|otf|zip|exe|dll|so|dylib|pck|res|scn|glb|fbx|blend
 
 /** Read-only preview of a project file: images (pixel-art friendly), audio, Markdown/code as text. */
 export function FileViewer({ root, file }: { root: string; file: string }) {
+  const tick = useStudio((s) => s.tick);
   const ext = file.split(".").pop()!.toLowerCase();
   const [state, setState] = useState<{ url?: string; text?: string; size?: string; error?: string }>({});
   const [view, setView] = useState<"image" | "anim">("image");
@@ -30,7 +32,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
     }
     else if (BINARY.test(file)) setState({ error: "Archivo binario: ábrelo con su aplicación." });
     else fs.read(roots, file).then((r) => setState({ text: r.text }), (e) => setState({ error: String(e) }));
-  }, [root, file, ext]);
+  }, [root, file, ext, tick]);
 
   if (state.text && /type="SpriteFrames"/.test(state.text.slice(0, 20000)) && /\.(tres|tscn)$/.test(file)) return <AnimationEditor root={root} file={file} />;
   return (

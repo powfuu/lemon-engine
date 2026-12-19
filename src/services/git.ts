@@ -1,4 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
+import { notifyProjectChange } from "./projectChanges";
+
+async function pull(repo: string, branch?: string) {
+  const output = await invoke<string>(branch ? "git_pull_branch" : "git_pull", { repo, branch });
+  notifyProjectChange(repo);
+  return output;
+}
 
 export interface FileChange {
   path: string;
@@ -67,7 +74,7 @@ export const gitService = {
   unstage: (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files }),
   commit: (repo: string, message: string) => invoke<void>("git_commit", { repo, message }),
   push: (repo: string) => invoke<string>("git_push", { repo }),
-  pull: (repo: string) => invoke<string>("git_pull", { repo }),
+  pull,
 };
 
 export interface Branch {
@@ -115,6 +122,7 @@ export const gitMore = {
   merge: (repo: string, branch: string, noFf: boolean) => invoke<string>("git_merge", { repo, branch, noFf }),
   mergeAbort: (repo: string) => invoke<void>("git_merge_abort", { repo }),
   fetch: (repo: string) => invoke<string>("git_fetch", { repo }),
+  checkUpstream: (repo: string) => invoke<string>("git_fetch", { repo, background: true }),
   cherryPick: (repo: string, hash: string) => invoke<string>("git_cherry_pick", { repo, hash }),
   revert: (repo: string, hash: string) => invoke<string>("git_revert", { repo, hash }),
   tag: (repo: string, name: string, hash?: string) => invoke<void>("git_tag_create", { repo, name, hash: hash ?? null }),
@@ -123,7 +131,7 @@ export const gitMore = {
   stashOp: (repo: string, op: "apply" | "pop" | "drop", index: number) => invoke<void>("git_stash_op", { repo, op, index }),
   flowConfig: (repo: string) => invoke<FlowConfig>("git_flow_config", { repo }),
   flowStart: (repo: string, kind: FlowKind, name: string) => invoke<string>("git_flow_start", { repo, kind, name }),
-  pullBranch: (repo: string, branch: string) => invoke<string>("git_pull_branch", { repo, branch }),
+  pullBranch: pull,
   pushBranch: (repo: string, branch: string) => invoke<string>("git_push_branch", { repo, branch }),
   flowFinish: (repo: string, branch: string, tag: boolean) => invoke<string>("git_flow_finish", { repo, branch, tag }),
 };
