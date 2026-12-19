@@ -1,3 +1,4 @@
+import { ProjectTerminal } from "./ProjectTerminal";
 import { Images, ArrowDownToLine, ArrowUpFromLine, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Square, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
@@ -253,8 +254,13 @@ function DiscordDock() {
 function BottomDock({ path }: { path: string }) {
   const tab = useUi((s) => s.bottomTab);
   const set = useUi((s) => s.set);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (tab === "terminal") setStarted(true);
+  }, [tab]);
   const tabs: { id: BottomTab; label: string; icon: React.ReactNode }[] = [
     { id: "consola", label: "Consola", icon: <Terminal size={12} /> },
+    { id: "terminal", label: "Terminal", icon: <Terminal size={12} /> },
     { id: "discord", label: "Discord", icon: <Hash size={12} /> },
     { id: "web", label: "Web", icon: <Globe size={12} /> },
     { id: "git", label: "Git", icon: <GitBranch size={12} /> },
@@ -268,6 +274,7 @@ function BottomDock({ path }: { path: string }) {
       </header>
       <div className="relative min-h-0 flex-1">
         <ErrorBoundary label="Panel inferior">
+          {started && <ProjectTerminal path={path} visible={tab === "terminal"} />}
           {tab === "consola" && <ConsoleView />}
           {tab === "discord" && <DiscordDock />}
           {tab === "web" && <WebPanel root={path} />}
@@ -331,17 +338,16 @@ export function EditorView({ path }: { path: string }) {
             <button onClick={() => set({ bottomOpen: true })} title="Mostrar panel inferior" className="panel mt-1.5 flex h-8 shrink-0 items-center gap-3 px-3 text-[11.5px] text-faint transition-colors hover:text-fg-2">
               <ChevronUp size={14} />
               <span className="flex items-center gap-1.5"><Terminal size={11} /> Consola</span>
+              <span onClick={() => set({ bottomTab: "terminal" })} className="flex items-center gap-1.5"><Terminal size={11} /> Terminal</span>
               <span className="flex items-center gap-1.5"><Hash size={11} /> Discord</span>
               <span className="flex items-center gap-1.5"><Globe size={11} /> Web</span>
               <span className="flex items-center gap-1.5"><GitBranch size={11} /> Git</span>
             </button>
           )}
-          {bottomOpen && !viewportMax && (
-            <>
-              <HSplit height={bottomHeight} onChange={(h) => set({ bottomHeight: clamp(h, 120, 520) })} />
-              <div style={{ height: bottomHeight }} className="flex shrink-0 flex-col"><BottomDock path={path} /></div>
-            </>
-          )}
+          {bottomOpen && !viewportMax && <HSplit height={bottomHeight} onChange={(h) => set({ bottomHeight: clamp(h, 120, 520) })} />}
+          <div style={{ height: bottomHeight, display: bottomOpen && !viewportMax ? "flex" : "none" }} className="shrink-0 flex-col">
+            <BottomDock path={path} />
+          </div>
         </div>
         {!viewportMax && <>
         <VSplit width={rightWidth} onChange={(w) => set({ rightWidth: clamp(w, 320, 720) })} dir={-1} />

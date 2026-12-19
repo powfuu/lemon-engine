@@ -23,7 +23,8 @@ pub(crate) fn git(repo: &str, args: &[&str]) -> Result<String, String> {
         return Err(format!("not a folder: {repo}"));
     }
     let mut cmd = crate::process::command("git");
-    cmd.arg("-C").arg(repo);
+    // Keep diagnostics stable for the non-repository check, including localized Git installs.
+    cmd.env("LC_ALL", "C").arg("-C").arg(repo);
     // With Git Credential Manager installed, add it as a helper so browser sign-ins are used.
     if let Some(gcm) = remote::gcm_path() {
         cmd.arg("-c").arg(format!("credential.helper={}", gcm.display()));
@@ -282,6 +283,18 @@ mod init_clone_tests {
         assert!(!clone_allowed("--upload-pack=x"));
         assert!(!clone_allowed("/local/path"));
         assert!(clone("ext::sh -c evil", "/tmp/never").is_err());
+    }
+
+    #[test]
+    fn status_follows_a_relative_git_file() {
+        let d = std::env::temp_dir().join(format!("lemon gitfile {}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.to_str().unwrap();
+        init(path).unwrap();
+        std::fs::rename(d.join(".git"), d.join(".project-git")).unwrap();
+        std::fs::write(d.join(".git"), "gitdir: .project-git\n").unwrap();
+        assert_eq!(status(path).unwrap().unwrap().branch.as_deref(), Some("main"));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

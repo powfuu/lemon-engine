@@ -11,11 +11,19 @@ const files = (dir: string): string[] =>
   });
 
 // lemon-motor-redesign-AC-6
-test("no CLI launchers, workspaces, vim, terminals or agents/tasks UI remain", () => {
+test("no CLI launchers, workspaces, vim, standalone terminals or agents/tasks UI remain", () => {
   // Codex is allowed again only as the assistant engine (ChatGPT plan), never as a CLI launcher tab.
-  const banned = /(claude code|gemini cli|opencode|workspaceStore|tabStore|sessionStore|useVimMode|xterm\/xterm"|TaskBoard|AgentsSection|newDefaultTerminal)/i;
+  const banned = /(claude code|gemini cli|opencode|workspaceStore|tabStore|sessionStore|useVimMode|TaskBoard|AgentsSection|newDefaultTerminal)/i;
   const hits = files(SRC).filter((f) => banned.test(readFileSync(f, "utf8")));
   assert.deepEqual(hits, []);
+});
+
+test("the project terminal uses the project directory and releases its PTY", () => {
+  const panel = join(SRC, "components/editor/ProjectTerminal.tsx");
+  assert.deepEqual(files(SRC).filter((f) => readFileSync(f, "utf8").includes('@xterm/xterm"')), [panel]);
+  const source = readFileSync(panel, "utf8");
+  assert.match(source, /cwd: path/);
+  for (const action of ["spawn", "write", "resize", "kill"]) assert.ok(source.includes("pty_" + action));
 });
 
 // lemon-motor-redesign-AC-7
@@ -24,6 +32,14 @@ test("UI font is sans (engine look), not the monospace terminal font", () => {
   assert.match(css, /--font-sans:\s*"Inter Variable"/);
   assert.doesNotMatch(css, /--font-sans:\s*var\(--font-mono\)/);
   assert.match(css, /body[^}]*font-family:\s*var\(--font-sans\)/s);
+});
+
+test("the project terminal uses the project directory and releases its PTY", () => {
+  const panel = join(SRC, "components/editor/ProjectTerminal.tsx");
+  assert.deepEqual(files(SRC).filter((f) => readFileSync(f, "utf8").includes('@xterm/xterm"')), [panel]);
+  const source = readFileSync(panel, "utf8");
+  assert.match(source, /cwd: path/);
+  for (const action of ["spawn", "write", "resize", "kill"]) assert.ok(source.includes("pty_" + action));
 });
 
 // lemon-motor-redesign-AC-7

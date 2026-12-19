@@ -35,6 +35,7 @@ const tone: Record<string, string> = { M: "text-warning", A: "text-success", U: 
 /** `full`: fills its container (Git tab) instead of the compact panel height. */
 export function GitPanel({ path, full = false }: { path: string; full?: boolean }) {
   const status = useGit((g) => g.byPath[path]);
+  const error = useGit((g) => g.errors[path]);
   const refresh = useGit((g) => g.refresh);
   const [selected, setSelected] = useState<Selected | null>(null);
   // Multi-selection for stage / discard: keys are "<staged>:<path>". Anchor for shift-click ranges.
@@ -100,6 +101,13 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
     if (mergeMsg) setMessage((m) => m || mergeMsg);
   }, [mergeMsg]);
 
+  if (error) return (
+    <div className="space-y-2 break-words p-4 text-xs text-fg-2">
+      <p>No se pudo consultar Git en {path}</p>
+      <pre className="whitespace-pre-wrap text-error">{error}</pre>
+      <button className="underline" onClick={() => void refresh(path)}>Reintentar</button>
+    </div>
+  );
   if (status === undefined) return <EmptyLine icon={GitBranch}>Leyendo repositorio…</EmptyLine>;
   if (status === null) return <EmptyLine icon={GitBranch}>No es un repositorio git.</EmptyLine>;
 

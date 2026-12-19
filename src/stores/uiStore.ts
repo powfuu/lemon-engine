@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { persistOptions } from "./persist";
 import type { SectionId, SectionScope } from "../features/sections/sections";
 
-export type BottomTab = "consola" | "discord" | "web" | "git";
+export type BottomTab = "terminal" | "consola" | "discord" | "web" | "git";
 export type CenterDoc = { kind: "game" } | { kind: "assets" } | { kind: "section"; scope: SectionScope; id: SectionId } | { kind: "file"; path: string };
 export const docKey = (d: CenterDoc) => (d.kind === "game" || d.kind === "assets" ? d.kind : d.kind === "file" ? `file:${d.path}` : `${d.scope}:${d.id}`);
 

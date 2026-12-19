@@ -6,6 +6,7 @@ import { isTauri } from "../../lib/platform";
 /** path → status (null = not a git repo). Missing key = not checked yet. */
 interface GitState {
   byPath: Record<string, GitStatus | null>;
+  errors: Record<string, string | undefined>;
   refresh: (path: string) => Promise<void>;
 }
 
@@ -13,14 +14,19 @@ const inflight = new Set<string>();
 
 export const useGit = create<GitState>()((set) => ({
   byPath: {},
+  errors: {},
   async refresh(path) {
     if (!isTauri || inflight.has(path)) return;
     inflight.add(path);
     try {
       const status = await gitService.status(path);
-      set((s) => ({ byPath: { ...s.byPath, [path]: status } }));
-    } catch {
-      set((s) => ({ byPath: { ...s.byPath, [path]: null } }));
+      set((s) => ({ byPath: { ...s.byPath, [path]: status }, errors: { ...s.errors, [path]: undefined } }));
+    } catch (error) {
+      set((s) => {
+        const byPath = { ...s.byPath };
+        delete byPath[path];
+        return { byPath, errors: { ...s.errors, [path]: String(error) } };
+      });
     } finally {
       inflight.delete(path);
     }
