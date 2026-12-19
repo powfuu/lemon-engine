@@ -258,7 +258,7 @@ function RecordButton({ live }: { live: boolean }) {
     setBusy(true);
     try {
       const r = await invoke<{ seconds: number; bytes: number; frames: number }>("godot_record_stop");
-      toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `GIF · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
+      toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `MP4 · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
     } catch (e) {
       toast({ kind: "error", title: "No se pudo guardar el vídeo", detail: String(e) });
     } finally {

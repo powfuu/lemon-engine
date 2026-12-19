@@ -1,5 +1,5 @@
 //! Game video capture: the Godot bridge saves frames while recording; on stop they become a looping
-//! GIF (plays anywhere, pastes into Discord/Slack/Finder) that is copied to the clipboard as a file.
+//! H.264 MP4 (30 fps, up to 1280 px wide; pastes into Discord/Slack/Finder) copied to the clipboard as a file.
 
 use crate::godot::native::{self, GodotNative};
 use serde::Serialize;
@@ -8,11 +8,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::State;
 
-pub const FPS: u16 = 12;
-const MAX_W: u32 = 800;
+pub const FPS: u16 = 30;
+const MAX_W: u32 = 1280;
+
+type Job = (PathBuf, Instant, std::sync::Arc<std::sync::atomic::AtomicBool>, std::thread::JoinHandle<Result<Mp4Encoder, String>>);
 
 #[derive(Default)]
-pub struct Recording(Mutex<Option<(PathBuf, Instant)>>);
+pub struct Recording(Mutex<Option<Job>>);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,25 +61,144 @@ fn read_rgba(p: &Path) -> Result<(u16, u16, Vec<u8>), String> {
     Ok((info.width as u16, info.height as u16, rgba))
 }
 
-/// Encodes the frames as a looping GIF at `fps`. Frames with another size than the first are skipped.
-pub fn encode_gif(frames: &[PathBuf], fps: u16, out: &Path) -> Result<usize, String> {
-    // First readable frame sets the size (a frame still being written may be incomplete).
-    let (w, h, _) = frames.iter().find_map(|p| read_rgba(p).ok()).ok_or("No se grabó ningún fotograma")?;
-    let mut enc = gif::Encoder::new(std::fs::File::create(out).map_err(|e| e.to_string())?, w, h, &[]).map_err(|e| e.to_string())?;
-    enc.set_repeat(gif::Repeat::Infinite).map_err(|e| e.to_string())?;
-    let delay = (100 / fps.max(1)).max(2); // hundredths of a second
-    let mut n = 0;
-    for p in frames {
-        let Ok((fw, fh, mut rgba)) = read_rgba(p) else { continue };
-        if (fw, fh) != (w, h) {
-            continue;
-        }
-        let mut f = gif::Frame::from_rgba_speed(w, h, &mut rgba, 10);
-        f.delay = delay;
-        enc.write_frame(&f).map_err(|e| e.to_string())?;
-        n += 1;
+/// Streaming H.264 encoder (OpenH264, built into the app: no ffmpeg needed): frames are encoded as
+/// they arrive and the MP4 is written at the end with the real frame rate.
+pub struct Mp4Encoder {
+    enc: openh264::encoder::Encoder,
+    w: u16,
+    h: u16,
+    ew: usize,
+    eh: usize,
+    sps: Option<Vec<u8>>,
+    pps: Option<Vec<u8>>,
+    samples: Vec<(Vec<u8>, bool)>,
+}
+
+impl Mp4Encoder {
+    pub fn new(w: u16, h: u16, fps: u32) -> Result<Self, String> {
+        use openh264::encoder::{Encoder, EncoderConfig};
+        let (ew, eh) = (w as usize & !1, h as usize & !1); // 4:2:0 needs even sizes
+        let bitrate = ((ew * eh) as f64 * fps as f64 * 0.18).clamp(1.5e6, 8e6) as u32; // ≈5 Mbps at 720p30
+        let cfg = EncoderConfig::new().set_bitrate_bps(bitrate).max_frame_rate(fps as f32);
+        let enc = Encoder::with_api_config(openh264::OpenH264API::from_source(), cfg).map_err(|e| e.to_string())?;
+        Ok(Self { enc, w, h, ew, eh, sps: None, pps: None, samples: Vec::new() })
     }
-    Ok(n)
+
+    /// Encodes one RGBA frame; frames of another size are ignored.
+    pub fn push(&mut self, fw: u16, fh: u16, rgba: Vec<u8>) -> Result<(), String> {
+        use openh264::encoder::FrameType;
+        use openh264::formats::{RgbaSliceU8, YUVBuffer};
+        if (fw, fh) != (self.w, self.h) {
+            return Ok(());
+        }
+        let (ew, eh, w) = (self.ew, self.eh, self.w as usize);
+        let px = if (ew, eh) == (w, self.h as usize) { rgba } else { (0..eh).flat_map(|y| rgba[y * w * 4..y * w * 4 + ew * 4].to_vec()).collect() };
+        let yuv = YUVBuffer::from_rgb_source(RgbaSliceU8::new(&px, (ew, eh)));
+        let bs = self.enc.encode(&yuv).map_err(|e| e.to_string())?;
+        let key = matches!(bs.frame_type(), FrameType::IDR | FrameType::I);
+        let mut sample = Vec::new();
+        for nal in openh264::nal_units(&bs.to_vec()) {
+            let body = nal.iter().position(|&b| b == 1).map(|i| &nal[i + 1..]).unwrap_or(nal); // drop start code
+            match body.first().map(|b| b & 0x1f) {
+                Some(7) => self.sps = Some(body.to_vec()),
+                Some(8) => self.pps = Some(body.to_vec()),
+                Some(_) => {
+                    sample.extend((body.len() as u32).to_be_bytes());
+                    sample.extend(body);
+                }
+                None => {}
+            }
+        }
+        if !sample.is_empty() {
+            self.samples.push((sample, key));
+        }
+        Ok(())
+    }
+
+    pub fn frames(&self) -> usize {
+        self.samples.len()
+    }
+
+    /// Writes the MP4 at `fps`. Returns frames written.
+    pub fn finish(self, fps: u32, out: &Path) -> Result<usize, String> {
+        let (sps, pps) = (self.sps.ok_or("No se grabó ningún fotograma")?, self.pps.ok_or("El codificador no generó PPS")?);
+        let file = std::fs::File::create(out).map_err(|e| e.to_string())?;
+        let brand = |s: &str| str::parse::<mp4::FourCC>(s).unwrap();
+        let cfg = mp4::Mp4Config { major_brand: brand("isom"), minor_version: 512, compatible_brands: vec![brand("isom"), brand("iso2"), brand("avc1"), brand("mp41")], timescale: 1000 };
+        let mut mw = mp4::Mp4Writer::write_start(std::io::BufWriter::new(file), &cfg).map_err(|e| e.to_string())?;
+        mw.add_track(&mp4::TrackConfig {
+            track_type: mp4::TrackType::Video,
+            timescale: fps * 1000,
+            language: "und".into(),
+            media_conf: mp4::MediaConfig::AvcConfig(mp4::AvcConfig { width: self.ew as u16, height: self.eh as u16, seq_param_set: sps, pic_param_set: pps }),
+        })
+        .map_err(|e| e.to_string())?;
+        for (i, (bytes, key)) in self.samples.iter().enumerate() {
+            mw.write_sample(1, &mp4::Mp4Sample { start_time: i as u64 * 1000, duration: 1000, rendering_offset: 0, is_sync: *key, bytes: mp4::Bytes::copy_from_slice(bytes) })
+                .map_err(|e| e.to_string())?;
+        }
+        mw.write_end().map_err(|e| e.to_string())?;
+        Ok(self.samples.len())
+    }
+}
+
+/// Encodes a list of frame files as an MP4.
+#[cfg(test)]
+pub fn encode_mp4(frames: &[PathBuf], fps: u32, out: &Path) -> Result<usize, String> {
+    let (w, h, _) = frames.iter().find_map(|p| read_rgba(p).ok()).ok_or("No se grabó ningún fotograma")?;
+    let mut e = Mp4Encoder::new(w, h, fps)?;
+    for p in frames {
+        if let Ok((fw, fh, px)) = read_rgba(p) {
+            e.push(fw, fh, px)?;
+        }
+    }
+    e.finish(fps, out)
+}
+
+/// Encodes complete frames from `dir` as they appear (and deletes them) until `stop` is set and the
+/// folder is drained. Keeps disk use to a few frames even for long recordings.
+fn stream_encode(dir: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBool>, fps: u32) -> Result<Mp4Encoder, String> {
+    use std::sync::atomic::Ordering;
+    let mut enc: Option<Mp4Encoder> = None;
+    let mut next = 0usize;
+    let mut idle_since = Instant::now();
+    loop {
+        let list = frames(&dir);
+        let mut progressed = false;
+        for p in list {
+            let idx: usize = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.get(1..6)).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
+            if idx < next {
+                let _ = std::fs::remove_file(&p);
+                continue;
+            }
+            if idx != next {
+                break; // a worker is still writing an earlier frame
+            }
+            if let Ok((w, h, px)) = read_rgba(&p) {
+                if enc.is_none() {
+                    enc = Some(Mp4Encoder::new(w, h, fps)?);
+                }
+                enc.as_mut().unwrap().push(w, h, px)?;
+            }
+            let _ = std::fs::remove_file(&p);
+            next += 1;
+            progressed = true;
+        }
+        if progressed {
+            idle_since = Instant::now();
+        } else if stop.load(Ordering::Relaxed) && idle_since.elapsed() > Duration::from_millis(600) {
+            // Drained: skip a missing frame (dropped by the game) once if more frames are waiting.
+            let rest = frames(&dir);
+            if rest.is_empty() {
+                break;
+            }
+            next += 1;
+            idle_since = Instant::now();
+        } else {
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+    enc.ok_or_else(|| "No se grabó ningún fotograma".to_string())
 }
 
 fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
@@ -101,39 +222,30 @@ pub fn godot_record_start(rec: State<Recording>, godot: State<GodotNative>) -> R
     let dir = std::env::temp_dir().join(format!("lemon-rec-{stamp}"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     native::send(&godot, &serde_json::json!({ "cmd": "record", "on": true, "dir": dir.to_string_lossy(), "fps": FPS, "max_w": MAX_W }))?;
-    *rec.0.lock().unwrap() = Some((dir, Instant::now()));
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (d2, s2) = (dir.clone(), stop.clone());
+    let worker = std::thread::spawn(move || stream_encode(d2, s2, FPS as u32));
+    *rec.0.lock().unwrap() = Some((dir, Instant::now(), stop, worker));
     Ok(())
 }
 
 /// Stops, builds the GIF and copies it to the clipboard. The GIF stays in the temp folder (the paste needs it).
 #[tauri::command]
 pub async fn godot_record_stop(rec: State<'_, Recording>, godot: State<'_, GodotNative>) -> Result<Recorded, String> {
-    let (dir, started) = rec.0.lock().unwrap().take().ok_or("No se está grabando")?;
+    let (dir, started, stop, worker) = rec.0.lock().unwrap().take().ok_or("No se está grabando")?;
     let _ = native::send(&godot, &serde_json::json!({ "cmd": "record", "on": false }));
+    let seconds = started.elapsed().as_secs_f64();
     tauri::async_runtime::spawn_blocking(move || {
-        // Background writers may still be finishing: wait until the frame count settles (max 3 s).
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let mut last = usize::MAX;
-        loop {
-            std::thread::sleep(Duration::from_millis(250));
-            let n = frames(&dir).len();
-            if n == last || Instant::now() > deadline {
-                break;
-            }
-            last = n;
-        }
-        let list = frames(&dir);
-        let out = dir.with_file_name(format!("{}.gif", dir.file_name().unwrap().to_string_lossy().replace("lemon-rec", "Lemon-grabacion")));
-        let result = encode_gif(&list, FPS, &out);
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let enc = worker.join().map_err(|_| "El codificador falló".to_string())?;
         let _ = std::fs::remove_dir_all(&dir);
-        let n = result?;
+        let enc = enc?;
+        // Real frame rate (the game may not reach the target): the clip plays at true speed.
+        let fps = ((enc.frames() as f64 / seconds.max(0.1)).round() as u32).clamp(1, 60);
+        let out = dir.with_file_name(format!("{}.mp4", dir.file_name().unwrap().to_string_lossy().replace("lemon-rec", "Lemon-grabacion")));
+        let n = enc.finish(fps, &out)?;
         copy_file_to_clipboard(&out)?;
-        Ok(Recorded {
-            path: out.to_string_lossy().into(),
-            frames: n,
-            seconds: started.elapsed().as_secs_f64(),
-            bytes: std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0),
-        })
+        Ok(Recorded { path: out.to_string_lossy().into(), frames: n, seconds, bytes: std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0) })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -142,15 +254,6 @@ pub async fn godot_record_stop(rec: State<'_, Recording>, godot: State<'_, Godot
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn write_png(p: &Path, w: u32, h: u32, rgb: [u8; 3]) {
-        let f = std::fs::File::create(p).unwrap();
-        let mut e = png::Encoder::new(f, w, h);
-        e.set_color(png::ColorType::Rgba);
-        e.set_depth(png::BitDepth::Eight);
-        let data: Vec<u8> = (0..w * h).flat_map(|_| [rgb[0], rgb[1], rgb[2], 255]).collect();
-        e.write_header().unwrap().write_image_data(&data).unwrap();
-    }
 
     // lemon-record-AC-2
     #[test]
@@ -169,34 +272,54 @@ mod tests {
         assert_eq!((w, h), (2, 1));
         assert_eq!(&px[..4], &[255, 0, 0, 255]);
         assert!(read_rgba(&list[2]).is_err());
-        let out = d.join("o.gif");
-        assert_eq!(encode_gif(&list, 15, &out).unwrap(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    // lemon-record-AC-1
+    // lemon-record-AC-3
     #[test]
-    fn frames_become_a_looping_gif_in_order() {
-        let d = std::env::temp_dir().join(format!("lemon-rec-test-{}", std::process::id()));
+    fn frames_become_an_h264_mp4_at_the_requested_fps() {
+        let d = std::env::temp_dir().join(format!("lemon-rec-mp4-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        write_png(&d.join("f00001.png"), 8, 4, [0, 255, 0]);
-        write_png(&d.join("f00000.png"), 8, 4, [255, 0, 0]);
-        write_png(&d.join("f00002.png"), 6, 6, [0, 0, 255]); // other size: skipped
-        let list = frames(&d);
-        assert!(list[0].ends_with("f00000.png"));
-        let out = d.join("out.gif");
-        assert_eq!(encode_gif(&list, 15, &out).unwrap(), 2);
-        let mut opts = gif::DecodeOptions::new();
-        opts.set_color_output(gif::ColorOutput::RGBA);
-        let mut dec = opts.read_info(std::fs::File::open(&out).unwrap()).unwrap();
-        assert_eq!((dec.width(), dec.height()), (8, 4));
-        let first = dec.read_next_frame().unwrap().unwrap();
-        assert_eq!(first.delay, 6);
-        assert_eq!(&first.buffer[..3], &[255, 0, 0], "first frame is f00000 (red)");
-        assert!(dec.read_next_frame().unwrap().is_some());
-        assert!(dec.read_next_frame().unwrap().is_none());
-        assert!(encode_gif(&[], 15, &out).is_err());
+        for (i, c) in [[200u8, 30, 30], [30, 200, 30], [30, 30, 200]].iter().enumerate() {
+            let px: Vec<u8> = (0..64 * 48).flat_map(|_| [c[0], c[1], c[2], 255]).collect();
+            std::fs::write(d.join(format!("f{i:05}_64x48.rgba")), px).unwrap();
+        }
+        let out = d.join("v.mp4");
+        assert_eq!(encode_mp4(&frames(&d), 30, &out).unwrap(), 3);
+        let f = std::fs::File::open(&out).unwrap();
+        let size = f.metadata().unwrap().len();
+        let r = mp4::Mp4Reader::read_header(std::io::BufReader::new(f), size).unwrap();
+        let t = r.tracks().values().next().unwrap();
+        assert_eq!(t.media_type().unwrap(), mp4::MediaType::H264);
+        assert_eq!((t.width(), t.height()), (64, 48));
+        assert_eq!(t.sample_count(), 3);
+        assert!((t.frame_rate() - 30.0).abs() < 0.5, "fps {}", t.frame_rate());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // lemon-record-AC-4
+    #[test]
+    fn streaming_encoder_handles_out_of_order_and_dropped_frames() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let d = std::env::temp_dir().join(format!("lemon-rec-stream-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let (d2, s2) = (d.clone(), stop.clone());
+        let worker = std::thread::spawn(move || stream_encode(d2, s2, 30));
+        let px: Vec<u8> = (0..32 * 16).flat_map(|_| [90u8, 40, 40, 255]).collect();
+        // Frame 1 arrives before 0; frame 2 never arrives (dropped); 3 arrives last.
+        std::fs::write(d.join("f00001_32x16.rgba"), &px).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        std::fs::write(d.join("f00000_32x16.rgba"), &px).unwrap();
+        std::fs::write(d.join("f00003_32x16.rgba"), &px).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        let enc = worker.join().unwrap().unwrap();
+        assert_eq!(enc.frames(), 3);
+        assert!(frames(&d).is_empty(), "encoded frames are deleted as it goes");
+        let out = d.join("s.mp4");
+        assert_eq!(enc.finish(30, &out).unwrap(), 3);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

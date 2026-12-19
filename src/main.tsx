@@ -7,12 +7,13 @@ import { useLibrary } from "./features/library/libraryStore";
 import { useChats } from "./features/chat/chatStore";
 import { useGodot } from "./features/godot/godotStore";
 import { useDiscord } from "./features/discord/discord";
+import { useRuleLibrary } from "./features/agentConfig/library";
 import { initTheme } from "./features/theme/applyTheme";
 import { flushPendingWrites } from "./services/persistence";
 import "./styles/index.css";
 
 // Load persisted state before the first render so the UI never flashes defaults.
-await Promise.all([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord].map((s) => s.persist.rehydrate()));
+await Promise.all([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary].map((s) => s.persist.rehydrate()));
 initTheme();
 // Discord: reconnect silently with the token saved in the keyring (never read by the UI).
 void import("./services/secrets").then(({ secretPresent }) =>

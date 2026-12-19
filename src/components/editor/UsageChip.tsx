@@ -7,6 +7,7 @@ import { useSettings } from "../../stores/settingsStore";
 import { useChats } from "../../features/chat/chatStore";
 import { isTauri } from "../../lib/platform";
 import { cn } from "../../lib/cn";
+import { useOverlay } from "../../lib/useOverlay";
 
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 const windowName = (m: number) => (m >= 10_000 ? "Semanal" : m >= 1_440 ? `${Math.round(m / 1440)} días` : `${Math.round(m / 60)} horas`);
@@ -39,6 +40,7 @@ export function UsageChip() {
   const busyCount = useChats((s) => Object.values(s.threads).filter((t) => t.busy).length);
   const [limits, setLimits] = useState<CodexLimits | null>(null);
   const [open, setOpen] = useState(false);
+  useOverlay(open); // the native/integrated game is drawn above the page: let it step aside
   useEffect(() => {
     if (!isTauri) return;
     const load = () => void codex.limits().then(setLimits, () => undefined);

@@ -19,7 +19,8 @@ import { TOOL_DEFS, runTool, type ToolName } from "./tools";
 import { codex } from "../../services/codex";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
-import { DEFAULT_CONFIG, renderRules, violations, type AgentConfig } from "../agentConfig/config";
+import { DEFAULT_CONFIG, activeCustom, renderRules, violations, type AgentConfig } from "../agentConfig/config";
+import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
 
 export interface Turn {
@@ -329,7 +330,10 @@ export const useChats = create<ChatState>()(
           set((s) => ({ drafts: { ...s.drafts, [threadId]: { text: "", images: [] } } }));
 
           // Project rules + one-shot design permission for this turn.
-          r.cfg = roots.game ? await loadAgentConfig(roots.game) : DEFAULT_CONFIG;
+          const loaded = roots.game ? await loadAgentConfig(roots.game) : DEFAULT_CONFIG;
+          // The personal library's (latest) version of a rule set wins over the project's snapshot.
+          const lib = useRuleLibrary.getState().rules;
+          r.cfg = { ...loaded, custom: [...activeCustom(lib, loaded.presets), ...(loaded.custom ?? []).filter((c) => !lib.some((l) => l.id === c.id))] };
           r.allowDesign = !!get().allowDesign[threadId];
           if (r.allowDesign) set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: false } }));
           const snap = await snapshots(roots);

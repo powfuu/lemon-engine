@@ -24,7 +24,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "s
 futures-util = "0.3"
 tokio = { version = "1", features = ["time", "macros"] }
 base64 = "0.21"
-gif = "0.13"
+openh264 = "0.6"
+mp4 = "0.14"
 png = "0.17"
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
 notify = "8"

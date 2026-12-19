@@ -4,10 +4,10 @@ extends Node
 # the editor captures mouse/keyboard over its viewport and forwards them here.
 var udp := PacketPeerUDP.new()
 var forwarded := false
-# Recording: frames saved as PNGs into rec_dir every 1/rec_fps s (Lemon Engine turns them into a GIF).
+# Recording: raw frames written into rec_dir every 1/rec_fps s (Lemon Engine encodes them to MP4 live).
 var rec_dir := ""
-var rec_fps := 12.0
-var rec_max_w := 960
+var rec_fps := 30.0
+var rec_max_w := 1280
 var rec_acc := 0.0
 var rec_n := 0
 
@@ -73,7 +73,7 @@ func _command(m: Dictionary) -> void:
 				if dir == "" or dir.find("..") >= 0:
 					return
 				DirAccess.make_dir_recursive_absolute(dir)
-				rec_fps = clampf(float(m.get("fps", 15)), 1.0, 30.0)
+				rec_fps = clampf(float(m.get("fps", 30)), 1.0, 60.0)
 				rec_max_w = int(m.get("max_w", 960))
 				rec_acc = 0.0
 				rec_n = 0

@@ -127,12 +127,15 @@ export interface AgentConfig {
   notes: string;
   /** Globs (relative to the project): existing files here can't be modified/deleted without permission. */
   protected: string[];
+  /** Copies of the team's own rule sets that are active here (so teammates receive them). */
+  custom: Preset[];
 }
 
 export const DEFAULT_CONFIG: AgentConfig = {
   presets: ["aaa-steam", "preserve-design", "godot4", "qa", "safety"],
   notes: "",
   protected: ["art/**", "assets/**", "fonts/**", "themes/**"],
+  custom: [],
 };
 
 export const CONFIG_PATH = ".lemon/agent.json";
@@ -140,8 +143,10 @@ export const CONFIG_PATH = ".lemon/agent.json";
 export function parseConfig(text: string): AgentConfig {
   try {
     const v = JSON.parse(text) as Partial<AgentConfig>;
-    const known = new Set(PRESETS.map((p) => p.id));
+    const custom = Array.isArray(v.custom) ? v.custom.filter(isPreset) : [];
+    const known = new Set([...PRESETS, ...custom].map((p) => p.id));
     return {
+      custom,
       presets: Array.isArray(v.presets) ? v.presets.filter((p) => known.has(p)) : DEFAULT_CONFIG.presets,
       notes: typeof v.notes === "string" ? v.notes : "",
       protected: Array.isArray(v.protected) ? v.protected.filter((p): p is string => typeof p === "string" && p.trim() !== "") : DEFAULT_CONFIG.protected,
@@ -154,7 +159,7 @@ export function parseConfig(text: string): AgentConfig {
 /** The rules block sent to the assistant on every turn. */
 export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): string {
   const parts = ["# Reglas del proyecto (obligatorias)", "Estas reglas las ha fijado el estudio para este proyecto. Tienen prioridad sobre cualquier otra preferencia tuya."];
-  for (const p of PRESETS.filter((x) => c.presets.includes(x.id))) {
+  for (const p of [...PRESETS, ...(c.custom ?? [])].filter((x) => c.presets.includes(x.id))) {
     parts.push(`\n## ${p.title}\n${p.rules.map((r) => `- ${r}`).join("\n")}`);
   }
   if (c.notes.trim()) parts.push(`\n## Notas del equipo para este proyecto\n${c.notes.trim()}`);
@@ -185,3 +190,19 @@ export const isProtected = (path: string, globs: string[]) => globs.some((g) => 
 /** Edits/deletes of existing protected files (new files are allowed). */
 export const violations = <C extends { status: string; path: string }>(changes: C[], globs: string[]) =>
   changes.filter((c) => (c.status === "M" || c.status === "D") && isProtected(c.path, globs));
+
+const isPreset = (p: unknown): p is Preset =>
+  !!p && typeof p === "object" && typeof (p as Preset).id === "string" && typeof (p as Preset).title === "string" && Array.isArray((p as Preset).rules);
+
+/** Adds rule sets from a project to the personal library; existing (possibly edited) ones win. */
+export const mergeLibrary = (library: Preset[], incoming: Preset[]): Preset[] => [
+  ...library,
+  ...incoming.filter((p) => !library.some((l) => l.id === p.id) && !PRESETS.some((b) => b.id === p.id)),
+];
+
+/** Custom rule sets active in a project (snapshotted into its agent.json). */
+export const activeCustom = (library: Preset[], active: string[]) => library.filter((p) => active.includes(p.id));
+
+/** Stable, readable id for a new custom rule set. */
+export const newRuleId = (title: string) =>
+  `u-${title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_CONFIG, PRESETS, isProtected, parseConfig, renderRules, violations } from "./config.ts";
+import { DEFAULT_CONFIG, PRESETS, activeCustom, isProtected, mergeLibrary, newRuleId, parseConfig, renderRules, violations } from "./config.ts";
 
 // lemon-agent-AC-1
 test("presets are complete: id, title, description and substantial rules; no duplicates", () => {
@@ -49,4 +49,29 @@ test("isProtected matches globs; violations only count edits/deletes of existing
   assert.ok(!isProtected("scripts/player.gd", prot));
   const v = violations([{ status: "M", path: "art/eva.png" }, { status: "A", path: "art/nuevo.png" }, { status: "D", path: "art/old.png" }, { status: "M", path: "scripts/a.gd" }], prot);
   assert.deepEqual(v.map((c) => c.path), ["art/eva.png", "art/old.png"]);
+});
+
+const mine = { id: "u-eva", title: "Reglas de Eva", description: "Diseño fijo de Eva", rules: ["Eva lleva la espada a la espalda", "Pelo negro corto"] };
+
+// lemon-agent-AC-5
+test("custom rules travel with the project and are rendered when active", () => {
+  const c = parseConfig(JSON.stringify({ presets: ["anime", "u-eva"], custom: [mine], notes: "", protected: [] }));
+  assert.deepEqual(c.presets, ["anime", "u-eva"], "custom ids are kept");
+  assert.equal(c.custom[0]!.title, "Reglas de Eva");
+  const r = renderRules(c, { allowDesign: false });
+  assert.match(r, /## Reglas de Eva/);
+  assert.match(r, /Pelo negro corto/);
+  // Inactive custom rule: not rendered.
+  assert.doesNotMatch(renderRules({ ...c, presets: ["anime"] }, { allowDesign: false }), /Reglas de Eva/);
+});
+
+// lemon-agent-AC-5
+test("library merge adds teammates' rules without overwriting local edits; snapshot keeps only active ones", () => {
+  const local = [{ ...mine, rules: ["editada localmente"] }];
+  const other = { id: "u-ui", title: "UI", description: "", rules: ["Cinzel en menús"] };
+  const merged = mergeLibrary(local, [mine, other]);
+  assert.deepEqual(merged.map((m) => m.id), ["u-eva", "u-ui"]);
+  assert.deepEqual(merged[0]!.rules, ["editada localmente"]);
+  assert.deepEqual(activeCustom(merged, ["u-ui", "anime"]).map((m) => m.id), ["u-ui"]);
+  assert.match(newRuleId("Mi Regla Ñandú!"), /^u-mi-regla-nandu-[a-z0-9]{4}$/);
 });
