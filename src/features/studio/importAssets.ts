@@ -1,0 +1,19 @@
+/** Name that doesn't collide with `existing` (case-insensitive): "x (2)", "x (3).png"… */
+export function uniqueName(name: string, existing: string[]): string {
+  const taken = new Set(existing.map((e) => e.toLowerCase()));
+  if (!taken.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let i = 2; ; i++) {
+    const n = `${base} (${i})${ext}`;
+    if (!taken.has(n.toLowerCase())) return n;
+  }
+}
+
+/** Skips OS junk, hidden files/folders and data Godot regenerates itself. */
+export const importable = (rel: string): boolean =>
+  !rel.split("/").some((p) => p.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(p)) && !rel.endsWith(".import");
+
+/** Folder that receives dropped assets: an existing art/ or assets/, else a new assets/. */
+export const importDest = (topLevel: string[]): string =>
+  topLevel.find((n) => /^art$/i.test(n)) ?? topLevel.find((n) => /^assets$/i.test(n)) ?? "assets";

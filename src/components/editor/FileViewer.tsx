@@ -1,0 +1,80 @@
+import { ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { fs } from "../../services/workspace";
+import { highlight } from "../../lib/syntax";
+import { openFile } from "../../lib/openFile";
+import { AnimationEditor } from "../studio/AnimationEditor";
+import { SheetPlayer, analyzeSheet } from "../studio/SheetPlayer";
+import { ImageViewer } from "./ImageViewer";
+import { assetUrl, loadImage } from "../../features/studio/assets";
+import { isTauri } from "../../lib/platform";
+
+const IMAGE: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", bmp: "image/bmp" };
+const AUDIO: Record<string, string> = { ogg: "audio/ogg", wav: "audio/wav", mp3: "audio/mpeg" };
+const BINARY = /\.(import|ttf|otf|zip|exe|dll|so|dylib|pck|res|scn|glb|fbx|blend)$/i;
+
+/** Read-only preview of a project file: images (pixel-art friendly), audio, Markdown/code as text. */
+export function FileViewer({ root, file }: { root: string; file: string }) {
+  const ext = file.split(".").pop()!.toLowerCase();
+  const [state, setState] = useState<{ url?: string; text?: string; size?: string; error?: string }>({});
+  const [view, setView] = useState<"image" | "anim">("image");
+  const [nat, setNat] = useState<{ w: number; h: number }>();
+  const autoView = useRef(false);
+  useEffect(() => {
+    const roots = { game: root, studio: null };
+    const mime = IMAGE[ext] ?? AUDIO[ext];
+    // Images/audio stream from disk via the asset protocol (no base64 over IPC).
+    if (mime && isTauri) setState({ url: assetUrl(root, file) });
+    else if (mime) fs.readBase64(roots, file).then((b) => setState({ url: `data:${mime};base64,${b}` }), (e) => setState({ error: String(e) }));
+    else if (BINARY.test(file)) setState({ error: "Archivo binario: ábrelo con su aplicación." });
+    else fs.read(roots, file).then((r) => setState({ text: r.text }), (e) => setState({ error: String(e) }));
+  }, [root, file, ext]);
+
+  if (state.text && /type="SpriteFrames"/.test(state.text.slice(0, 20000)) && /\.(tres|tscn)$/.test(file)) return <AnimationEditor root={root} file={file} />;
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line-soft px-3 text-[11.5px] text-muted">
+        <span className="selectable truncate">{file}</span>
+        {nat && <span className="text-faint">{nat.w} × {nat.h} px</span>}
+        <div className="flex-1" />
+        {IMAGE[ext] && state.url && (
+          <div role="radiogroup" aria-label="Vista" className="flex rounded-md bg-bg p-0.5">
+            {([["image", "Imagen"], ["anim", "Animación"]] as const).map(([v, l]) => (
+              <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={view === v ? "rounded bg-surface-2 px-2 text-fg" : "rounded px-2 hover:text-fg"}>{l}</button>
+            ))}
+          </div>
+        )}
+        <button onClick={() => void openFile(root, file)} title="Abrir con la app del sistema" className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><ExternalLink size={12} /> Abrir</button>
+      </div>
+      <div className="relative min-h-0 flex-1 overflow-auto">
+        {state.error ? (
+          <div className="p-6 text-[12.5px] text-muted">{state.error}</div>
+        ) : state.url && IMAGE[ext] && view === "anim" ? (
+          <SheetPlayer root={root} file={file} />
+        ) : state.url && IMAGE[ext] ? (
+          <div className="absolute inset-0">
+            <ImageViewer
+              src={state.url}
+              alt={file}
+              onSize={(sz) => {
+                setNat(sz);
+                // Sprite sheets open straight into the animation player.
+                if (!autoView.current) { autoView.current = true; void loadImage(root, file).then(analyzeSheet).then((a) => { if (a.isSheet) setView("anim"); }, () => undefined); }
+              }}
+            />
+          </div>
+        ) : state.url ? (
+          <div className="grid h-full place-items-center"><audio controls src={state.url} /></div>
+        ) : state.text !== undefined ? (
+          <pre className="selectable px-4 py-3 font-mono text-[12px] leading-5" style={{ color: "var(--code-text)" }}>
+            {state.text.split("\n").map((l, i) => (
+              <div key={i} className="flex"><span className="mr-4 w-10 shrink-0 select-none text-right" style={{ color: "var(--code-gutter)" }}>{i + 1}</span><span className="whitespace-pre-wrap break-words">{highlight(l, ext)}</span></div>
+            ))}
+          </pre>
+        ) : (
+          <div className="p-6 text-[12.5px] text-faint">Cargando…</div>
+        )}
+      </div>
+    </div>
+  );
+}

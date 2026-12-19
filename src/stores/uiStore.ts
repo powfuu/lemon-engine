@@ -1,0 +1,81 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { persistOptions } from "./persist";
+import type { SectionId, SectionScope } from "../features/sections/sections";
+
+export type BottomTab = "consola" | "discord" | "web" | "git";
+export type CenterDoc = { kind: "game" } | { kind: "assets" } | { kind: "section"; scope: SectionScope; id: SectionId } | { kind: "file"; path: string };
+export const docKey = (d: CenterDoc) => (d.kind === "game" || d.kind === "assets" ? d.kind : d.kind === "file" ? `file:${d.path}` : `${d.scope}:${d.id}`);
+
+interface UiState {
+  settingsOpen: boolean;
+  leftWidth: number;
+  rightWidth: number;
+  bottomHeight: number;
+  bottomOpen: boolean;
+  /** Left Project dock shown. */
+  leftOpen: boolean;
+  bottomTab: BottomTab;
+  docs: CenterDoc[];
+  activeDoc: string;
+  /** Active chat thread per project path. */
+  activeThread: Record<string, string>;
+  discordChannel: string;
+  /** Viewport: game resolution preset id, scale, and "maximised" (docks hidden). */
+  gameRes: string;
+  gameScale: "fit" | 1 | 2;
+  viewportMax: boolean;
+  /** Open menus/modals/palette: the native game (drawn above the web view) hides while > 0. */
+  overlays: number;
+  /** ⌘K command palette. */
+  paletteOpen: boolean;
+  /** Image to preselect in the spritesheet dialog (set by the Assets browser). */
+  sheetSeed: string | null;
+  setSheetSeed: (p: string | null) => void;
+  setSettingsOpen: (open: boolean) => void;
+  set: (p: Partial<Pick<UiState, "leftWidth" | "rightWidth" | "bottomHeight" | "bottomOpen" | "leftOpen" | "bottomTab" | "discordChannel" | "gameRes" | "gameScale" | "viewportMax">>) => void;
+  openDoc: (d: CenterDoc) => void;
+  closeDoc: (key: string) => void;
+  setActiveDoc: (key: string) => void;
+  setThread: (project: string, id: string) => void;
+}
+
+const GAME: CenterDoc = { kind: "game" };
+
+export const useUi = create<UiState>()(
+  persist(
+    (set) => ({
+      settingsOpen: false,
+      leftWidth: 240,
+      rightWidth: 420,
+      bottomHeight: 220,
+      bottomOpen: true,
+      leftOpen: true,
+      bottomTab: "consola",
+      docs: [GAME],
+      activeDoc: "game",
+      activeThread: {},
+      discordChannel: "",
+      gameRes: "project",
+      gameScale: "fit",
+      viewportMax: false,
+      overlays: 0,
+      paletteOpen: false,
+      sheetSeed: null,
+      setSheetSeed: (sheetSeed) => set({ sheetSeed }),
+      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+      set: (p) => set(p),
+      openDoc: (d) =>
+        set((s) => ({ docs: s.docs.some((x) => docKey(x) === docKey(d)) ? s.docs : [...s.docs, d], activeDoc: docKey(d) })),
+      closeDoc: (key) =>
+        set((s) => {
+          if (key === "game") return s;
+          const docs = s.docs.filter((d) => docKey(d) !== key);
+          return { docs, activeDoc: s.activeDoc === key ? "game" : s.activeDoc };
+        }),
+      setActiveDoc: (activeDoc) => set({ activeDoc }),
+      setThread: (project, id) => set((s) => ({ activeThread: { ...s.activeThread, [project]: id } })),
+    }),
+    { ...persistOptions, name: "lemon.ui", partialize: ({ settingsOpen: _s, viewportMax: _m, overlays: _o, paletteOpen: _k, sheetSeed: _p, setSheetSeed: _f, ...rest }) => rest },
+  ),
+);

@@ -1,0 +1,51 @@
+export interface DChannel { id: string; name: string; parentName?: string; position: number }
+export interface DAttachment { id: string; url: string; filename: string; contentType?: string; width?: number; height?: number; size: number; isImage: boolean }
+export interface DMessage { id: string; author: string; avatarUrl?: string; content: string; at: number; attachments: DAttachment[]; embedsImages: string[] }
+
+const IMG_EXT = /\.(png|jpe?g|gif|webp)$/i;
+
+/** Text (0) and announcement (5) channels, ordered by category position then channel position. */
+export function parseChannels(json: string): DChannel[] {
+  const all = JSON.parse(json) as { id: string; name: string; type: number; parent_id?: string | null; position?: number }[];
+  const cats = new Map(all.filter((c) => c.type === 4).map((c) => [c.id, c]));
+  return all
+    .filter((c) => c.type === 0 || c.type === 5)
+    .map((c) => ({ c, cat: c.parent_id ? cats.get(c.parent_id) : undefined }))
+    .sort((a, b) => (a.cat?.position ?? 1e9) - (b.cat?.position ?? 1e9) || (a.c.position ?? 0) - (b.c.position ?? 0))
+    .map(({ c, cat }) => ({ id: c.id, name: c.name, parentName: cat?.name, position: c.position ?? 0 }));
+}
+
+/** Discord returns newest first; the result is oldest first (newest last). */
+export function parseMessages(json: string): DMessage[] {
+  const all = JSON.parse(json) as any[];
+  return all
+    .map((m): DMessage => ({
+      id: m.id,
+      author: m.author?.global_name || m.author?.username || "?",
+      avatarUrl: m.author?.avatar ? `https://cdn.discordapp.com/avatars/${m.author.id}/${m.author.avatar}.png?size=64` : undefined,
+      content: m.content ?? "",
+      at: Date.parse(m.timestamp) || 0,
+      attachments: (m.attachments ?? []).map((a: any): DAttachment => ({
+        id: a.id, url: a.url, filename: a.filename, contentType: a.content_type, width: a.width, height: a.height, size: a.size ?? 0,
+        isImage: (a.content_type ?? "").startsWith("image/") || IMG_EXT.test(a.filename ?? ""),
+      })),
+      embedsImages: (m.embeds ?? []).map((e: any) => e.image?.url ?? e.thumbnail?.url).filter(Boolean),
+    }))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** Read-only invite: View Channels (1024) + Read Message History (65536). */
+export const inviteUrl = (botId: string) =>
+  `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(botId)}&scope=bot&permissions=${1024 + 65536}`;
+
+export interface DGuild { id: string; name: string }
+
+/** Servers the bot has been invited to (`GET /users/@me/guilds`). */
+export function parseGuilds(json: string): DGuild[] {
+  try {
+    const v = JSON.parse(json) as { id?: unknown; name?: unknown }[];
+    return Array.isArray(v) ? v.filter((g) => typeof g.id === "string" && /^\d{5,25}$/.test(g.id)).map((g) => ({ id: g.id as string, name: String(g.name ?? "Servidor") })) : [];
+  } catch {
+    return [];
+  }
+}

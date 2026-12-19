@@ -1,0 +1,124 @@
+import { invoke } from "@tauri-apps/api/core";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { persistOptions } from "../../stores/persist";
+import { removeSecret } from "../../services/secrets";
+import { readConfig, writeConfig } from "../studio/studio";
+import { parseChannels, parseGuilds, parseMessages, type DChannel, type DGuild, type DMessage } from "./discordParse";
+
+const PAGE = 50;
+
+interface DiscordState {
+  connected: boolean;
+  botName: string;
+  /** Bot user id = application id (for the invite link). */
+  botId: string;
+  /** Server the dock reads; local, with the studio config as fallback. */
+  guildId: string;
+  guilds: DGuild[];
+  channels: DChannel[];
+  messages: Record<string, DMessage[]>;
+  loading: boolean;
+  error: string | null;
+  /** Last page returned fewer than PAGE messages: nothing older. */
+  exhausted: Record<string, boolean>;
+  connect: (token: string) => Promise<void>;
+  /** Re-validates the token saved in the keyring (never sent to the UI). */
+  reconnect: () => Promise<void>;
+  loadGuilds: () => Promise<DGuild[]>;
+  disconnect: () => Promise<void>;
+  loadChannels: () => Promise<void>;
+  loadMessages: (channelId: string, before?: string) => Promise<void>;
+  poll: (channelId: string) => () => void;
+  saveGuildId: (id: string) => Promise<void>;
+}
+
+const get_ = (path: string) => invoke<string>("discord_get", { path });
+
+export const useDiscord = create<DiscordState>()(
+  persist(
+    (set, get) => ({
+      connected: false,
+      botName: "",
+      botId: "",
+      guildId: "",
+      guilds: [],
+      channels: [],
+      messages: {},
+      loading: false,
+      error: null,
+      exhausted: {},
+      connect: async (token) => {
+        await invoke<string>("discord_connect", { token });
+        await get().reconnect();
+      },
+      reconnect: async () => {
+        const bot = await invoke<{ name: string; id: string }>("discord_bot");
+        set({ connected: true, botName: bot.name, botId: bot.id, error: null });
+        const guilds = await get().loadGuilds();
+        const { guildId } = get();
+        // One server: pick it; chosen server gone: forget it.
+        if ((!guildId || !guilds.some((g) => g.id === guildId)) && guilds.length === 1) await get().saveGuildId(guilds[0]!.id);
+        else await get().loadChannels();
+      },
+      loadGuilds: async () => {
+        const guilds = parseGuilds(await get_("/users/@me/guilds"));
+        set({ guilds });
+        return guilds;
+      },
+      disconnect: async () => {
+        await removeSecret("discord");
+        set({ connected: false, botName: "", botId: "", guildId: "", guilds: [], channels: [], messages: {}, exhausted: {}, error: null });
+      },
+      loadChannels: async () => {
+        const guildId = get().guildId || (await readConfig().catch(() => null))?.discord.guildId || "";
+        if (!guildId) {
+          set({ channels: [], error: null });
+          return;
+        }
+        set({ loading: true });
+        try {
+          set({ channels: parseChannels(await get_(`/guilds/${guildId}/channels`)), error: null });
+        } catch (e) {
+          set({ error: String(e) });
+        } finally {
+          set({ loading: false });
+        }
+      },
+      loadMessages: async (channelId, before) => {
+        set({ loading: true });
+        try {
+          const q = `?limit=${PAGE}${before ? `&before=${before}` : ""}`;
+          const page = parseMessages(await get_(`/channels/${channelId}/messages${q}`));
+          set((s) => {
+            const old = s.messages[channelId] ?? [];
+            const seen = new Set(page.map((m) => m.id));
+            const merged = [...page, ...old.filter((m) => !seen.has(m.id))].sort((a, b) => a.at - b.at);
+            return { messages: { ...s.messages, [channelId]: merged }, exhausted: before ? { ...s.exhausted, [channelId]: page.length < PAGE } : s.exhausted, error: null };
+          });
+        } catch (e) {
+          set({ error: String(e) });
+        } finally {
+          set({ loading: false });
+        }
+      },
+      // Refreshes the latest page every 30 s, paused while the window is hidden.
+      poll: (channelId) => {
+        const id = setInterval(() => {
+          if (!document.hidden) void get().loadMessages(channelId);
+        }, 30_000);
+        return () => clearInterval(id);
+      },
+      saveGuildId: async (guildId) => {
+        set({ guildId, channels: [] });
+        // Share it with the team when a studio repo is set up (optional).
+        try {
+          const cfg = await readConfig();
+          await writeConfig({ ...cfg, discord: { ...cfg.discord, guildId } });
+        } catch { /* no studio: keep it local */ }
+        await get().loadChannels();
+      },
+    }),
+    { ...persistOptions, name: "lemon.discord", partialize: (s) => ({ connected: s.connected, botName: s.botName, botId: s.botId, guildId: s.guildId }) },
+  ),
+);

@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@theme {
+  /* Editor chrome uses a sans UI font (engine-editor look); mono only for code and console. */
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-prose: var(--font-sans);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+
+  --color-bg: #1b1c1f;
+  --color-bg-2: #202125;
+  --color-surface: #26282c;
+  --color-surface-2: #2f3136;
+  --color-line: #3a3d43;
+  --color-line-soft: #2a2c31;
+  --color-fg: #ffffff;
+  --color-fg-2: #c8c8c8;
+  --color-muted: #8a8a8a;
+  --color-faint: #555555;
+  --color-accent: #f5c518;
+  --color-accent-soft: #f5c5181f;
+  --color-success: #3ddc84;
+  --color-warning: #e0b04a;
+  --color-error: #ff4d4d;
+  /* Terminal/editor background; themes override every --color-* at runtime (features/theme). */
+  --color-term: #141518;
+
+  --text-2xs: 0.6875rem;
+  --shadow-pop: 0 0 0 1px var(--color-line), 0 24px 48px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent), 0 6px 24px -6px color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+/* clip (not hidden): the page can never be scrolled, even programmatically by a focus or a
+   panel sliding in from off-screen — that used to shift the whole window sideways. */
+html, body, #root { height: 100%; overflow: clip; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  /* Inter's tech cut: straight-sided digits, open 4/6/9, single-storey a. */
+  font-feature-settings: "cv11", "ss01", "ss03", "cv05", "tnum";
+  letter-spacing: -0.003em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+::selection { background: color-mix(in srgb, var(--color-fg) 22%, transparent); }
+@layer base {
+  :focus-visible { outline: 1.5px solid var(--color-accent); outline-offset: 1px; border-radius: 6px; }
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+
+/* Text selection only where it means something: terminals, fields, paths, code. */
+.xterm, input, textarea, code, .selectable { -webkit-user-select: text; user-select: text; }
+
+/* Faint dot grid used behind empty states */
+.bg-grid {
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-fg) 5%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* xterm: blend into panel, slim scrollbar */
+.xterm { height: 100%; }
+.xterm .xterm-viewport { background-color: transparent !important; scrollbar-width: thin; }
+
+/* Monochrome brand icons are black SVGs: invert them on dark themes only. */
+:root.dark .mono-icon { filter: invert(1); }
+
+/* Panel / group headings: small mono telemetry labels. */
+.term-heading { font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); }
+
+/* App canvas behind the floating docks: graphite with a faint reticle and a cold/lemon light leak. */
+.app-canvas {
+  background:
+    radial-gradient(900px 500px at 0% -10%, color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 60%),
+    radial-gradient(800px 600px at 110% 120%, rgb(90 120 255 / 0.06), transparent 60%),
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-fg) 4%, transparent) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--color-bg);
+}
+
+/* Floating dock: hairline border, light catching the top edge, deep soft shadow. */
+.panel {
+  position: relative;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-fg) 2.5%, var(--color-bg-2)), var(--color-bg-2) 120px);
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--color-line-soft), inset 0 1px 0 color-mix(in srgb, var(--color-fg) 7%, transparent), 0 10px 30px -14px rgb(0 0 0 / 0.8);
+  overflow: hidden;
+}
+.panel-header { background: color-mix(in srgb, var(--color-surface) 55%, transparent); border-bottom: 1px solid var(--color-line-soft); }
+
+/* Primary action: lemon with a soft glow. */
+.btn-primary { background: var(--color-accent); color: #111; font-weight: 600; box-shadow: var(--shadow-glow); transition: filter .15s, transform .15s; }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:active { transform: translateY(1px); }
+
+/* WebKit scrollbars (scrollbar-width is ignored there). */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-fg) 12%, transparent); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--color-fg) 22%, transparent); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
+
+/* Scrollable strips without a visible scrollbar (WebKit ignores scrollbar-width). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Code / diff colours. Dark: One Dark. Light: GitHub-light-like, saturated enough to read on white. */
+:root {
+  --code-text: #abb2bf; --code-comment: #7f848e; --code-keyword: #c678dd; --code-string: #98c379;
+  --code-number: #d19a66; --code-tag: #e06c75; --code-attr: #d19a66; --code-fn: #61afef;
+  --code-type: #e5c07b; --code-punct: #abb2bf; --code-addBg: rgba(152,195,121,0.13); --code-delBg: rgba(224,108,117,0.13);
+  --code-add: #98c379; --code-del: #e06c75; --code-hunk: #61afef; --code-gutter: #4b5263;
+}
+:root:not(.dark) {
+  --code-text: #1f2328; --code-comment: #6e7781; --code-keyword: #cf222e; --code-string: #0a3069;
+  --code-number: #0550ae; --code-tag: #116329; --code-attr: #953800; --code-fn: #8250df;
+  --code-type: #953800; --code-punct: #1f2328; --code-addBg: #dafbe1; --code-delBg: #ffebe9;
+  --code-add: #1a7f37; --code-del: #cf222e; --code-hunk: #0969da; --code-gutter: #8c959f;
+}

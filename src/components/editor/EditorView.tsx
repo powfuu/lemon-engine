@@ -1,0 +1,355 @@
+import { Images, ArrowDownToLine, ArrowUpFromLine, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Square, Terminal, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLibrary, projectName } from "../../features/library/libraryStore";
+import { useGodot } from "../../features/godot/godotStore";
+import { useGit } from "../../features/git/gitStore";
+import { useDiscord } from "../../features/discord/discord";
+import { SECTIONS, SECTION_LABEL, SCOPE_LABEL, type SectionScope } from "../../features/sections/sections";
+import { useStudio } from "../../features/studio/studio";
+import { useSettings } from "../../stores/settingsStore";
+import { docKey, useUi, type BottomTab, type CenterDoc } from "../../stores/uiStore";
+import { gitService } from "../../services/git";
+import { fs, type FsEntry } from "../../services/workspace";
+import { toast } from "../../stores/toastStore";
+import { windowDragProps } from "../../hooks/useWindowDrag";
+import { useResize } from "../../hooks/useResize";
+import { isMac, isTauri } from "../../lib/platform";
+import { cn } from "../../lib/cn";
+import { windowControlsPad } from "../layout/WindowControls";
+import { LogoMark } from "../ui/Logo";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { GodotPanel } from "../right/GodotPanel";
+import { WebPanel } from "../right/WebPanel";
+import { SectionView } from "../sections/SectionView";
+import { DiscordView } from "../discord/DiscordView";
+import { GitPanel } from "../git/GitPanel";
+import { AssistantDock } from "../chat/AssistantDock";
+import { Dock, DockTabs, ToolButton } from "./Dock";
+import { FileViewer } from "./FileViewer";
+import { AssetBrowser } from "../studio/AssetBrowser";
+import { DiscordSetup } from "../discord/DiscordSetup";
+import { Menu } from "../ui/Menu";
+import { UsageChip } from "./UsageChip";
+import { Command, LibraryBig, MoreHorizontal, ChevronUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { modKey } from "../../lib/platform";
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Vertical splitter between docks. */
+function VSplit({ width, onChange, dir }: { width: number; onChange: (w: number) => void; dir: 1 | -1 }) {
+  const down = useResize(width, onChange, dir);
+  return <div role="separator" aria-orientation="vertical" onPointerDown={down} className="group relative w-1.5 shrink-0 cursor-col-resize"><span className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
+}
+
+/** Horizontal splitter above the bottom dock. */
+function HSplit({ height, onChange }: { height: number; onChange: (h: number) => void }) {
+  const down = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const y0 = e.clientY;
+    const move = (ev: PointerEvent) => onChange(height - (ev.clientY - y0));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return <div role="separator" aria-orientation="horizontal" onPointerDown={down} className="group relative h-1.5 shrink-0 cursor-row-resize"><span className="absolute inset-x-3 top-1/2 h-px -translate-y-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
+}
+
+function Toolbar({ path }: { path: string }) {
+  const g = useGodot();
+  const leftOpen = useUi((s) => s.leftOpen);
+  const status = useGit((s) => s.byPath[path]);
+  const [busy, setBusy] = useState<string>();
+  const run = (label: string, fn: () => Promise<unknown>) => async () => {
+    setBusy(label);
+    try {
+      await fn();
+      toast({ kind: "success", title: `${label} completado` });
+    } catch (e) {
+      toast({ kind: "error", title: `${label} falló`, detail: String(e) });
+    } finally {
+      setBusy(undefined);
+      void useGit.getState().refresh(path);
+    }
+  };
+  const playing = g.status === "running" || g.status === "exporting";
+  return (
+    <header {...windowDragProps} style={windowControlsPad} className="flex h-12 shrink-0 items-center gap-1 px-2.5">
+      {!leftOpen && (
+        <button title={`Mostrar barra lateral (${modKey}B)`} onClick={() => useUi.getState().set({ leftOpen: true })} className="mr-1 grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"><PanelLeftOpen size={16} /></button>
+      )}
+      <LogoMark size={16} />
+      <div className="ml-1.5 flex min-w-0 flex-col leading-tight">
+        <span className="max-w-60 truncate text-[13px] font-semibold tracking-tight">{projectName(path)}</span>
+        <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">Lemon Engine · Godot</span>
+      </div>
+
+      <div className="flex-1" />
+      <div className="flex items-center gap-1 rounded-xl bg-bg-2/80 p-1 backdrop-blur">
+        <ToolButton icon={<Play size={14} fill="currentColor" />} label="Jugar" tone="play" active={playing} onClick={() => void g.reload()} disabled={g.status === "exporting"} />
+        <ToolButton icon={<Square size={12} fill="currentColor" />} tone="stop" label="Detener" onClick={g.stop} disabled={g.status === "idle"} />
+        <div className="mx-0.5 h-4 w-px bg-line" />
+        <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
+        <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
+      </div>
+      <div className="flex-1" />
+
+      {status && (
+        <>
+          <ToolButton icon={<GitBranch size={13} />} label={status.branch ?? "git"} onClick={() => useUi.getState().set({ bottomOpen: true, bottomTab: "git" })} />
+          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull ${status.behind}` : "Pull"} disabled={!!busy} onClick={run("Pull", () => gitService.pull(path))} />
+          <ToolButton icon={<ArrowUpFromLine size={13} />} label={status.ahead ? `Push ${status.ahead}` : "Push"} disabled={!!busy} onClick={run("Push", () => gitService.push(path))} />
+          <div className="mx-1 h-5 w-px bg-line" />
+        </>
+      )}
+      <Menu
+        label="Más opciones"
+        trigger={<MoreHorizontal size={16} />}
+        items={[
+          { icon: <Command size={14} />, label: "Paleta de comandos", hint: `${modKey}K`, onSelect: () => useUi.setState({ paletteOpen: true }) },
+          { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
+          { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
+        ]}
+      />
+    </header>
+  );
+}
+
+function FileNode({ path, entry, depth }: { path: string; entry: FsEntry; depth: number }) {
+  const [open, setOpen] = useState(false);
+  const [kids, setKids] = useState<FsEntry[]>();
+  const active = useUi((s) => s.activeDoc === `file:${entry.path}`);
+  const toggle = async () => {
+    if (!entry.dir) return useUi.getState().openDoc({ kind: "file", path: entry.path });
+    if (!kids) setKids(await fs.list({ game: path, studio: null }, entry.path).catch(() => []));
+    setOpen(!open);
+  };
+  return (
+    <>
+      <button onClick={() => void toggle()} title={entry.path} style={{ paddingLeft: 8 + depth * 12 }} className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px]", active ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
+        {entry.dir ? (open ? <ChevronDown size={12} className="text-faint" /> : <ChevronRight size={12} className="text-faint" />) : <span className="w-3" />}
+        {entry.dir ? <Folder size={13} className="text-accent/80" /> : <File size={13} className="text-muted" />}
+        <span className="truncate">{entry.name}</span>
+      </button>
+      {open && kids?.map((k) => <FileNode key={k.path} path={path} entry={k} depth={depth + 1} />)}
+    </>
+  );
+}
+
+function ProjectDock({ path }: { path: string }) {
+  const [files, setFiles] = useState<FsEntry[]>([]);
+  const studio = useSettings((s) => s.studioPath);
+  const tick = useStudio((s) => s.tick);
+  const openDoc = useUi((s) => s.openDoc);
+  const active = useUi((s) => s.activeDoc);
+  useEffect(() => { void fs.list({ game: path, studio: null }, "").then(setFiles, () => setFiles([])); }, [path, tick]);
+  const item = (d: CenterDoc, icon: React.ReactNode, label: string) => (
+    <button key={docKey(d)} onClick={() => openDoc(d)} className={cn("flex w-full items-center gap-2 px-3 py-[5px] text-left text-[12.5px]", active === docKey(d) ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
+      {icon}
+      {label}
+    </button>
+  );
+  const group = (scope: SectionScope) => (
+    <div className="py-1">
+      <div className="term-heading px-3 py-1.5">Secciones · {SCOPE_LABEL[scope]}</div>
+      {SECTIONS.map((id) => item({ kind: "section", scope, id }, <BookOpen size={13} className="text-muted" />, SECTION_LABEL[id]))}
+    </div>
+  );
+  return (
+    <div className="absolute inset-0 overflow-y-auto py-1">
+      {item({ kind: "game" }, <Gamepad2 size={13} className="text-accent" />, "Viewport del juego")}
+      {item({ kind: "assets" }, <Images size={13} className="text-accent" />, "Assets y animaciones")}
+      {studio ? (
+        <>
+          {group("game")}
+          {group("global")}
+        </>
+      ) : null}
+      <div className="term-heading px-3 pb-1.5 pt-3">Archivos</div>
+      {files.map((f) => <FileNode key={f.path} path={path} entry={f} depth={0} />)}
+    </div>
+  );
+}
+
+function CenterDock() {
+  const { docs, activeDoc, setActiveDoc, closeDoc } = useUi();
+  const path = useLibrary((s) => s.current);
+  const doc = docs.find((d) => docKey(d) === activeDoc) ?? docs[0]!;
+  const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "assets" ? "Assets" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
+  return (
+    <section className="panel flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="panel-header no-scrollbar flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-1.5">
+        {docs.map((d) => {
+          const k = docKey(d);
+          return (
+            <div key={k} className={cn("group relative flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[12px] transition-colors", k === activeDoc ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}>
+              {k === activeDoc && <span className="absolute inset-x-2.5 -bottom-[5px] h-px bg-accent shadow-[0_0_8px_var(--color-accent)]" />}
+              <button onClick={() => setActiveDoc(k)} className="flex items-center gap-1.5">
+                {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}
+                {label(d)}
+              </button>
+              {d.kind !== "game" ? (
+                <button onClick={() => closeDoc(k)} title="Cerrar" className="rounded p-0.5 opacity-0 hover:bg-surface-2 group-hover:opacity-100"><X size={11} /></button>
+              ) : <span className="w-1" />}
+            </div>
+          );
+        })}
+      </header>
+      <div className="relative min-h-0 flex-1">
+        {/* The game stays mounted while in the editor so the native window never has to be rebuilt. */}
+        <div className={cn("absolute inset-0", doc.kind !== "game" && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
+        {doc.kind === "game" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
+      </div>
+    </section>
+  );
+}
+
+function ConsoleView() {
+  const log = useGodot((s) => s.log);
+  const lines = log.map((l) => l.trimEnd()).filter(Boolean);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [lines.length]);
+  const tone = (l: string) => (/error|no se encontr|failed|fall[oó]/i.test(l) ? "text-error" : /warn|aviso/i.test(l) ? "text-warning" : "text-fg-2");
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft px-3 text-[11px] text-muted">
+        <span>{lines.length} mensajes</span>
+        <div className="flex-1" />
+        <button onClick={() => useGodot.setState({ log: [] })} disabled={!lines.length} className="rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg disabled:opacity-40">Limpiar</button>
+      </div>
+      <div ref={ref} className="selectable min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-5">
+        {lines.length ? (
+          lines.map((l, i) => <div key={i} className={cn("whitespace-pre-wrap break-words px-3 hover:bg-surface", tone(l))}>{l}</div>)
+        ) : (
+          <div className="px-3 py-2 font-sans text-[12.5px] text-faint">La salida de Godot aparecerá aquí al pulsar Jugar.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DiscordDock() {
+  const { connected, channels, guildId, loadChannels } = useDiscord();
+  const channel = useUi((s) => s.discordChannel);
+  const set = useUi((s) => s.set);
+  useEffect(() => { if (connected && guildId && !channels.length) void loadChannels(); }, [connected, guildId, channels.length, loadChannels]);
+  if (!connected || !guildId) return <DiscordSetup />;
+  const current = channels.find((c) => c.id === channel) ?? channels[0];
+  return (
+    <div className="absolute inset-0 flex">
+      <div className="w-44 shrink-0 overflow-y-auto border-r border-line py-1">
+        {channels.map((c) => (
+          <button key={c.id} onClick={() => set({ discordChannel: c.id })} className={cn("flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-[12.5px]", c.id === current?.id ? "bg-accent/15 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg-2")}>
+            <Hash size={12} />
+            <span className="truncate">{c.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="relative min-w-0 flex-1">{current && <DiscordView key={current.id} channelId={current.id} compact />}</div>
+    </div>
+  );
+}
+
+function BottomDock({ path }: { path: string }) {
+  const tab = useUi((s) => s.bottomTab);
+  const set = useUi((s) => s.set);
+  const tabs: { id: BottomTab; label: string; icon: React.ReactNode }[] = [
+    { id: "consola", label: "Consola", icon: <Terminal size={12} /> },
+    { id: "discord", label: "Discord", icon: <Hash size={12} /> },
+    { id: "web", label: "Web", icon: <Globe size={12} /> },
+    { id: "git", label: "Git", icon: <GitBranch size={12} /> },
+  ];
+  return (
+    <section className="panel flex min-h-0 flex-1 flex-col">
+      <header className="panel-header flex h-9 shrink-0 items-stretch px-1">
+        <DockTabs tabs={tabs} value={tab} onChange={(bottomTab) => set({ bottomTab })} />
+        <div className="flex-1" />
+        <button onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>
+      </header>
+      <div className="relative min-h-0 flex-1">
+        <ErrorBoundary label="Panel inferior">
+          {tab === "consola" && <ConsoleView />}
+          {tab === "discord" && <DiscordDock />}
+          {tab === "web" && <WebPanel root={path} />}
+          {tab === "git" && <div className="absolute inset-0 overflow-auto"><GitPanel path={path} /></div>}
+        </ErrorBoundary>
+      </div>
+    </section>
+  );
+}
+
+function StatusBar({ path }: { path: string }) {
+  const g = useGodot();
+  const status = useGit((s) => s.byPath[path]);
+  const STATUS = { idle: "Off", exporting: "Cargando", running: "Live", error: "Error" } as const;
+  return (
+    <footer className="flex h-7 shrink-0 items-center gap-3 px-4 font-mono text-[10.5px] tracking-wide text-muted">
+      <button onClick={() => useUi.setState({ paletteOpen: true })} className="flex items-center gap-1 rounded px-1.5 text-faint hover:bg-surface-2 hover:text-fg-2" title="Paleta de comandos"><kbd>{modKey}K</kbd></button>
+      <UsageChip />
+      <span className="hidden max-w-[40%] truncate text-faint lg:block" title={path}>{projectName(path)}</span>
+      <div className="flex-1" />
+      {status && <span className="flex items-center gap-1"><GitBranch size={10} />{status.branch}{status.files.length ? ` · ${status.files.length}` : ""}</span>}
+      <span className={cn("flex items-center gap-1.5", g.status === "running" && "text-success", g.status === "error" && "text-error")}>
+        <span className={cn("h-1.5 w-1.5 rounded-full bg-current", g.status === "running" && "animate-pulse")} /> {STATUS[g.status]} · {g.mode === "web" ? "Web" : g.mode === "integrated" ? "Integrado" : "Ventana"}
+      </span>
+    </footer>
+  );
+}
+
+/** Engine-style editor: toolbar, Project dock (left), Viewport (center), assistant (right), tabs (bottom). */
+export function EditorView({ path }: { path: string }) {
+  const { leftWidth, rightWidth, bottomHeight, bottomOpen, leftOpen, viewportMax, set } = useUi();
+  // ⌘B / Ctrl+B toggles the Project sidebar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b" && !(e.target as HTMLElement).closest?.("input, textarea")) {
+        e.preventDefault();
+        useUi.getState().set({ leftOpen: !useUi.getState().leftOpen });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { void useGodot.getState().open(path); }, [path]);
+  return (
+    <div className="app-canvas flex h-full flex-col">
+      {!viewportMax && <Toolbar path={path} />}
+      {/* Full view: drag strip under the macOS traffic lights so they never sit on the tabs. */}
+      {viewportMax && isMac && isTauri && <div {...windowDragProps} className="h-7 shrink-0" />}
+      <div className={cn("flex min-h-0 flex-1", !viewportMax && "px-1.5")}>
+        {!viewportMax && leftOpen && <>
+        <div style={{ width: leftWidth }} className="flex shrink-0">
+          <Dock title="Proyecto" icon={<Folder size={13} />} className="flex-1" actions={<button title={`Ocultar barra lateral (${modKey}B)`} onClick={() => set({ leftOpen: false })} className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg"><PanelLeftClose size={14} /></button>}>
+            <ProjectDock path={path} />
+          </Dock>
+        </div>
+        <VSplit width={leftWidth} onChange={(w) => set({ leftWidth: clamp(w, 180, 420) })} dir={1} />
+        </>}
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <ErrorBoundary label="Viewport"><CenterDock /></ErrorBoundary>
+          {!bottomOpen && !viewportMax && (
+            <button onClick={() => set({ bottomOpen: true })} title="Mostrar panel inferior" className="panel mt-1.5 flex h-8 shrink-0 items-center gap-3 px-3 text-[11.5px] text-faint transition-colors hover:text-fg-2">
+              <ChevronUp size={14} />
+              <span className="flex items-center gap-1.5"><Terminal size={11} /> Consola</span>
+              <span className="flex items-center gap-1.5"><Hash size={11} /> Discord</span>
+              <span className="flex items-center gap-1.5"><Globe size={11} /> Web</span>
+              <span className="flex items-center gap-1.5"><GitBranch size={11} /> Git</span>
+            </button>
+          )}
+          {bottomOpen && !viewportMax && (
+            <>
+              <HSplit height={bottomHeight} onChange={(h) => set({ bottomHeight: clamp(h, 120, 520) })} />
+              <div style={{ height: bottomHeight }} className="flex shrink-0 flex-col"><BottomDock path={path} /></div>
+            </>
+          )}
+        </div>
+        {!viewportMax && <>
+        <VSplit width={rightWidth} onChange={(w) => set({ rightWidth: clamp(w, 320, 720) })} dir={-1} />
+        <div style={{ width: rightWidth }} className="panel shrink-0">
+          <ErrorBoundary label="Asistente"><AssistantDock path={path} /></ErrorBoundary>
+        </div>
+        </>}
+      </div>
+      {!viewportMax && <StatusBar path={path} />}
+    </div>
+  );
+}

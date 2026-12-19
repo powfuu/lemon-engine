@@ -1,0 +1,271 @@
+import { motion } from "framer-motion";
+import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { explainError } from "../../features/chat/errors";
+import { useUi } from "../../stores/uiStore";
+import { cn } from "../../lib/cn";
+import { projectName } from "../../features/library/libraryStore";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { findAgent } from "../../features/agents/seed";
+import { useChats, type ChatMessage, type Turn } from "../../features/chat/chatStore";
+import { highlight } from "../../lib/syntax";
+import type { ID } from "../../types";
+import { Composer } from "./Composer";
+import { ToolCard, ToolGroup } from "./ToolCard";
+
+const enter = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.18, ease: [0.2, 0, 0, 1] as const } };
+
+/** Inline markdown: **bold**, `code`, *italic*. */
+function inline(text: string, key: string) {
+  const out: React.ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
+  let last = 0;
+  let i = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index! > last) out.push(text.slice(last, m.index));
+    const t = m[0];
+    if (t.startsWith("**")) out.push(<strong key={`${key}b${i++}`} className="font-semibold text-fg">{t.slice(2, -2)}</strong>);
+    else if (t.startsWith("`")) out.push(<code key={`${key}c${i++}`} className="rounded-[5px] bg-surface-2 px-1.5 py-px font-mono text-[11.5px] text-accent/90">{t.slice(1, -1)}</code>);
+    else out.push(<em key={`${key}i${i++}`}>{t.slice(1, -1)}</em>);
+    last = m.index! + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** Markdown blocks: headings, bullet/numbered lists, paragraphs. */
+function Blocks({ text, k }: { text: string; k: number }) {
+  const lines = text.replace(/^\n+|\n+$/g, "").split("\n");
+  const out: React.ReactNode[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  const flush = () => {
+    if (!list) return;
+    const L = list.ordered ? "ol" : "ul";
+    out.push(<L key={`l${out.length}`} className={cn("flex flex-col gap-1 pl-5", list.ordered ? "list-decimal" : "list-disc marker:text-accent/70")}>{list.items.map((it, j) => <li key={j}>{inline(it, `${k}-${out.length}-${j}`)}</li>)}</L>);
+    list = null;
+  };
+  let para: string[] = [];
+  const flushPara = () => { if (para.length) out.push(<p key={`p${out.length}`} className="whitespace-pre-wrap break-words">{inline(para.join("\n"), `${k}p${out.length}`)}</p>); para = []; };
+  for (const l of lines) {
+    const h = /^(#{1,4})\s+(.*)/.exec(l);
+    const li = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/.exec(l);
+    if (h) { flushPara(); flush(); out.push(<div key={`h${out.length}`} className={cn("font-semibold text-fg", h[1]!.length <= 2 ? "mt-1 text-[14px]" : "text-[13px]")}>{inline(h[2]!, `${k}h${out.length}`)}</div>); }
+    else if (li) { flushPara(); const ordered = !!li[2]; if (list && list.ordered !== ordered) flush(); (list ??= { ordered, items: [] }).items.push(li[3]!); }
+    else if (!l.trim()) { flushPara(); flush(); }
+    else { flush(); para.push(l); }
+  }
+  flushPara();
+  flush();
+  return <>{out}</>;
+}
+
+function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="overflow-hidden rounded-lg bg-term">
+      <div className="flex h-7 items-center justify-between border-b border-line-soft px-3 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
+        <span>{lang || "código"}</span>
+        <button onClick={() => { void navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1200); }} className="flex items-center gap-1 normal-case tracking-normal text-muted hover:text-fg">
+          {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "Copiado" : "Copiar"}
+        </button>
+      </div>
+      <pre className="selectable overflow-x-auto p-3 font-mono text-[11.5px] leading-relaxed">
+        {code.split("\n").map((l, j) => <div key={j}>{l ? highlight(l, lang) : "\u00a0"}</div>)}
+      </pre>
+    </div>
+  );
+}
+
+/** Assistant markdown with fenced code blocks. */
+function Rich({ text }: { text: string }) {
+  const parts = text.split(/```([\w-]*)\n?([\s\S]*?)(?:```|$)/g);
+  const out = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    if (parts[i]?.trim()) out.push(<Blocks key={i} k={i} text={parts[i]!} />);
+    if (i + 2 < parts.length) out.push(<CodeBlock key={i + 1} lang={(parts[i + 1] || "").toLowerCase()} code={(parts[i + 2] ?? "").replace(/\n$/, "")} />);
+  }
+  return <div className="selectable flex flex-col gap-2.5">{out}</div>;
+}
+
+function TurnFooter({ threadId, turn }: { threadId: string; turn: Turn }) {
+  if (!turn.endedAt || !turn.files) return null;
+  const undo = () => void useChats.getState().undoTurn(threadId, turn.id);
+  return (
+    <div className="flex w-fit items-center gap-2 text-[11.5px] text-faint">
+      <FileCode2 size={12} />
+      <span>{turn.files} {turn.files === 1 ? "archivo cambiado" : "archivos cambiados"}</span>
+      <span aria-hidden className="text-faint">·</span>
+      {turn.undone ? (
+        <span>Deshecho</span>
+      ) : (
+        <button type="button" onClick={undo} className="flex items-center gap-1 text-fg-2 hover:text-fg">
+          <Undo2 size={11} /> Deshacer
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ErrorCard({ text }: { text: string }) {
+  const e = explainError(text);
+  return (
+    <motion.div {...enter} className="flex flex-col gap-2 rounded-xl bg-surface p-3.5">
+      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-fg"><AlertTriangle size={14} className="text-error" /> {e.title}</div>
+      <p className="text-[12px] leading-relaxed text-fg-2">{e.detail}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {e.action && (
+          <button
+            onClick={() => (e.action!.kind === "url" ? void openUrl(e.action!.url!) : useUi.getState().setSettingsOpen(true))}
+            className="flex h-7 items-center gap-1.5 rounded-lg bg-fg px-3 text-[12px] font-medium text-bg hover:opacity-90"
+          >
+            {e.action.label} {e.action.kind === "url" && <ExternalLink size={12} />}
+          </button>
+        )}
+        {e.detail !== text && <details className="text-[11px] text-faint"><summary className="cursor-pointer hover:text-muted">Detalle técnico</summary><p className="selectable mt-1 font-mono">{text}</p></details>}
+      </div>
+    </motion.div>
+  );
+}
+
+type ToolMsg = Extract<ChatMessage, { kind: "tool" }>;
+type Block = { kind: "tools"; items: ToolMsg[] } | { kind: "msg"; m: ChatMessage };
+
+/** Consecutive tool calls become one block (rendered as a single foldable line). */
+function blocks(messages: ChatMessage[]): Block[] {
+  const out: Block[] = [];
+  for (const m of messages) {
+    const last = out.at(-1);
+    if (m.kind === "tool" && last?.kind === "tools") last.items.push(m);
+    else if (m.kind === "tool") out.push({ kind: "tools", items: [m] });
+    else out.push({ kind: "msg", m });
+  }
+  return out;
+}
+
+function Message({ m }: { m: ChatMessage }) {
+  switch (m.kind) {
+    case "user":
+      return (
+        <motion.div {...enter} className="ml-auto max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 text-[13.5px] leading-relaxed text-fg">
+          {m.images.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {m.images.map((u, i) => <img key={i} src={u} alt={`Adjunto ${i + 1}`} className="h-20 rounded-lg" />)}
+            </div>
+          )}
+          <p className="selectable whitespace-pre-wrap break-words">{m.text}</p>
+        </motion.div>
+      );
+    case "assistant":
+      return <motion.div {...enter} className="text-[13.5px] leading-[1.7] text-fg/90"><Rich text={m.text} /></motion.div>;
+    case "tool":
+      return <ToolCard m={m} />;
+    case "error":
+      return <ErrorCard text={m.text} />;
+    case "note":
+      return (
+        <motion.div {...enter} className="flex items-center gap-1.5 text-[11.5px] text-faint">
+          <Info size={12} /> {m.text === "Sin git: no se podrá deshacer" ? "Proyecto sin git: los cambios de esta respuesta no se podrán deshacer" : m.text}
+        </motion.div>
+      );
+  }
+}
+
+/** Live "working" row for the whole turn (after commands too), with elapsed time and how to stop. */
+function Thinking({ since, onStop }: { since: number; onStop: () => void }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  const s = Math.max(0, Math.round((now - since) / 1000));
+  return (
+    <motion.div {...enter} className="flex items-center">
+      <div className="flex items-center gap-2 text-[12.5px] text-muted">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+        <span className="animate-pulse">Trabajando…</span> <span className="font-mono text-[11px] text-faint">{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`}</span>
+        <button onClick={onStop} className="rounded-md px-1.5 py-0.5 text-[11px] text-faint hover:bg-surface-2 hover:text-fg">Detener (Esc)</button>
+      </div>
+    </motion.div>
+  );
+}
+
+export function ChatView({ id }: { id: ID }) {
+  const thread = useChats((s) => s.threads[id]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const busy = !!thread?.busy;
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [thread?.messages]);
+
+  useEffect(() => {
+    if (!busy) return;
+    // Esc stops the assistant only when nothing else is using Esc (palette, menus, modals, full view).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const ui = useUi.getState();
+      if (ui.overlays > 0 || ui.settingsOpen || ui.paletteOpen || ui.viewportMax) return;
+      useChats.getState().stop(id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, id]);
+
+  // Last message of each turn gets the turn footer.
+  const lastOfTurn = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of thread?.messages ?? []) if (m.kind === "assistant" || m.kind === "tool") map.set(m.turnId, m.id);
+    return map;
+  }, [thread?.messages]);
+
+  if (!thread) return null;
+  const agent = findAgent(thread.agentId);
+  const turnById = new Map(thread.turns.map((t) => [t.id, t]));
+
+  return (
+    <div className="flex h-full flex-col">
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+      >
+        <div className="mx-auto flex max-w-3xl flex-col gap-3.5">
+          {thread.messages.length === 0 && (
+            <div className="flex flex-col items-center gap-5 px-2 pt-12 text-center">
+              <div className="grid h-11 w-11 place-items-center rounded-lg bg-surface">
+                <Gamepad2 size={20} className="text-fg-2" />
+              </div>
+              <div>
+                <div className="text-[14px] font-semibold text-fg">Nueva conversación · {agent.name}</div>
+                <div className="mt-1 text-[12.5px] leading-relaxed text-muted">Escribe qué quieres conseguir en <span className="text-fg-2">{projectName(thread.projectId)}</span>. El asistente trabaja directamente sobre el proyecto.</div>
+              </div>
+              <ul className="flex w-full max-w-xs flex-col gap-2 text-left text-[12px] text-muted">
+                <li className="flex items-center gap-2.5"><FileCode2 size={14} className="shrink-0 text-faint" /> Lee y edita escenas, scripts y recursos</li>
+                <li className="flex items-center gap-2.5"><Play size={14} className="shrink-0 text-faint" /> Ejecuta Godot para comprobar los cambios</li>
+                <li className="flex items-center gap-2.5"><Undo2 size={14} className="shrink-0 text-faint" /> Cada respuesta se puede deshacer</li>
+                <li className="flex items-center gap-2.5"><ImagePlus size={14} className="shrink-0 text-faint" /> Adjunta capturas o referencias arrastrándolas</li>
+              </ul>
+            </div>
+          )}
+          {blocks(thread.messages).map((b) => {
+            const lastId = b.kind === "tools" ? b.items.at(-1)!.id : b.m.id;
+            const tid = b.kind === "tools" ? b.items[0]!.turnId : b.m.kind === "assistant" ? b.m.turnId : undefined;
+            const turn = tid && lastOfTurn.get(tid) === lastId ? turnById.get(tid) : undefined;
+            return (
+              <Fragment key={lastId}>
+                {b.kind === "tools" ? <ToolGroup items={b.items} /> : <Message m={b.m} />}
+                {turn && <TurnFooter threadId={id} turn={turn} />}
+              </Fragment>
+            );
+          })}
+          {busy && <Thinking since={thread.turns.at(-1)?.startedAt ?? Date.now()} onStop={() => useChats.getState().stop(id)} />}
+        </div>
+      </div>
+      <div className="w-full">
+        <Composer threadId={id} />
+      </div>
+    </div>
+  );
+}

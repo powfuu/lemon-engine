@@ -1,0 +1,53 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./app/App";
+import { useSettings } from "./stores/settingsStore";
+import { useUi } from "./stores/uiStore";
+import { useLibrary } from "./features/library/libraryStore";
+import { useChats } from "./features/chat/chatStore";
+import { useGodot } from "./features/godot/godotStore";
+import { useDiscord } from "./features/discord/discord";
+import { initTheme } from "./features/theme/applyTheme";
+import { flushPendingWrites } from "./services/persistence";
+import "./styles/index.css";
+
+// Load persisted state before the first render so the UI never flashes defaults.
+await Promise.all([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord].map((s) => s.persist.rehydrate()));
+initTheme();
+// Discord: reconnect silently with the token saved in the keyring (never read by the UI).
+void import("./services/secrets").then(({ secretPresent }) =>
+  secretPresent("discord").then((has) => (has ? useDiscord.getState().reconnect() : useDiscord.setState({ connected: false }))),
+).catch((e) => useDiscord.setState({ error: String(e) }));
+// Install Godot + export templates in the background on first launch.
+void import("./features/installer/installer").then((m) => m.ensureGodot().catch(() => undefined));
+window.addEventListener("beforeunload", () => void flushPendingWrites());
+// macOS WebKit adds its own autocorrect / inline-prediction bubbles ("Jorge ×") to text fields.
+// They don't belong in an editor: switch them off on every input and textarea as it gets focus.
+document.addEventListener(
+  "focusin",
+  (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.dataset.noSuggest) return;
+    el.dataset.noSuggest = "1";
+    el.setAttribute("autocorrect", "off");
+    el.setAttribute("autocapitalize", "off");
+    el.setAttribute("writingsuggestions", "false");
+    el.spellcheck = false;
+    if (!el.getAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
+  },
+  true,
+);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+// No WebView "Reload / Inspect" menu on right-click. Text fields and selectable text keep it
+// (cut / copy / paste); our own menus call preventDefault themselves.
+window.addEventListener("contextmenu", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t?.closest("input, textarea, [contenteditable=true], .selectable") && !e.defaultPrevented) return;
+  e.preventDefault();
+});

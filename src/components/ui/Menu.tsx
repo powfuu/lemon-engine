@@ -1,0 +1,57 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useOverlay } from "../../lib/useOverlay";
+import { cn } from "../../lib/cn";
+
+export interface MenuItem { icon?: ReactNode; label: string; hint?: string; onSelect: () => void; danger?: boolean }
+
+/** Small anchored menu (portal, closes on outside click / Esc). */
+export function Menu({ trigger, items, label }: { trigger: ReactNode; items: MenuItem[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState({ top: 0, right: 0 });
+  useOverlay(open);
+  useEffect(() => {
+    if (!open) return;
+    const r = btn.current!.getBoundingClientRect();
+    setPos({ top: r.bottom + 6, right: window.innerWidth - r.right });
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.("[data-menu]")) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setOpen(false); } };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <>
+      <button ref={btn} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-menu className={cn("grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg", open && "bg-surface-2 text-fg")}>
+        {trigger}
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              role="menu"
+              data-menu
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+              style={{ top: pos.top, right: pos.right }}
+              className="fixed z-[90] min-w-56 origin-top-right rounded-xl bg-surface/90 p-1 shadow-pop backdrop-blur-xl"
+            >
+              {items.map((it) => (
+                <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onSelect(); }} className={cn("flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[12.5px] hover:bg-fg/[0.07]", it.danger ? "text-error" : "text-fg-2 hover:text-fg")}>
+                  <span className="text-muted">{it.icon}</span>
+                  <span className="flex-1">{it.label}</span>
+                  {it.hint && <kbd className="font-mono text-[10.5px] text-faint">{it.hint}</kbd>}
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}

@@ -1,0 +1,211 @@
+//! Read-only Discord access. The bot token lives in the OS keyring (`secret_get("discord")`) and is
+//! never sent to the frontend. Only allowlisted GET routes exist; attachments are proxied from the
+//! Discord CDN (https + host allowlist, 10 MB cap) as data URLs.
+use base64::Engine;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use super::secrets::{secret_get, secret_set};
+
+const API: &str = "https://discord.com/api/v10";
+const MAX_ATTACHMENT: usize = 10 * 1024 * 1024;
+const MAX_RETRY_SECS: f64 = 5.0;
+
+fn is_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 25 && s.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Allowlist: `/users/@me/guilds`, `/guilds/<id>/channels`, `/channels/<id>`,
+/// `/channels/<id>/messages[?limit=1..=100][&before=<id>]`.
+fn route(path: &str) -> bool {
+    let (p, q) = path.split_once('?').unwrap_or((path, ""));
+    let seg: Vec<&str> = p.split('/').collect();
+    let query_ok = |q: &str| {
+        q.is_empty()
+            || q.split('&').enumerate().all(|(i, kv)| match kv.split_once('=') {
+                Some(("limit", v)) => i == 0 && v.parse::<u32>().is_ok_and(|n| (1..=100).contains(&n)) && !v.starts_with('+'),
+                Some(("before", v)) => is_id(v),
+                _ => false,
+            })
+    };
+    match seg.as_slice() {
+        ["", "users", "@me", "guilds"] => q.is_empty(),
+        ["", "guilds", id, "channels"] | ["", "channels", id] => is_id(id) && q.is_empty(),
+        ["", "channels", id, "messages"] => is_id(id) && query_ok(q),
+        _ => false,
+    }
+}
+
+fn host_ok(url: &str) -> Option<reqwest::Url> {
+    let u = reqwest::Url::parse(url).ok()?;
+    let ok = u.scheme() == "https"
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.port().is_none()
+        && matches!(u.host_str(), Some("cdn.discordapp.com" | "media.discordapp.net"));
+    ok.then_some(u)
+}
+
+fn within_cap(len: usize) -> bool {
+    len <= MAX_ATTACHMENT
+}
+
+fn client() -> &'static reqwest::Client {
+    static C: OnceLock<reqwest::Client> = OnceLock::new();
+    C.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("DiscordBot (https://github.com, 0.1)")
+            .build()
+            .expect("http client")
+    })
+}
+
+async fn api_get(path: &str, token: &str) -> Result<reqwest::Response, String> {
+    let url = format!("{API}{path}");
+    for attempt in 0..2 {
+        let res = client().get(&url).header("Authorization", format!("Bot {token}")).send().await.map_err(|e| e.to_string())?;
+        match res.status().as_u16() {
+            401 => return Err("Token de bot inválido".into()),
+            403 => return Err("El bot no tiene permiso para leer este canal".into()),
+            429 => {
+                let wait = res.text().await.ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["retry_after"].as_f64()).unwrap_or(1.0);
+                if attempt == 1 || wait > MAX_RETRY_SECS {
+                    return Err(format!("Discord limita peticiones, reintenta en {}s", wait.ceil() as u64));
+                }
+                tokio_sleep(wait).await;
+            }
+            _ => return Ok(res),
+        }
+    }
+    Err("Discord limita peticiones, reintenta en unos segundos".into())
+}
+
+async fn tokio_sleep(secs: f64) {
+    tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_secs_f64(secs))).await.ok();
+}
+
+/// Validate a bot token, store it in the keyring and return the bot's username.
+#[tauri::command]
+pub async fn discord_connect(token: String) -> Result<String, String> {
+    let token = token.trim().to_string();
+    let res = api_get("/users/@me", &token).await?;
+    if !res.status().is_success() {
+        return Err(format!("Discord respondió {}", res.status()));
+    }
+    let body = res.text().await.map_err(|e| e.to_string())?;
+    let name = serde_json::from_str::<serde_json::Value>(&body).map_err(|e| e.to_string())?["username"].as_str().unwrap_or("bot").to_string();
+    secret_set("discord".into(), token)?;
+    Ok(name)
+}
+
+#[derive(serde::Serialize)]
+pub struct BotInfo {
+    pub name: String,
+    /// Bot user id = application (client) id, used for the invite link.
+    pub id: String,
+}
+
+/// Bot name/id from a `/users/@me` body.
+pub fn bot_info(body: &str) -> Result<BotInfo, String> {
+    let v: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let id = v["id"].as_str().filter(|s| is_id(s)).ok_or("Respuesta de Discord sin id")?.to_string();
+    Ok(BotInfo { name: v["username"].as_str().unwrap_or("bot").to_string(), id })
+}
+
+/// Validates the token already in the keyring (it never leaves Rust) and returns the bot.
+#[tauri::command]
+pub async fn discord_bot() -> Result<BotInfo, String> {
+    let token = secret_get("discord").ok_or("No hay token de Discord guardado")?;
+    let res = api_get("/users/@me", &token).await?;
+    if !res.status().is_success() {
+        return Err(format!("Discord respondió {}", res.status()));
+    }
+    bot_info(&res.text().await.map_err(|e| e.to_string())?)
+}
+
+/// One allowlisted GET against the Discord API; returns the response text.
+#[tauri::command]
+pub async fn discord_get(path: String) -> Result<String, String> {
+    if !route(&path) {
+        return Err(format!("GET {path} not allowed"));
+    }
+    let token = secret_get("discord").ok_or("Discord no está conectado")?;
+    let res = api_get(&path, &token).await?;
+    if !res.status().is_success() {
+        return Err(format!("Discord respondió {}", res.status()));
+    }
+    res.text().await.map_err(|e| e.to_string())
+}
+
+/// A CDN attachment as a data: URL. Capped at 10 MB.
+#[tauri::command]
+pub async fn discord_attachment(url: String) -> Result<String, String> {
+    let u = host_ok(&url).ok_or("URL de adjunto no permitida")?;
+    let res = client().get(u).send().await.map_err(|e| e.to_string())?;
+    if !res.status().is_success() {
+        return Err(format!("Discord CDN respondió {}", res.status()));
+    }
+    let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
+    if res.content_length().is_some_and(|n| !within_cap(n as usize)) {
+        return Err("El adjunto supera 10 MB".into());
+    }
+    let mut res = res;
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        if !within_cap(buf.len() + chunk.len()) {
+            return Err("El adjunto supera 10 MB".into());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&buf)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // lemon-discord-AC-1
+    #[test]
+    fn bot_info_reads_name_and_validated_id() {
+        let b = bot_info(r#"{"id":"1583441797135335528","username":"LemonBot"}"#).unwrap();
+        assert_eq!((b.name.as_str(), b.id.as_str()), ("LemonBot", "1583441797135335528"));
+        assert!(bot_info(r#"{"id":"../x","username":"a"}"#).is_err());
+        assert!(bot_info("no json").is_err());
+    }
+
+    // lemon-motor-app-AC-9
+    #[test]
+    fn allowed_routes() {
+        for p in ["/users/@me/guilds", "/guilds/1/channels", "/channels/1", "/channels/1/messages", "/channels/1/messages?limit=50", "/channels/1/messages?limit=50&before=2", "/channels/1/messages?before=2"] {
+            assert!(route(p), "{p}");
+        }
+    }
+
+    // lemon-motor-app-AC-9
+    #[test]
+    fn denied_routes() {
+        for p in ["/channels/1/messages/2/reactions", "/guilds/x/channels", "/channels/1/messages?limit=0", "/channels/1/messages?limit=101", "/channels/1/messages?limit=5&x=1", "/channels/1/messages?before=a", "/users/@me", "/channels/1/messages?limit=5&limit=6", "/channels/1/../2", "/channels/1/messages/", "/guilds/1/channels?limit=5", "/webhooks/1", "channels/1"] {
+            assert!(!route(p), "{p}");
+        }
+    }
+
+    // lemon-motor-app-AC-9
+    #[test]
+    fn attachment_hosts() {
+        assert!(host_ok("https://cdn.discordapp.com/attachments/1/2/a.png?ex=1").is_some());
+        assert!(host_ok("https://media.discordapp.net/attachments/1/2/a.png").is_some());
+        for u in ["https://evil.com/a.png", "http://cdn.discordapp.com/a.png", "https://cdn.discordapp.com.evil.com/a", "https://u@cdn.discordapp.com/a", "https://cdn.discordapp.com:8443/a", "not a url"] {
+            assert!(host_ok(u).is_none(), "{u}");
+        }
+    }
+
+    // lemon-motor-app-AC-9
+    #[test]
+    fn size_cap() {
+        assert!(within_cap(MAX_ATTACHMENT));
+        assert!(!within_cap(MAX_ATTACHMENT + 1));
+    }
+}

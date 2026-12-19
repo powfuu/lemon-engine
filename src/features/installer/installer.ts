@@ -1,0 +1,68 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { create } from "zustand";
+import { useSettings } from "../../stores/settingsStore";
+import { toast } from "../../stores/toastStore";
+import { isTauri } from "../../lib/platform";
+
+export interface Download {
+  id: string;
+  label: string;
+  phase: "download" | "verify" | "extract" | "done" | "error";
+  received: number;
+  total: number | null;
+  message?: string | null;
+}
+
+interface DownloadsState {
+  items: Download[];
+  open: boolean;
+  installing: boolean;
+  set: (d: Download) => void;
+  setOpen: (open: boolean) => void;
+  clearDone: () => void;
+}
+
+export const useDownloads = create<DownloadsState>()((set) => ({
+  items: [],
+  open: true,
+  installing: false,
+  set: (d) => set((s) => ({ open: true, items: s.items.some((x) => x.id === d.id) ? s.items.map((x) => (x.id === d.id ? d : x)) : [...s.items, d] })),
+  setOpen: (open) => set({ open }),
+  clearDone: () => set((s) => ({ items: s.items.filter((x) => x.phase !== "done" && x.phase !== "error") })),
+}));
+
+let running: Promise<string> | null = null;
+
+/** Godot path to use; installs the editor and export templates when missing (shared by every caller). */
+export function ensureGodot(): Promise<string> {
+  if (!isTauri) return Promise.reject(new Error("Solo en la app de escritorio"));
+  return (running ??= (async () => {
+    const configured = useSettings.getState().godotPath.trim();
+    try {
+      const g = await invoke<{ path: string }>("godot_detect", { configured });
+      if (await templatesOk()) return g.path;
+    } catch {
+      /* missing: install below */
+    }
+    useDownloads.setState({ installing: true, open: true });
+    const ch = new Channel<Download>();
+    ch.onmessage = (d) => useDownloads.getState().set(d);
+    try {
+      const g = await invoke<{ path: string; version: string }>("godot_install", { onProgress: ch });
+      useSettings.getState().set("godotPath", g.path);
+      window.setTimeout(() => useDownloads.getState().clearDone(), 2500);
+      toast({ kind: "success", title: `Godot ${g.version} listo`, detail: "Instalado y configurado automáticamente." });
+      return g.path;
+    } catch (e) {
+      useDownloads.getState().set({ id: "error", label: "Instalación de Godot", phase: "error", received: 0, total: null, message: String(e) });
+      throw e;
+    } finally {
+      useDownloads.setState({ installing: false });
+    }
+  })().finally(() => { running = null; }));
+}
+
+/** Templates are installed by godot_install too; it is a no-op when everything is present. */
+async function templatesOk(): Promise<boolean> {
+  return invoke<boolean>("godot_templates_ok");
+}

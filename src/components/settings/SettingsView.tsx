@@ -1,0 +1,144 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { Bot, FolderGit2, Gamepad2, KeyRound, Palette, RotateCcw, Sparkles } from "lucide-react";
+import { useSettings } from "../../stores/settingsStore";
+import { cn } from "../../lib/cn";
+import { ThemePicker } from "./ThemePicker";
+import { Row } from "./rows";
+import { SecretsSection } from "./SecretsSection";
+import { EngineSection } from "./EngineSection";
+import { ModelsSection } from "./ModelsSection";
+import { StudioSection } from "./StudioSection";
+import { godot } from "../../services/workspace";
+import { toast } from "../../stores/toastStore";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+
+const field = "h-8 rounded-md bg-bg px-2.5 text-[12.5px] text-fg placeholder:text-faint focus:outline-none focus:ring-1 focus:ring-accent/60";
+const button = "h-8 rounded-md px-3 text-[12.5px] bg-surface-2/60 text-fg hover:bg-surface-2";
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mb-6">
+    <div className="term-heading mb-2">{title}</div>
+    <div className="divide-y divide-line-soft rounded-lg border border-line bg-surface">{children}</div>
+  </section>
+);
+
+function Toggle({ k }: { k: "notifications" }) {
+  const value = useSettings((s) => s[k]);
+  const set = useSettings((s) => s.set);
+  return (
+    <button role="switch" aria-checked={value} onClick={() => set(k, !value)} className={cn("relative h-5 w-9 rounded-full transition-colors", value ? "bg-accent" : "bg-surface-2")}>
+      <span className={cn("absolute top-0.5 h-4 w-4 rounded-full transition-all", value ? "left-[18px] bg-black" : "left-0.5 bg-muted")} />
+    </button>
+  );
+}
+
+export function SettingsView() {
+  const s = useSettings();
+  const [tab, setTab] = useState("Cuentas");
+  const sections: { id: string; icon: React.ReactNode; hint: string; body: React.ReactNode }[] = [
+    { id: "Cuentas", icon: <KeyRound size={15} />, hint: "Motor, claves y tokens", body: (
+      <>
+        <Section title="Motor del asistente">
+          <EngineSection />
+        </Section>
+        <Section title="Cuentas">
+          <SecretsSection />
+        </Section>
+      </>
+    ) },
+    { id: "Modelos de OpenAI", icon: <Sparkles size={15} />, hint: "Modelo por tarea", body: (
+      <Section title="Modelos de OpenAI">
+        <ModelsSection />
+      </Section>
+    ) },
+    { id: "Godot", icon: <Gamepad2 size={15} />, hint: "Motor y ejecutable", body: (
+      <Section title="Godot">
+        <Row label="Ejecutable de Godot" hint="Vacío = detectar automáticamente (4.3 o superior).">
+          <div className="flex items-center gap-2">
+            <input value={s.godotPath} onChange={(e) => s.set("godotPath", e.target.value)} aria-label="Ruta de Godot" placeholder="Automático" className={cn(field, "w-64")} />
+            <button
+              className={button}
+              onClick={async () => {
+                const p = await openDialog({ title: "Selecciona Godot (Godot.app o ejecutable)", defaultPath: "/Applications" });
+                if (typeof p !== "string") return;
+                godot.detect(p).then(
+                  (g) => { s.set("godotPath", g.path); toast({ kind: "success", title: `Godot ${g.version}`, detail: g.path }); },
+                  (e) => toast({ kind: "error", title: "Eso no parece Godot", detail: String(e) }),
+                );
+              }}
+            >
+              Elegir…
+            </button>
+            <button
+              className={button}
+              onClick={() =>
+                godot.detect(s.godotPath).then(
+                  (g) => { s.set("godotPath", g.path); toast({ kind: "success", title: `Godot ${g.version}`, detail: g.path }); },
+                  (e) => toast({ kind: "error", title: "No se encontró Godot", detail: String(e) }),
+                )
+              }
+            >
+              Detectar
+            </button>
+          </div>
+        </Row>
+      </Section>
+    ) },
+    { id: "Asistente", icon: <Bot size={15} />, hint: "Límites y avisos", body: (
+      <Section title="Asistente">
+        <Row label="Tiempo máximo por comando" hint="Segundos (5–600) antes de cortar un comando que lance el asistente.">
+          <input
+            type="number"
+            min={5}
+            max={600}
+            aria-label="Tiempo máximo por comando"
+            value={s.commandTimeoutSec}
+            onChange={(e) => s.set("commandTimeoutSec", Math.min(600, Math.max(5, Math.round(Number(e.target.value)) || 120)))}
+            className={cn(field, "w-24")}
+          />
+        </Row>
+        <Row label="Notificaciones" hint="Avisar cuando el asistente termina una tarea con la app en segundo plano.">
+          <Toggle k="notifications" />
+        </Row>
+        <div className="px-4 py-3 text-[11.5px] text-warning">El asistente modifica archivos y ejecuta comandos sin pedir confirmación. Usa Detener y Deshacer.</div>
+      </Section>
+    ) },
+    { id: "Estudio", icon: <FolderGit2 size={15} />, hint: "Repositorio del equipo", body: (
+      <Section title="Estudio">
+        <StudioSection />
+      </Section>
+    ) },
+    { id: "Apariencia", icon: <Palette size={15} />, hint: "Tema y colores", body: (
+      <Section title="Apariencia">
+        <ThemePicker />
+      </Section>
+    ) },
+  ];
+  const cur = sections.find((x) => x.id === tab) ?? sections[0]!;
+  return (
+    <div className="flex h-[min(620px,78vh)]">
+      <nav aria-label="Secciones de ajustes" className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line-soft bg-bg/40 p-2">
+        {sections.map((x) => (
+          <button
+            key={x.id}
+            onClick={() => setTab(x.id)}
+            aria-current={x.id === tab ? "page" : undefined}
+            className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors", x.id === tab ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface")}
+          >
+            <span className={x.id === tab ? "text-accent" : "text-muted"}>{x.icon}</span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-[12.5px] font-medium">{x.id.replace(" de OpenAI", "")}</span>
+              <span className="truncate text-[11px] text-faint">{x.hint}</span>
+            </span>
+          </button>
+        ))}
+        <div className="flex-1" />
+        <button onClick={s.reset} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] text-muted hover:bg-surface hover:text-fg">
+          <RotateCcw size={13} /> Restablecer ajustes
+        </button>
+      </nav>
+      <div key={cur.id} className="rise min-w-0 flex-1 overflow-y-auto px-6 py-5">{cur.body}</div>
+    </div>
+  );
+}

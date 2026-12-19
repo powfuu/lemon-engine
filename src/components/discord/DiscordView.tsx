@@ -1,0 +1,82 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Hash, RefreshCw, Send } from "lucide-react";
+import { useEffect } from "react";
+import { useDiscord } from "../../features/discord/discord";
+import type { DMessage } from "../../features/discord/discordParse";
+import { ensureThread } from "../../features/chat/activeThread";
+import { useChats } from "../../features/chat/chatStore";
+import { toast } from "../../stores/toastStore";
+import { timeAgo } from "../../lib/time";
+import { DiscordMedia, getDataUrl } from "./DiscordMedia";
+import { DiscordSetup } from "./DiscordSetup";
+
+
+async function sendToAgent(channel: string, m: DMessage) {
+  const chats = useChats.getState();
+  const threadId = ensureThread();
+  if (!threadId) return toast({ kind: "info", title: "Abre un proyecto primero" });
+  const images = (await Promise.allSettled(m.attachments.filter((a) => a.isImage).map((a) => getDataUrl(a.url)))).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  // Only the reference + attached images: the user writes the request themselves.
+  chats.addToComposer(threadId, `[Discord #${channel}] `, images);
+  toast({ kind: "success", title: "Añadido al chat" });
+}
+
+export function DiscordView({ channelId, compact = false }: { channelId: string; compact?: boolean }) {
+  const { connected, guildId, channels, messages, loading, error, exhausted, loadMessages, loadChannels, poll } = useDiscord();
+  const list = messages[channelId] ?? [];
+  const channel = channels.find((c) => c.id === channelId)?.name ?? channelId;
+
+  useEffect(() => {
+    if (!connected) return;
+    if (!useDiscord.getState().channels.length) void loadChannels();
+    void loadMessages(channelId);
+    return poll(channelId);
+  }, [connected, channelId]);
+
+  if (!connected || !guildId) return <DiscordSetup />;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-4">
+        <Hash size={14} className="text-muted" />
+        <span className="flex-1 truncate text-[13px] font-medium text-fg">{channel}</span>
+        <button onClick={() => void loadMessages(channelId)} className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted hover:bg-surface hover:text-fg">
+          <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> Actualizar
+        </button>
+      </div>
+      {list.length > 0 && list.every((m) => !m.content && !m.attachments.length && !m.embedsImages.length) && (
+        <div className="flex items-center gap-2 border-b border-line-soft bg-warning/10 px-4 py-2 text-[11.5px] text-warning">
+          Los mensajes llegan vacíos: activa <b>Message Content Intent</b> en el portal de Discord → tu aplicación → Bot.
+          <button onClick={() => void openUrl(`https://discord.com/developers/applications/${useDiscord.getState().botId}/bot`)} className="underline">Abrir</button>
+        </div>
+      )}
+      <div className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
+        {error && <p className="mb-2 rounded-md bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
+        {list.length > 0 && !exhausted[channelId] && (
+          <button onClick={() => void loadMessages(channelId, list[0]?.id)} className="mx-auto mb-3 block text-[12px] text-accent hover:underline">Cargar anteriores</button>
+        )}
+        {list.map((m) => (
+          <article key={m.id} className="group relative -mx-2 flex gap-3 rounded-lg px-2 py-2 hover:bg-surface/40">
+            {m.avatarUrl ? <img src={m.avatarUrl} alt="" className="size-8 shrink-0 rounded-full" /> : <div className="size-8 shrink-0 rounded-full bg-surface" />}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[13px] font-medium text-fg">{m.author}</span>
+                <span className="text-[11px] text-faint">{timeAgo(m.at)}</span>
+              </div>
+              {m.content && <p className="select-text whitespace-pre-wrap break-words text-[13.5px] leading-6 text-fg-2">{m.content}</p>}
+              <DiscordMedia attachments={m.attachments} channelId={channelId} />
+            </div>
+            <button
+              onClick={() => void sendToAgent(channel, m)}
+              className="absolute right-2 top-1 flex h-6 items-center gap-1 rounded-md bg-surface px-2 text-[11px] text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
+            >
+              <Send size={11} /> Enviar al agente
+            </button>
+          </article>
+        ))}
+        {!loading && list.length === 0 && !error && <p className="py-10 text-center text-[12.5px] text-faint">Sin mensajes.</p>}
+      </div>
+      <div className="shrink-0 border-t border-line-soft px-4 py-1.5 text-center text-[11px] text-faint">Solo lectura</div>
+    </div>
+  );
+}
