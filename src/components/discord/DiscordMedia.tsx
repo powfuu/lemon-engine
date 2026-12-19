@@ -8,6 +8,7 @@ import { cn } from "../../lib/cn";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDiscord } from "../../features/discord/discord";
+import { startDiscordDrag, endDiscordDrag } from "../../features/studio/discordDrop";
 import type { DAttachment } from "../../features/discord/discordParse";
 
 const cache = new Map<string, Promise<string>>();
@@ -61,7 +62,9 @@ export function Thumb({ a, channelId, onOpen, className }: { a: DAttachment; cha
   const { src, failed } = useSrc(a, channelId);
   return (
     <div className={cn("group relative overflow-hidden rounded-lg bg-surface/50", className)}>
-      <button onClick={onOpen} title={`Abrir ${a.filename}`} className="grid aspect-[4/3] w-full place-items-center">
+      <button onClick={onOpen} title={`Abrir ${a.filename} · Arrastra a Assets para importar`}
+        draggable={!!src} onDragStart={(event) => src && startDiscordDrag(event, a.filename, src)}
+        onDragEnd={endDiscordDrag} className="grid aspect-[4/3] w-full place-items-center enabled:cursor-grab active:cursor-grabbing">
         {src ? <img src={src} alt={a.filename} draggable={false} className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" /> : failed ? <span className="flex flex-col items-center gap-1 text-[11px] text-faint"><ImageIcon size={18} />Adjunto caducado</span> : <Loader2 size={16} className="animate-spin text-faint" />}
       </button>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 pt-6 opacity-0 transition-opacity group-hover:opacity-100">

@@ -57,6 +57,10 @@ jobs:
     needs: installers
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: installers
@@ -66,8 +70,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RELEASE_TAG="${GITHUB_REF_NAME}"
-          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then RELEASE_TAG="build-$GITHUB_RUN_NUMBER"; fi
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            RELEASE_TAG="v$(jq -r .version src-tauri/tauri.conf.json)"
+            if git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG" >/dev/null; then
+              RELEASE_TAG="build-$GITHUB_RUN_NUMBER"
+            fi
+          fi
           gh release create "$RELEASE_TAG" installers/*.dmg installers/*.exe installers/*.msi \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Lemon Engine (build $GITHUB_RUN_NUMBER)" \
+            --title "Lemon Engine $RELEASE_TAG" \
             --notes "Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."

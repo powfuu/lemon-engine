@@ -28,6 +28,7 @@ import { AssistantDock } from "../chat/AssistantDock";
 import { Dock, DockTabs, ToolButton } from "./Dock";
 import { FileViewer } from "./FileViewer";
 import { AssetBrowser } from "../studio/AssetBrowser";
+import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
@@ -147,7 +148,7 @@ function ProjectDock({ path }: { path: string }) {
   const active = useUi((s) => s.activeDoc);
   useEffect(() => { void fs.list({ game: path, studio: null }, "").then(setFiles, () => setFiles([])); }, [path, tick]);
   const item = (d: CenterDoc, icon: React.ReactNode, label: string) => (
-    <button key={docKey(d)} onClick={() => openDoc(d)} className={cn("flex w-full items-center gap-2 px-3 py-[5px] text-left text-[12.5px]", active === docKey(d) ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
+    <button key={docKey(d)} {...(d.kind === "assets" ? discordTarget(path) : {})} onClick={() => openDoc(d)} className={cn("flex w-full items-center gap-2 px-3 py-[5px] text-left text-[12.5px]", active === docKey(d) ? "bg-accent/15 text-fg" : "text-fg-2 hover:bg-surface-2")}>
       {icon}
       {label}
     </button>
@@ -185,7 +186,7 @@ function CenterDock() {
         {docs.map((d) => {
           const k = docKey(d);
           return (
-            <div key={k} className={cn("group relative flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[12px] transition-colors", k === activeDoc ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}>
+            <div key={k} {...(d.kind === "assets" && path ? discordTarget(path) : {})} className={cn("group relative flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[12px] transition-colors", k === activeDoc ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}>
               {k === activeDoc && <span className="absolute inset-x-2.5 -bottom-[5px] h-px bg-accent shadow-[0_0_8px_var(--color-accent)]" />}
               <button onClick={() => setActiveDoc(k)} className="flex items-center gap-1.5">
                 {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}

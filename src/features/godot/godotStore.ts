@@ -103,13 +103,14 @@ export const useGodot = create<GodotState>()(
         if (!gameRoot || mode !== "web") return;
         if (status === "exporting") { dirty = true; return; }
         const run = ++webRun;
-        set({ status: "exporting", message: undefined });
+        set({ status: "exporting", message: "Preparando Godot y las plantillas de exportación…" });
         try {
           const bin = await ensureGodot();
           if (run !== webRun) return;
+          set({ message: "Importando recursos y exportando el juego…" });
           const rel = await invoke<string>("godot_export_web", { godot: bin, root: gameRoot });
           if (run !== webRun) return;
-          set((s) => ({ status: "running", webUrl: webBase(isWindows) + rel, reloadToken: s.reloadToken + 1 }));
+          set((s) => ({ status: "running", message: undefined, webUrl: webBase(isWindows) + rel, reloadToken: s.reloadToken + 1 }));
         } catch (e) {
           if (run !== webRun) return;
           const msg = String(e);

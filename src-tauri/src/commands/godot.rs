@@ -5,8 +5,9 @@ use crate::terminal::{PtyEvent, PtyManager};
 use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewWindow};
 
 #[tauri::command]
-pub fn godot_detect(configured: String) -> Result<GodotInfo, String> {
-    godot::detect(configured.trim())
+pub async fn godot_detect(configured: String) -> Result<GodotInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || godot::detect(configured.trim()))
+        .await.map_err(|e| e.to_string())?
 }
 
 /// Returns the path relative to the protocol root, e.g. "web/<hash>/index.html".

@@ -53,11 +53,34 @@ pub fn with_web_preset(cfg: &str) -> String {
     out
 }
 
+fn run_godot(cmd: &mut std::process::Command, seconds: u64, phase: &str) -> Result<std::process::Output, String> {
+    use std::{io::{Read, Seek}, time::{Duration, Instant}};
+    // Files avoid blocked pipes when importing a large project.
+    let log = || tempfile::tempfile().map_err(|e| e.to_string());
+    let (mut stdout, mut stderr) = (log()?, log()?);
+    let mut child = cmd.stdout(stdout.try_clone().map_err(|e| e.to_string())?)
+        .stderr(stderr.try_clone().map_err(|e| e.to_string())?)
+        .stdin(std::process::Stdio::null()).spawn().map_err(|e| format!("{phase}: {e}"))?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? { break s; }
+        if start.elapsed() >= Duration::from_secs(seconds) {
+            child.kill().map_err(|e| e.to_string())?;
+            let _ = child.wait();
+            return Err(format!("{phase}: Godot no terminó en {seconds} s. Comprueba el espacio libre y pulsa Jugar para reintentar."));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let read = |file: &mut std::fs::File| -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        file.rewind().and_then(|_| file.read_to_end(&mut bytes)).map_err(|e| e.to_string())?;
+        Ok(bytes)
+    };
+    Ok(std::process::Output { status, stdout: read(&mut stdout)?, stderr: read(&mut stderr)? })
+}
+
 fn version_of(bin: &str) -> Result<String, String> {
-    let out = crate::process::command(bin)
-        .arg("--version")
-        .output()
-        .map_err(|e| format!("No se pudo ejecutar Godot ({bin}): {e}"))?;
+    let out = run_godot(crate::process::command(bin).arg("--version"), 15, "Detección de Godot")?;
     let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if v.is_empty() {
         return Err(format!("«{bin}» no parece ser Godot"));
@@ -148,13 +171,11 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
         std::fs::write(&cfg_path, with_web_preset(&cfg)).map_err(|e| format!("No se pudo crear el preset Web: {e}"))?;
     }
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let out = crate::process::command(godot)
+    let out = run_godot(crate::process::command(godot)
         .args(["--headless", "--path"])
         .arg(staging)
         .args(["--export-debug", "Web"])
-        .arg(out_dir.join("index.html"))
-        .output()
-        .map_err(|e| format!("No se pudo ejecutar Godot: {e}"))?;
+        .arg(out_dir.join("index.html")), 300, "Exportación")?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if stderr.to_lowercase().contains("export template") {
         let ver = version_of(godot).unwrap_or_default();
@@ -163,7 +184,7 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     if !out.status.success() {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let lines: Vec<&str> = if stderr.trim().is_empty() { stdout.lines().collect() } else { stderr.lines().collect() };
-        return Err(lines[lines.len().saturating_sub(20)..].join("\n"));
+        return Err(format!("Godot terminó con {}.\n{}", out.status, lines[lines.len().saturating_sub(20)..].join("\n")));
     }
     if !out_dir.join("index.html").is_file() {
         return Err("Godot terminó sin generar index.html".into());
@@ -188,6 +209,19 @@ fn copy_project(source: &Path, target: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "Requires a local Godot installation and game"]
+fn smoke_web_export() {
+    let bin = std::env::var("LEMON_TEST_BIN").unwrap();
+    let root = std::env::var("LEMON_TEST_GAME").unwrap();
+    let out = tempfile::tempdir().unwrap();
+    assert!(detect(&bin).unwrap().version.starts_with("4.6.3.stable"));
+    export_web(&bin, &root, out.path()).unwrap();
+    for suffix in ["html", "wasm", "pck", "js"] {
+        assert!(out.path().join(format!("index.{suffix}")).metadata().unwrap().len() > 0);
+    }
 }
 
 pub fn hash_root(root: &str) -> String {

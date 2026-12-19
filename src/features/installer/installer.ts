@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { useSettings } from "../../stores/settingsStore";
 import { toast } from "../../stores/toastStore";
-import { isTauri } from "../../lib/platform";
+import { isTauri, isWindows } from "../../lib/platform";
 
 export interface Download {
   id: string;
@@ -39,8 +39,8 @@ export function ensureGodot(): Promise<string> {
   return (running ??= (async () => {
     const configured = useSettings.getState().godotPath.trim();
     try {
-      const g = await invoke<{ path: string }>("godot_detect", { configured });
-      if (await templatesOk()) return g.path;
+      const g = await invoke<{ path: string; version: string }>("godot_detect", { configured });
+      if ((!isWindows || g.version.startsWith("4.6.3.stable")) && await templatesOk()) return g.path;
     } catch {
       /* missing: install below */
     }

@@ -72,6 +72,7 @@ fn expected_sum(sums: &str, asset: &str) -> Option<String> {
 
 async fn download(client: &reqwest::Client, asset: &str, sum: &str, to: &Path, label: &str, ch: &Channel<Progress>) -> Result<(), String> {
     let p = |phase: &str, received, total, message: Option<String>| Progress { id: asset.into(), label: label.into(), phase: phase.into(), received, total, message };
+    let _ = ch.send(p("download", 0, None, None));
     let res = client.get(format!("{BASE}{asset}")).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("Descarga fallida: {e}"))?;
     let total = res.content_length();
     let mut file = std::fs::File::create(to).map_err(|e| e.to_string())?;
@@ -137,12 +138,22 @@ async fn install_asset(client: &reqwest::Client, sums: &str, asset: &str, label:
     let file = tmp.join(asset);
     download(client, asset, &sum, &file, label, ch).await?;
     let _ = ch.send(Progress { id: asset.into(), label: label.into(), phase: "extract".into(), received: 0, total: None, message: None });
-    let staging = dest.with_extension("partial");
-    let _ = std::fs::remove_dir_all(&staging);
-    let (f, s, strip) = (file.clone(), staging.clone(), strip.map(str::to_string));
-    tauri::async_runtime::spawn_blocking(move || extract(&f, &s, strip.as_deref())).await.map_err(|e| e.to_string())??;
-    let _ = std::fs::remove_dir_all(dest);
-    std::fs::rename(&staging, dest).map_err(|e| e.to_string())?;
+    let scratch = tempfile::tempdir_in(dest.parent().ok_or("Destino inválido")?).map_err(|e| e.to_string())?;
+    let staging = scratch.path().join("unpacked");
+    let (f, s, prefix) = (file.clone(), staging.clone(), strip.map(str::to_string));
+    tauri::async_runtime::spawn_blocking(move || extract(&f, &s, prefix.as_deref())).await.map_err(|e| e.to_string())??;
+    if strip == Some("templates") && dest.exists() {
+        // Repair incomplete installations without deleting custom templates.
+        for name in WEB_DEBUG {
+            let target = dest.join(name);
+            if !valid_file(&target) {
+                std::fs::copy(staging.join(name), target).map_err(|e| format!("{name}: {e}"))?;
+            }
+        }
+    } else {
+        if dest.exists() { std::fs::remove_dir_all(dest).map_err(|e| e.to_string())?; }
+        std::fs::rename(&staging, dest).map_err(|e| e.to_string())?;
+    }
     let _ = std::fs::remove_file(&file);
     let _ = ch.send(Progress { id: asset.into(), label: label.into(), phase: "done".into(), received: 0, total: None, message: None });
     Ok(())
@@ -162,10 +173,13 @@ pub async fn godot_install(app: AppHandle, on_progress: Channel<Progress>) -> Re
     let tmp = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("downloads");
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(editor_dir.parent().unwrap()).map_err(|e| e.to_string())?;
-    let client = reqwest::Client::builder().user_agent("LemonMotor").build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder().user_agent("LemonMotor")
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build().map_err(|e| e.to_string())?;
     let need_editor = editor_binary(&editor_dir).is_none();
     let tpl = templates_dir().ok_or("No se pudo ubicar la carpeta de plantillas de Godot")?;
-    let need_tpl = !tpl.join("web_nothreads_release.zip").is_file() && !tpl.join("web_release.zip").is_file();
+    let need_tpl = !web_ready(&tpl);
     if need_editor || need_tpl {
         let sums = client.get(format!("{BASE}SHA512-SUMS.txt")).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("Sin conexión con GitHub: {e}"))?
             .text().await.map_err(|e| e.to_string())?;
@@ -184,6 +198,18 @@ pub async fn godot_install(app: AppHandle, on_progress: Channel<Progress>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_templates_alone_cannot_run_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let add = |name| std::fs::write(dir.path().join(name), b"test").unwrap();
+        add("web_nothreads_release.zip");
+        assert!(!web_ready(dir.path()));
+        add("web_debug.zip");
+        assert!(!web_ready(dir.path()));
+        add("web_nothreads_debug.zip");
+        assert!(web_ready(dir.path()));
+    }
 
     #[test]
     fn finds_checksum_for_asset() {
@@ -216,8 +242,16 @@ mod tests {
     }
 }
 
-/// Whether the Web export templates for VERSION are installed.
+const WEB_DEBUG: [&str; 2] = ["web_nothreads_debug.zip", "web_debug.zip"];
+fn valid_file(path: &Path) -> bool {
+    path.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+fn web_ready(dir: &Path) -> bool {
+    WEB_DEBUG.iter().all(|name| valid_file(&dir.join(name)))
+}
+
+/// Check the templates used by --export-debug.
 #[tauri::command]
 pub fn godot_templates_ok() -> bool {
-    templates_dir().is_some_and(|t| t.join("web_nothreads_release.zip").is_file() || t.join("web_release.zip").is_file())
+    templates_dir().is_some_and(|t| web_ready(&t))
 }

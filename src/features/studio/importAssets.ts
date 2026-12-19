@@ -1,3 +1,13 @@
+/** Discord names must remain a single, portable image filename. */
+export function discordImageName(filename: string, mime: string): string {
+  const ext = /^image\/(png|jpeg|webp|gif)$/i.exec(mime)?.[1]?.toLowerCase();
+  if (!ext) throw new Error("Formato de imagen no compatible");
+  const leaf = filename.split(/[\\/]/).pop() ?? "";
+  const stem = leaf.replace(/\.[^.]*$/, "").replace(/[^\p{L}\p{N} _()-]/gu, "_").trim().slice(0, 100);
+  const safe = !stem || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem) ? "discord" : stem;
+  return safe + "." + (ext === "jpeg" ? "jpg" : ext);
+}
+
 /** Name that doesn't collide with `existing` (case-insensitive): "x (2)", "x (3).png"… */
 export function uniqueName(name: string, existing: string[]): string {
   const taken = new Set(existing.map((e) => e.toLowerCase()));

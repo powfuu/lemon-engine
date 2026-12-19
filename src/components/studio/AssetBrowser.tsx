@@ -4,6 +4,7 @@ import { fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } 
 import { NEW_SPRITE_FRAMES } from "../../features/studio/spriteFrames";
 import { fs } from "../../services/workspace";
 import { importDest, importable, uniqueName } from "../../features/studio/importAssets";
+import { isDiscordDrag, dropDiscord } from "../../features/studio/discordDrop";
 import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { openFile } from "../../lib/openFile";
@@ -112,11 +113,12 @@ export function AssetBrowser({ root }: { root: string }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [destName, setDestName] = useState("assets");
   useEffect(() => { void fs.list({ game: root, studio: null }, "").then((l) => setDestName(importDest(l.map((e) => e.name))), () => undefined); }, [root]);
-  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+  const hasFiles = (e: React.DragEvent) => isDiscordDrag(e) || Array.from(e.dataTransfer.types).includes("Files");
   const onDrop = (e: React.DragEvent) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
     setDragging(false);
+    if (isDiscordDrag(e)) return dropDiscord(e, root);
     // Entries must be taken synchronously, before any await.
     const entries = Array.from(e.dataTransfer.items).map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => !!x);
     if (!entries.length || progress) return;
@@ -188,7 +190,7 @@ export function AssetBrowser({ root }: { root: string }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar assets" className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-faint" />
           </label>
           <span className="text-[11.5px] text-faint">{list.length} elementos</span>
-          <span className="hidden items-center gap-1 text-[11px] text-faint lg:flex"><FolderInput size={12} /> Arrastra carpetas aquí para añadirlas</span>
+          <span className="hidden items-center gap-1 text-[11px] text-faint lg:flex"><FolderInput size={12} /> Arrastra archivos o imágenes de Discord</span>
           <div className="flex-1" />
           <input type="range" min={72} max={220} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Tamaño de miniaturas" className="w-28 accent-[var(--color-accent)]" />
           <button onClick={() => void load(root)} title="Volver a escanear" className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={13} className={loading ? "animate-spin" : undefined} /></button>
