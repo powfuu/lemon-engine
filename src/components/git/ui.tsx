@@ -55,7 +55,7 @@ export function RefChips({ refs }: { refs: string }) {
             key={r}
             className={cn(
               "min-w-0 max-w-[16rem] truncate rounded-sm px-1.5 font-mono text-[10px] leading-4",
-              head ? "shrink-0 bg-accent text-bg" : tag ? "bg-warning/15 text-warning" : name.includes("/") ? "bg-surface-2 text-muted" : "bg-success/15 text-success",
+              head ? "shrink-0 bg-accent/10 text-accent" : tag ? "bg-warning/15 text-warning" : name.includes("/") ? "bg-surface-2 text-muted" : "bg-success/15 text-success",
             )}
           >
             {tag ? `⌂ ${name}` : name}

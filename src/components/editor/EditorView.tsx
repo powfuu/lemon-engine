@@ -278,7 +278,7 @@ function BottomDock({ path }: { path: string }) {
           {tab === "consola" && <ConsoleView />}
           {tab === "discord" && <DiscordDock />}
           {tab === "web" && <WebPanel root={path} />}
-          {tab === "git" && <div className="absolute inset-0 overflow-auto"><GitPanel path={path} /></div>}
+          {tab === "git" && <div className="absolute inset-0 overflow-auto"><GitPanel path={path} full /></div>}
         </ErrorBoundary>
       </div>
     </section>

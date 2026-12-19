@@ -201,10 +201,10 @@ export function AssetBrowser({ root }: { root: string }) {
                 onClick={() => setSel(a)}
                 onDoubleClick={() => openAsset(a.path)}
                 title={a.path}
-                className={cn("flex flex-col overflow-hidden rounded-md text-left ring-1 transition", sel?.path === a.path ? "ring-accent" : "")}
+                className={cn("flex flex-col overflow-hidden rounded-md text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent", sel?.path === a.path ? "bg-accent/15 ring-1 ring-accent/70" : "bg-surface hover:bg-surface-2")}
               >
                 <div style={{ height: size * 0.8 }} className="w-full"><Thumb root={root} a={a} /></div>
-                <div className="border-t border-line-soft bg-surface px-2 py-1.5">
+                <div className="w-full min-w-0 px-2 py-1.5">
                   <div className="truncate text-[11.5px] text-fg">{name(a.path)}</div>
                   <div className="truncate text-[10.5px] text-faint">{a.width ? `${a.width}×${a.height}` : KIND_LABEL[a.kind]}</div>
                 </div>

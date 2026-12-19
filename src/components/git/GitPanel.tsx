@@ -244,9 +244,9 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
   };
 
   return (
-    <div className={cn("flex flex-col", full ? "h-full min-h-0" : "-m-4")}>
+    <div className={cn("flex flex-col", full && "h-full min-h-[310px]")}>
       {/* Branch bar */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-line-soft px-4 py-2.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-line-soft px-3 py-2">
         {/* Branch info takes the row; when the pane is narrow the actions wrap below instead of squeezing it. */}
         <div className="flex min-w-[12rem] flex-1 items-center gap-2">
         <BranchMenu repo={path} current={status.branch} />
@@ -305,9 +305,9 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={cn("relative h-8 px-2.5 font-mono text-[11.5px] transition-colors", tab === t ? "text-fg" : "text-muted hover:text-fg-2")}
+              className={cn("relative h-9 px-3 text-[12px] font-medium transition-colors", tab === t ? "text-fg" : "text-muted hover:text-fg-2")}
             >
-              {t}
+              {{ changes: "Cambios", history: "Historial", branches: "Ramas", stash: "Stash" }[t]}
               {t === "changes" && status.files.some((f) => f.conflicted) ? (
                 <span className="ml-1.5 rounded-sm bg-error px-1 text-[10px] font-semibold text-white">{status.files.filter((f) => f.conflicted).length} conflicts</span>
               ) : (
@@ -322,21 +322,25 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
       {full && tab === "branches" && <div className="min-h-0 flex-1"><BranchesView repo={path} /></div>}
       {full && tab === "stash" && <div className="min-h-0 flex-1"><StashView repo={path} /></div>}
       {(!full || tab === "changes") && (<>
-      <div className={cn("grid grid-cols-[minmax(min(260px,100%),1fr)_2fr] @max-2xl:grid-cols-1", full ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] @max-2xl:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "min-h-[280px]")}>
+      <div className={cn("grid grid-cols-[clamp(265px,32%,380px)_minmax(0,1fr)] @max-2xl:grid-cols-1", full ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] @max-2xl:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "min-h-[280px]")}>
         {/* Changes + commit */}
         <div className="flex min-h-0 min-w-0 flex-col border-r border-line-soft @max-2xl:border-r-0 @max-2xl:border-b">
           <div className={cn("min-h-0 flex-1 overflow-y-auto py-1", !full && "max-h-80")}>
             {status.files.length === 0 ? (
-              <div className="flex items-center gap-2 px-4 py-6 text-[12px] text-muted"><Check size={13} className="text-success" /> Sin cambios</div>
+              <div className="flex h-full flex-col items-center justify-center gap-2 px-4 py-5 text-center">
+                <span className="grid size-9 place-items-center rounded-full bg-success/10 text-success"><Check size={19} /></span>
+                <strong className="text-[13px] font-medium text-fg">Sin cambios pendientes</strong>
+                <span className="text-xs text-muted">{status.lastCommit ? "Los archivos coinciden con el último commit." : "Aún no hay archivos para confirmar."}</span>
+              </div>
             ) : (
               <>
-                {section("Conflicts", conflicts, false)}
-                {section("Staged", staged, true)}
-                {section("Changes", changes, false)}
+                {section("Conflictos", conflicts, false)}
+                {section("Preparados", staged, true)}
+                {section("Cambios", changes, false)}
               </>
             )}
           </div>
-          <div className="shrink-0 border-t border-line-soft p-3">
+          {(status.files.length > 0 || mergeMsg) && <div className="shrink-0 border-t border-line-soft p-3">
             <textarea
               ref={messageBox}
               value={message}
@@ -349,7 +353,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
                   else commit();
                 }
               }}
-              placeholder={`Mensaje de commit · ${modKey}↵ commit · ${modKey}⇧↵ push`}
+              placeholder={`Mensaje de commit`}
               rows={2}
               className="w-full resize-none rounded-md bg-bg px-2.5 py-2 text-[12.5px] text-fg outline-none placeholder:text-faint focus:ring-1 focus:ring-fg/30"
             />
@@ -359,10 +363,10 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               className="mt-2 flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-fg text-[12.5px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface disabled:text-faint"
             >
               {busy === "commit" ? <Loader2 size={13} className="animate-spin" /> : <GitCommitHorizontal size={14} />}
-              {mergeMsg ? (conflicts.length ? `Resolve ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"} first` : "Commit merge") : staged.length ? `Commit ${staged.length} staged` : `Stage all & commit (${changes.length})`}
+              {mergeMsg ? (conflicts.length ? `Resolve ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"} first` : "Commit merge") : staged.length ? `Confirmar preparados (${staged.length})` : `Preparar y confirmar (${changes.length})`}
               <Kbd>{modKey}↵</Kbd>
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Diff / history */}
@@ -385,19 +389,19 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               </motion.div>
             ) : (
               <motion.div key="log" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="py-2">
-                <div className="px-4 pb-1 term-heading">Commits recientes</div>
+                <div className="px-5 py-2 text-xs font-medium text-muted">Commits recientes</div>
                 {log.length === 0 && <div className="px-4 py-3 text-[12px] text-muted">Aún no hay commits.</div>}
                 {log.map((c) => (
-                  <button key={c.hash} onClick={() => (full ? showCommit(c.hash) : undefined)} className={cn("flex h-7 w-full items-center gap-3 px-4 text-left text-[12px]", full && "hover:bg-surface/50")}>
-                    <span className="font-mono text-[11px] text-faint">{c.short}</span>
+                  <button key={c.hash} onClick={() => (full ? showCommit(c.hash) : undefined)} className={cn("flex min-h-11 w-full items-center gap-3 px-5 text-left text-[13px]", full && "hover:bg-surface/50")}>
+                    <GitCommitHorizontal size={16} className="shrink-0 text-muted" /><span className="font-mono text-[11px] text-muted">{c.short}</span>
                     <span className="flex min-w-0 flex-1 items-center gap-1.5"><span className="truncate text-fg-2" title={c.subject}>{c.subject}</span><RefChips refs={c.refs} /></span>
-                    <span className="truncate text-[11px] text-faint">{c.author}</span>
-                    <span className="w-16 text-right font-mono text-[10.5px] text-faint">{timeAgo(c.time)}</span>
+                    <span className="max-w-32 truncate text-xs text-muted">{c.author}</span>
+                    <span className="shrink-0 whitespace-nowrap text-right text-xs text-muted">{timeAgo(c.time)}</span>
                   </button>
                 ))}
                 <div className="flex items-center gap-3 px-4 pt-2 text-[11px] text-faint">
-                  {full && <button onClick={() => showCommit(null)} className="text-fg-2 underline-offset-2 hover:text-fg hover:underline">ver historial completo →</button>}
-                  <span>Selecciona un archivo para ver su diff.</span>
+                  {full && <button onClick={() => showCommit(null)} className="text-fg-2 underline-offset-2 hover:text-fg hover:underline">Ver historial completo →</button>}
+                  {status.files.length > 0 && <span>Selecciona un archivo para ver los cambios.</span>}
                 </div>
               </motion.div>
             )}
