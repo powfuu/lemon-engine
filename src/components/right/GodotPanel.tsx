@@ -1,3 +1,5 @@
+import { useShallow } from "zustand/react/shallow";
+import { screenshot, startRecording } from "../../features/godot/capture";
 import { motion } from "framer-motion";
 import { Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -44,7 +46,7 @@ function useBoxSize(ref: React.RefObject<HTMLDivElement | null>): Size {
 const tbtn = "grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function GodotPanel({ root }: { root: string | null }) {
-  const g = useGodot();
+  const g = useGodot(useShallow(({ log: _log, ...state }) => state));
   const { gameRes, gameScale, viewportMax, set } = useUi();
   const [loaded, setLoaded] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -62,13 +64,18 @@ export function GodotPanel({ root }: { root: string | null }) {
   const native = g.mode !== "web";
   useEffect(() => { if (g.mode === "native") g.setMode("integrated"); }, [g.mode]);
   const live = native && g.status === "running";
+  const [readyToken, setReadyToken] = useState<number>();
+  const canCapture = live || (!native && g.status === "running" && readyToken === g.reloadToken);
   useNativeBounds(game, !!root && native);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (native) return;
     const receive = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || typeof e.data !== "string") return;
-      if (e.data === "[LemonReady]") setGameFrame(frame.current.contentWindow);
+      if (e.data === "[LemonReady]") {
+        setGameFrame(frame.current.contentWindow);
+        setReadyToken(g.reloadToken);
+      }
       if (e.data.startsWith("[LemonPending] ")) useGodot.setState({ pendingChange: e.data.slice(15) });
     };
     window.addEventListener("message", receive);
@@ -90,12 +97,6 @@ export function GodotPanel({ root }: { root: string | null }) {
 
   if (!root) return <Empty text="Abre un proyecto de Godot para ver el juego en vivo." />;
   const send = (cmd: Parameters<typeof command>[0], args?: Record<string, unknown>) => void invoke("godot_command", { command: command(cmd, args) }).catch(() => undefined);
-  const shot = () =>
-    void invoke("godot_screenshot_clipboard").then(
-      () => toast({ kind: "success", title: "Captura copiada al portapapeles" }),
-      (e) => toast({ kind: "error", title: "No se pudo copiar la captura", detail: String(e) }),
-    );
-
   return (
     <div className="absolute inset-0 flex flex-col">
       <div className="no-scrollbar flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-line-soft px-2 [&>*]:shrink-0">
@@ -104,8 +105,8 @@ export function GodotPanel({ root }: { root: string | null }) {
         <div className="mx-1 h-4 w-px bg-line" />
         <button className={tbtn} title={paused ? "Reanudar" : "Pausar"} disabled={!live} onClick={() => { send("pause", { on: !paused }); setPaused(!paused); }}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>
         <button className={tbtn} title="Avanzar un fotograma" disabled={!live || !paused} onClick={() => send("step")}><StepForward size={14} /></button>
-        <button className={tbtn} title="Copiar captura al portapapeles" disabled={!live} onClick={shot}><Camera size={14} /></button>
-        <RecordButton live={live} />
+        <button className={tbtn} title="Copiar captura al portapapeles" disabled={!canCapture} onClick={() => void screenshot()}><Camera size={14} /></button>
+        <RecordButton live={canCapture} web={!native} />
         <div className="flex-1" />
         <span title={g.message ?? undefined} className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wider", g.status === "error" ? "bg-error/10 text-error" : g.status === "running" ? "bg-success/10 text-success" : "text-faint")}>
           <span className={cn("h-1.5 w-1.5 rounded-full bg-current", (g.status === "exporting" || g.status === "running") && "animate-pulse")} />
@@ -133,7 +134,7 @@ export function GodotPanel({ root }: { root: string | null }) {
                 {isMac && live && <InputCapture />}
               </div>
             ) : g.webUrl ? (
-              <motion.iframe ref={frame} key={g.reloadToken} src={g.webUrl} title="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
+              <motion.iframe ref={frame} key={g.reloadToken} src={g.webUrl} aria-label="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">{g.message ?? (g.status === "exporting" ? "Exportando…" : "Pulsa Jugar para exportar")}</div>
             )}
@@ -265,19 +266,23 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
 
 const MAX_REC_S = 60;
 
-/** Records the running game; on stop the clip is turned into a GIF and copied to the clipboard. */
-function RecordButton({ live }: { live: boolean }) {
+function RecordButton({ live, web }: { live: boolean; web: boolean }) {
+  const finish = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
+  const mounted = useRef(false);
   const [since, setSince] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const stop = useCallback(async () => {
+    const finalize = finish.current;
+    if (!finalize) return;
+    finish.current = null;
     setSince(null);
     setBusy(true);
     try {
-      const r = await invoke<{ seconds: number; bytes: number; frames: number }>("godot_record_stop");
+      const r = await finalize();
       toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `MP4 · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
     } catch (e) {
-      toast({ kind: "error", title: "No se pudo guardar el vídeo", detail: String(e) });
+      toast({ kind: "error", title: "No se pudo completar la grabación", detail: String(e) });
     } finally {
       setBusy(false);
     }
@@ -292,8 +297,24 @@ function RecordButton({ live }: { live: boolean }) {
   }, [since, stop]);
   // The game stopped while recording: finish the clip with what we have.
   useEffect(() => { if (!live && since !== null) void stop(); }, [live, since, stop]);
-  const start = () =>
-    void invoke("godot_record_start").then(() => { setSince(Date.now()); setNow(Date.now()); }, (e) => toast({ kind: "error", title: "No se pudo grabar", detail: String(e) }));
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; void stop(); };
+  }, [stop]);
+  const start = async () => {
+    setBusy(true);
+    try {
+      finish.current = await startRecording(web, (e) => {
+        toast({ kind: "error", title: "Grabación interrumpida", detail: String(e) });
+        void stop();
+      });
+      if (!mounted.current) return void stop();
+      setSince(Date.now());
+      setNow(Date.now());
+    } catch (e) {
+      toast({ kind: "error", title: "No se pudo grabar", detail: String(e) });
+    } finally { setBusy(false); }
+  };
   const secs = since === null ? 0 : Math.floor((now - since) / 1000);
   if (busy)
     return <span className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] text-muted"><Loader2 size={13} className="animate-spin" /> Procesando…</span>;

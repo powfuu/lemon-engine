@@ -1,10 +1,11 @@
+import { gifSheet } from "../studio/gif";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { uid } from "../../lib/id";
 import { openai } from "../../services/openai";
 import { checkpoint, exec, type Change, type Roots } from "../../services/workspace";
 import { useSettings } from "../../stores/settingsStore";
-import { persistOptions } from "../../stores/persist";
+import { deferredStorage } from "../../services/persistence";
 import { toast } from "../../stores/toastStore";
 import { confirmDialog } from "../../components/ui/ConfirmDialog";
 import { resolveModel } from "../agents/roles";
@@ -111,6 +112,20 @@ function sanitize(t: ChatThread): ChatThread {
     turns: t.turns.map((u) => (u.status === "running" ? { ...u, status: "stopped" as const } : u)),
     messages: t.messages.map((m) => (m.kind === "tool" && m.status === "running" ? { ...m, status: "cancelled" as const } : m)),
   };
+}
+
+// Draft keystrokes and queue updates keep the same thread collection.
+let cachedThreads: ChatState["threads"] | undefined;
+let cachedSnapshot: Pick<ChatState, "threads"> | undefined;
+function persistedThreads(s: ChatState) {
+  if (cachedThreads === s.threads && cachedSnapshot) return cachedSnapshot;
+  cachedThreads = s.threads;
+  cachedSnapshot = {
+    threads: Object.fromEntries(
+      Object.entries(s.threads).map(([id, t]) => [id, { ...t, busy: false, messages: t.messages.slice(-KEEP_MESSAGES), turns: t.turns.slice(-KEEP_TURNS) }]),
+    ),
+  };
+  return cachedSnapshot;
 }
 
 export const useChats = create<ChatState>()(
@@ -221,17 +236,28 @@ export const useChats = create<ChatState>()(
             break;
           }
           let msgId: string | null = null;
+          let pendingText = "";
+          let timer: number | undefined;
+          const flushText = () => {
+            window.clearTimeout(timer);
+            timer = undefined;
+            const chunk = pendingText;
+            pendingText = "";
+            if (!chunk) return;
+            if (!msgId) {
+              msgId = uid();
+              addMsg(threadId, { id: msgId, kind: "assistant", text: chunk, model, at: Date.now(), turnId });
+            } else {
+              patchMsg(threadId, msgId, (m) => (m.kind === "assistant" ? { ...m, text: m.text + chunk } : m));
+            }
+          };
           const res = await openai.chat(
             { threadId, model, instructions, input, previousResponseId: prev ?? null, tools: TOOL_DEFS },
             (d) => {
-              if (!msgId) {
-                msgId = uid();
-                addMsg(threadId, { id: msgId, kind: "assistant", text: d, model, at: Date.now(), turnId });
-              } else {
-                patchMsg(threadId, msgId, (m) => (m.kind === "assistant" ? { ...m, text: m.text + d } : m));
-              }
+              pendingText += d;
+              timer ??= window.setTimeout(flushText, 50);
             },
-          );
+          ).finally(flushText);
           if (res.error) {
             if (res.error === "previous_response_not_found" && !retried) {
               retried = true;
@@ -349,10 +375,11 @@ export const useChats = create<ChatState>()(
           patchTurn(threadId, turnId, { checkpoints: snap.out });
           if (snap.failed) addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: "Sin git: no se podrá deshacer" });
 
-          const firstInput = [{ role: "user", content: [{ type: "input_text", text }, ...images.map((u) => ({ type: "input_image", image_url: u }))] }];
           let status: Turn["status"] = "error";
           try {
-            status = useSettings.getState().engine === "codex" ? await runCodexTurn(threadId, turnId, text, images) : await runTurn(threadId, turnId, firstInput);
+            const previews = images.map((url) => /^data:image\/gif[;,]/i.test(url) ? gifSheet(url, true).png : url);
+            const firstInput = [{ role: "user", content: [{ type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
+            status = useSettings.getState().engine === "codex" ? await runCodexTurn(threadId, turnId, text, previews) : await runTurn(threadId, turnId, firstInput);
           } catch (e) {
             addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
           }
@@ -451,13 +478,10 @@ export const useChats = create<ChatState>()(
       };
     },
     {
-      ...persistOptions,
+      skipHydration: true,
+      storage: deferredStorage<Pick<ChatState, "threads">>(),
       name: "lemon.chats",
-      partialize: (s) => ({
-        threads: Object.fromEntries(
-          Object.entries(s.threads).map(([id, t]) => [id, { ...t, busy: false, messages: t.messages.slice(-KEEP_MESSAGES), turns: t.turns.slice(-KEEP_TURNS) }]),
-        ),
-      }),
+      partialize: persistedThreads,
       merge: (persisted, current) => {
         const p = persisted as { threads?: Record<string, ChatThread> } | undefined;
         const threads = Object.fromEntries(Object.entries(p?.threads ?? {}).map(([id, t]) => [id, interrupted(sanitize(t))]));

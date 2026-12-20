@@ -37,12 +37,13 @@ fn image_kind(rel: &str) -> &'static str {
     }
 }
 
-/// Width/height from the file header (PNG, JPEG, WebP, SVG); None when unknown.
+/// Width/height from the file header (GIF, PNG, JPEG, WebP, SVG); None when unknown.
 fn dimensions(bytes: &[u8], ext: &str) -> Option<(u32, u32)> {
     let be32 = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     let le16 = |i: usize| bytes.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32);
     let le24 = |i: usize| bytes.get(i..i + 3).map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]));
     match ext {
+        "gif" if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") => Some((le16(6)?, le16(8)?)),
         "png" if bytes.starts_with(b"\x89PNG") => Some((be32(16)?, be32(20)?)),
         "jpg" | "jpeg" => {
             let mut i = 2;
@@ -114,7 +115,7 @@ pub fn index(root: &Path) -> Vec<Asset> {
         .filter_map(|f| {
             let e = ext(f);
             let kind = match e.as_str() {
-                "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" => image_kind(f),
+                "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "gif" => image_kind(f),
                 "ogg" | "wav" | "mp3" => "audio",
                 "ttf" | "otf" | "woff" | "woff2" => "font",
                 "tscn" => "scene",
@@ -202,8 +203,10 @@ mod tests {
         std::fs::write(d.join(".godot/cache.png"), png(1, 1)).unwrap();
         std::fs::write(d.join("art/characters/hero.png.import"), "x").unwrap();
 
+        std::fs::write(d.join("art/run.GIF"), b"GIF89a\x40\x00\x20\x00").unwrap();
         let a = index(&d);
         let by = |p: &str| a.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("missing {p}"));
+        assert_eq!((by("art/run.GIF").width, by("art/run.GIF").height), (Some(64), Some(32)));
         assert_eq!(by("art/characters/hero.png").kind, "sprite");
         assert_eq!((by("art/characters/hero.png").width, by("art/characters/hero.png").height), (Some(64), Some(32)));
         assert_eq!(by("art/characters/hero.png").used_by, vec!["hero_frames.tres".to_string()]);

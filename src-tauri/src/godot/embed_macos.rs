@@ -74,6 +74,7 @@ impl Host {
         let px = ((frame.2 * scale).round().max(1.0) as i32, (frame.3 * scale).round().max(1.0) as i32);
         let resized = {
             let mut s = self.shared.lock().unwrap();
+            if s.scale == scale && s.frame == Some((frame, visible, px)) && s.layer.is_some() { return; }
             if s.scale != scale {
                 s.scale = scale;
                 drop(s);

@@ -88,16 +88,16 @@ function Conversations({ path, active, onPick }: { path: string; active?: string
 /** Right dock: the project's AI assistant, with several conversations per project. */
 export function AssistantDock({ path }: { path: string }) {
   const id = useUi((s) => s.activeThread[path]);
-  const thread = useChats((s) => (id ? s.threads[id] : undefined));
+  const thread = useChats((s) => (id ? s.threads[id]?.title : undefined));
   const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path).length);
   const [history, setHistory] = useState(false);
-  useEffect(() => { if (!thread) ensureThread(path); }, [thread, path]);
+  useEffect(() => { if (thread === undefined) ensureThread(path); }, [thread, path]);
 
   return (
     <section className="flex h-full min-w-0 flex-col bg-bg-2">
       <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line bg-surface pl-3 pr-1.5">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[12.5px] font-semibold text-fg">{history ? "Conversaciones" : thread?.title ?? "Asistente"}</div>
+          <div className="truncate text-[12.5px] font-semibold text-fg">{history ? "Conversaciones" : thread ?? "Asistente"}</div>
         </div>
         
         <button onClick={() => setHistory(!history)} title="Conversaciones" className={cn("flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px]", history ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
@@ -107,9 +107,9 @@ export function AssistantDock({ path }: { path: string }) {
           <Plus size={13} /> Nueva
         </button>
       </header>
-      {id && thread && !history && <SessionTabs path={path} id={id} />}
+      {id && thread !== undefined && !history && <SessionTabs path={path} id={id} />}
       <div className="relative min-h-0 flex-1">
-        {id && thread && <div className="absolute inset-0"><ChatView id={id} /></div>}
+        {id && thread !== undefined && <div className="absolute inset-0"><ChatView id={id} /></div>}
         <AnimatePresence>{history && <Conversations path={path} active={id} onPick={() => setHistory(false)} />}</AnimatePresence>
       </div>
     </section>

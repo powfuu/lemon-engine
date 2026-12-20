@@ -1,9 +1,11 @@
 {
   "name": "team-lemon-motor",
   "private": true,
-  "version": "0.2.5",
+  "version": "0.2.6",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -27,6 +29,7 @@
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "framer-motion": "^14.14.0",
+    "gifuct-js": "^2.1.2",
     "lucide-react": "^1.78.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

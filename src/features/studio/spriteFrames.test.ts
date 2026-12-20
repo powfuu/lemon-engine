@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addSheetAnimation, guessGrid, layoutSprites, parseSpriteFrames, sliceGrid, splitRows, writeSpriteFrames } from "./spriteFrames.ts";
+import { gifResource, addSheetAnimation, guessGrid, layoutSprites, parseSpriteFrames, sliceGrid, splitRows, writeSpriteFrames } from "./spriteFrames.ts";
 
 const TRES = `[gd_resource type="SpriteFrames" load_steps=4 format=3 uid="uid://abc"]
 
@@ -155,4 +155,12 @@ test("layoutSprites splits two touching figures and keeps each figure inside its
   assert.equal(rows[0]!.length, 4);
   const figs = [5, 60, 90, 150];
   rows[0]!.forEach(([x, , cw], i) => assert.ok(x <= figs[i]! + 1 && x + cw >= figs[i]! + 29, `figure ${i} inside`));
+});
+
+test("GIF atlas retains individual frame timing in Godot", () => {
+  const text = gifResource({ regions: [[0, 0, 4, 4], [4, 0, 4, 4]], delays: [30, 120] }, "art/walk.png");
+  const [anim] = parseSpriteFrames(text).animations;
+  assert.equal(anim.name, "default");
+  assert.deepEqual(anim.frames.map(f => f.duration / anim.speed), [0.03, 0.12]);
+  assert.deepEqual(anim.frames[1].texture, { path: "res://art/walk.png", region: [4, 0, 4, 4] });
 });

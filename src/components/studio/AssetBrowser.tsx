@@ -1,10 +1,12 @@
+import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { FileActions } from "./DeleteFile";
 import { useStudio } from "../../features/studio/studio";
 import { copyAsset, projectFile, startDrag, toAgent } from "../../features/studio/transfers";
 import { Copy, Paperclip, X, FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
-import { NEW_SPRITE_FRAMES } from "../../features/studio/spriteFrames";
+import { gifSheet } from "../../features/studio/gif";
+import { dataUrl, fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
+import { gifResource, NEW_SPRITE_FRAMES } from "../../features/studio/spriteFrames";
 import { fs } from "../../services/workspace";
 import { importDest, importable, uniqueName } from "../../features/studio/importAssets";
 import { isDiscordDrag, dropDiscord } from "../../features/studio/discordDrop";
@@ -77,15 +79,16 @@ async function toBase64(f: File): Promise<string> {
   return btoa(bin);
 }
 
-const MAX_FILE = 256 * 1048576;
+const MAX_FILE = 10 * 1048576;
 
 /** Copies dropped folders/files into the project's art/ (or assets/) folder without overwriting anything. */
-async function importDropped(root: string, entries: FileSystemEntry[], onProgress: (done: number, total: number) => void) {
+async function importDropped(root: string, entries: FileSystemEntry[] | File[], onProgress: (done: number, total: number) => void) {
   const roots = { game: root, studio: null };
   const top = await fs.list(roots, "").then((l) => l.map((e) => e.name), () => [] as string[]);
   const dest = importDest(top);
   const inDest = await fs.list(roots, dest).then((l) => l.map((e) => e.name), () => [] as string[]);
-  const files = (await collect(entries)).filter((d) => importable(d.rel));
+  const picked = entries[0] instanceof File ? (entries as File[]).map((file) => ({ file, rel: file.name })) : await collect(entries as FileSystemEntry[]);
+  const files = picked.filter((d) => importable(d.rel));
   const renamed = new Map<string, string>();
   const taken = [...inDest];
   for (const e of entries) {
@@ -136,13 +139,16 @@ export function AssetBrowser({ root }: { root: string }) {
     if (isDiscordDrag(e)) return dropDiscord(e, root);
     // Entries must be taken synchronously, before any await.
     const entries = Array.from(e.dataTransfer.items).map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => !!x);
+    void importFiles(entries.length ? entries : Array.from(e.dataTransfer.files));
+  };
+  const importFiles = async (entries: FileSystemEntry[] | File[]) => {
     if (!entries.length || progress) return;
     setProgress({ done: 0, total: 0 });
-    void importDropped(root, entries, (done, total) => setProgress({ done, total }))
+    await importDropped(root, entries, (done, total) => setProgress({ done, total }))
       .then(async (r) => {
         await load(root);
         if (r.count) toast({ kind: "success", title: `${r.count} ${r.count === 1 ? "archivo añadido" : "archivos añadidos"} a ${r.dest}/`, detail: r.names.join(", ") });
-        if (r.skipped.length) toast({ kind: "error", title: `${r.skipped.length} archivos demasiado grandes (más de 256 MB) no se copiaron`, detail: r.skipped.slice(0, 5).join("\n") });
+        if (r.skipped.length) toast({ kind: "error", title: `${r.skipped.length} archivos demasiado grandes (más de 10 MB) no se copiaron`, detail: r.skipped.slice(0, 5).join("\n") });
         if (!r.count && !r.skipped.length) toast({ kind: "error", title: "No había archivos que importar" });
       }, (err) => toast({ kind: "error", title: "No se pudo importar", detail: String(err) }))
       .finally(() => setProgress(null));
@@ -155,6 +161,17 @@ export function AssetBrowser({ root }: { root: string }) {
     const base = from.path.replace(/\.[^.]+$/, "");
     const target = `${base}_frames.tres`;
     try {
+      if (/\.gif$/i.test(from.path)) {
+        const roots = { game: root, studio: null };
+        const sheet = gifSheet(await dataUrl(root, from.path));
+        const atlas = base + "_atlas.png";
+        const resource = gifResource(sheet, atlas);
+        await fs.writeBase64(roots, atlas, sheet.png.split(",")[1]!, "");
+        await fs.write(roots, target, resource, "");
+        await load(root);
+        useUi.getState().openDoc({ kind: "file", path: target });
+        return;
+      }
       await fs.write({ game: root, studio: null }, target, NEW_SPRITE_FRAMES);
       await load(root);
       useUi.getState().openDoc({ kind: "file", path: target });
@@ -170,7 +187,7 @@ export function AssetBrowser({ root }: { root: string }) {
       onDragEnter={(e) => { if (hasFiles(e)) { e.preventDefault(); setDragging(true); } }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
-      onDrop={onDrop}
+      onDrop={onDrop} onPaste={(e) => pasteFiles(e, importFiles)}
     >
       {(dragging || progress) && (
         <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-accent/70 bg-bg/75 backdrop-blur-sm">
@@ -200,7 +217,8 @@ export function AssetBrowser({ root }: { root: string }) {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-3">
-          <label className="flex h-7 w-64 items-center gap-2 rounded-md bg-bg px-2 focus-within:ring-1 focus-within:ring-accent">
+          <AttachButton accept={importFiles} disabled={!!progress} label="Importar archivos al juego" />
+          <label className="flex h-7 min-w-0 w-64 items-center gap-2 rounded-md bg-bg px-2 focus-within:ring-1 focus-within:ring-accent">
             <Search size={13} className="text-faint" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar assets" className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-faint" />
           </label>
@@ -258,7 +276,7 @@ export function AssetBrowser({ root }: { root: string }) {
                   </button>
                 ))}
               </div>
-              {IMAGE_KINDS.includes(sel.kind) && <button onClick={() => void newAnimation(sel)} className="h-8 rounded-md text-[12px] hover:bg-surface-2 bg-surface-2/60">Crear animación desde spritesheet</button>}
+              {IMAGE_KINDS.includes(sel.kind) && <button onClick={() => void newAnimation(sel)} className="h-8 rounded-md text-[12px] hover:bg-surface-2 bg-surface-2/60">{/\.gif$/i.test(sel.path) ? "Crear animación desde GIF" : "Crear animación desde spritesheet"}</button>}
               <button onClick={() => void openFile(root, sel.path)} className="flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] text-muted hover:bg-surface-2 hover:text-fg bg-surface-2/60"><ExternalLink size={12} /> Abrir con la app del sistema</button>
             </div>
             <div>

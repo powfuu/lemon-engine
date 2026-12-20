@@ -75,6 +75,10 @@ export const gitService = {
   commit: (repo: string, message: string) => invoke<void>("git_commit", { repo, message }),
   push: (repo: string) => invoke<string>("git_push", { repo }),
   pull,
+  pullRebase: async (repo: string) => {
+    try { return await invoke<string>("git_pull_rebase", { repo }); }
+    finally { notifyProjectChange(repo); }
+  },
 };
 
 export interface Branch {

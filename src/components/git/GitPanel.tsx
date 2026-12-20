@@ -1,3 +1,4 @@
+import { PullRebaseButton } from "../git/PullRebaseButton";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDown, ArrowUp, Check, Copy, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -34,6 +35,7 @@ const tone: Record<string, string> = { M: "text-warning", A: "text-success", U: 
 /** Git for one project: branch, staged/unstaged changes with diffs, commit, push/pull, history. */
 /** `full`: fills its container (Git tab) instead of the compact panel height. */
 export function GitPanel({ path, full = false }: { path: string; full?: boolean }) {
+  const rebasing = useGit((s) => s.rebasing === path);
   const status = useGit((g) => g.byPath[path]);
   const error = useGit((g) => g.errors[path]);
   const refresh = useGit((g) => g.refresh);
@@ -261,7 +263,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
-          disabled={!!busy}
+          disabled={!!busy || rebasing}
           title={status.behind > 0 ? `${status.behind} commit${status.behind === 1 ? "" : "s"} to pull from ${status.upstream}` : "Pull from upstream"}
           onClick={() => {
             const n = status.behind;
@@ -280,8 +282,9 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
           {busy === "pull" ? <Loader2 size={12} className="animate-spin" /> : <ArrowDown size={12} />} Pull
           {status.behind > 0 && <span className="font-mono text-[10.5px] opacity-70">{status.behind}</span>}
         </button>
+        <PullRebaseButton path={path} disabled={!!busy} />
         <button
-          disabled={!!busy}
+          disabled={!!busy || rebasing}
           title={!status.upstream ? `Publish ${status.branch} to origin` : status.ahead > 0 ? `${status.ahead} commit${status.ahead === 1 ? "" : "s"} to push to ${status.upstream}` : "Nothing to push"}
           onClick={() => void push()}
           className={cn(
@@ -358,7 +361,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               className="w-full resize-none rounded-md bg-bg px-2.5 py-2 text-[12.5px] text-fg outline-none placeholder:text-faint focus:ring-1 focus:ring-fg/30"
             />
             <button
-              disabled={!message.trim() || (status.files.length === 0 && !mergeMsg) || conflicts.length > 0 || !!busy}
+              disabled={rebasing || !message.trim() || (status.files.length === 0 && !mergeMsg) || conflicts.length > 0 || !!busy}
               onClick={commit}
               className="mt-2 flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-fg text-[12.5px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface disabled:text-faint"
             >

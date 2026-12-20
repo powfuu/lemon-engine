@@ -147,7 +147,7 @@ fn is_binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(8192)].contains(&0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fs_list(roots: Roots, path: String) -> Result<Vec<Entry>, String> {
     let dir = resolve(&roots, &path)?;
     let (studio, rel) = split(&path);
@@ -185,7 +185,7 @@ fn walk(dir: &Path, rel: &str, f: &mut dyn FnMut(&Path, String) -> bool) -> bool
     true
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fs_tree(roots: Roots, path: String, max: usize) -> Result<Vec<String>, String> {
     let dir = resolve(&roots, &path)?;
     let (studio, rel) = split(&path);
@@ -197,7 +197,7 @@ pub fn fs_tree(roots: Roots, path: String, max: usize) -> Result<Vec<String>, St
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fs_read(roots: Roots, path: String) -> Result<ReadResult, String> {
     let t = resolve(&roots, &path)?;
     let md = std::fs::metadata(&t).map_err(|_| format!("No existe: {path}"))?;
@@ -318,7 +318,7 @@ pub fn fs_delete(roots: Roots, path: String, expect_version: Option<String>) -> 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fs_search(roots: Roots, path: String, query: String, max: usize) -> Result<Vec<Hit>, String> {
     let dir = resolve(&roots, &path)?;
     let (studio, rel) = split(&path);
@@ -350,7 +350,7 @@ pub fn fs_search(roots: Roots, path: String, query: String, max: usize) -> Resul
     Ok(hits)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fs_read_base64(roots: Roots, path: String) -> Result<String, String> {
     use base64::Engine;
     let t = resolve(&roots, &path)?;

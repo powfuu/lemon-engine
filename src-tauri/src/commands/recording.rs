@@ -1,5 +1,5 @@
 //! Game video capture: the Godot bridge saves frames while recording; on stop they become a looping
-//! H.264 MP4 (30 fps, up to 1280 px wide; pastes into Discord/Slack/Finder) copied to the clipboard as a file.
+//! H.264 MP4 (40 fps, 1280 × 720; pastes into Discord/Slack/Finder) copied to the clipboard as a file.
 
 use crate::godot::native::{self, GodotNative};
 use serde::Serialize;
@@ -8,10 +8,16 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::State;
 
-pub const FPS: u16 = 30;
+pub const FPS: u16 = 40;
 const MAX_W: u32 = 1280;
 
-type Job = (PathBuf, Instant, std::sync::Arc<std::sync::atomic::AtomicBool>, std::thread::JoinHandle<Result<Mp4Encoder, String>>);
+struct Job {
+    dir: PathBuf,
+    started: Instant,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    worker: std::thread::JoinHandle<Result<Mp4Encoder, String>>,
+    web_index: Option<usize>,
+}
 
 #[derive(Default)]
 pub struct Recording(Mutex<Option<Job>>);
@@ -28,7 +34,7 @@ pub struct Recorded {
 /// Frame PNGs (f00000.png, f00001.png, …) in order.
 fn frames(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png" || x == "rgba")).collect())
+        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png" || x == "rgba" || x == "rgb" || x == "jpg")).collect())
         .unwrap_or_default();
     v.sort();
     v
@@ -71,6 +77,7 @@ pub struct Mp4Encoder {
     eh: usize,
     sps: Option<Vec<u8>>,
     pps: Option<Vec<u8>>,
+    last: Option<openh264::formats::YUVBuffer>,
     samples: Vec<(Vec<u8>, bool)>,
 }
 
@@ -79,14 +86,13 @@ impl Mp4Encoder {
         use openh264::encoder::{Encoder, EncoderConfig};
         let (ew, eh) = (w as usize & !1, h as usize & !1); // 4:2:0 needs even sizes
         let bitrate = ((ew * eh) as f64 * fps as f64 * 0.18).clamp(1.5e6, 8e6) as u32; // ≈5 Mbps at 720p30
-        let cfg = EncoderConfig::new().set_bitrate_bps(bitrate).max_frame_rate(fps as f32);
+        let cfg = EncoderConfig::new().set_bitrate_bps(bitrate).max_frame_rate(fps as f32).enable_skip_frame(false).set_multiple_thread_idc(2);
         let enc = Encoder::with_api_config(openh264::OpenH264API::from_source(), cfg).map_err(|e| e.to_string())?;
-        Ok(Self { enc, w, h, ew, eh, sps: None, pps: None, samples: Vec::new() })
+        Ok(Self { enc, w, h, ew, eh, sps: None, pps: None, last: None, samples: Vec::new() })
     }
 
     /// Encodes one RGBA frame; frames of another size are ignored.
     pub fn push(&mut self, fw: u16, fh: u16, rgba: Vec<u8>) -> Result<(), String> {
-        use openh264::encoder::FrameType;
         use openh264::formats::{RgbaSliceU8, YUVBuffer};
         if (fw, fh) != (self.w, self.h) {
             return Ok(());
@@ -94,7 +100,13 @@ impl Mp4Encoder {
         let (ew, eh, w) = (self.ew, self.eh, self.w as usize);
         let px = if (ew, eh) == (w, self.h as usize) { rgba } else { (0..eh).flat_map(|y| rgba[y * w * 4..y * w * 4 + ew * 4].to_vec()).collect() };
         let yuv = YUVBuffer::from_rgb_source(RgbaSliceU8::new(&px, (ew, eh)));
-        let bs = self.enc.encode(&yuv).map_err(|e| e.to_string())?;
+        self.last = Some(yuv);
+        self.emit()
+    }
+
+    fn emit(&mut self) -> Result<(), String> {
+        use openh264::encoder::FrameType;
+        let bs = self.enc.encode(self.last.as_ref().ok_or("Sin imagen")?).map_err(|e| e.to_string())?;
         let key = matches!(bs.frame_type(), FrameType::IDR | FrameType::I);
         let mut sample = Vec::new();
         for nal in openh264::nal_units(&bs.to_vec()) {
@@ -113,6 +125,28 @@ impl Mp4Encoder {
             self.samples.push((sample, key));
         }
         Ok(())
+    }
+
+    // Fill missed capture slots using the previous YUV buffer. Re-encode rather
+    // than duplicating H.264 packets, which would break inter-frame references.
+    fn pad_to(&mut self, count: usize) -> Result<(), String> {
+        if count > 65 * FPS as usize { return Err("Duración de vídeo fuera de rango".into()); }
+        while self.last.is_some() && self.frames() < count {
+            let before = self.frames();
+            self.emit()?;
+            if self.frames() == before { return Err("El codificador omitió un fotograma".into()); }
+        }
+        Ok(())
+    }
+
+    fn push_rgb(&mut self, rgb: &[u8], tick: usize) -> Result<(), String> {
+        use openh264::formats::{RgbSliceU8, YUVBuffer};
+        if rgb.len() != 1280 * 720 * 3 { return Err("Fotograma incompleto".into()); }
+        if tick < self.frames() { return Ok(()); }
+        self.pad_to(tick)?;
+        let yuv = self.last.get_or_insert_with(|| YUVBuffer::new(1280, 720));
+        yuv.read_rgb8(RgbSliceU8::new(rgb, (1280, 720)));
+        self.emit()
     }
 
     pub fn frames(&self) -> usize {
@@ -166,22 +200,32 @@ fn stream_encode(dir: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBoo
         let list = frames(&dir);
         let mut progressed = false;
         for p in list {
-            let idx: usize = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.get(1..6)).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
+            let idx: usize = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix('f')?.split('_').next()).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
             if idx < next {
                 let _ = std::fs::remove_file(&p);
                 continue;
             }
-            if idx != next {
+            if idx == usize::MAX { return Err("Índice de vídeo no válido".into()); }
+            if idx != next && idle_since.elapsed() < Duration::from_millis(150) {
                 break; // a worker is still writing an earlier frame
             }
-            if let Ok((w, h, px)) = read_rgba(&p) {
+            if matches!(p.extension().and_then(|v| v.to_str()), Some("rgb" | "jpg")) {
+                let tick = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.split_once('_'))
+                    .and_then(|(_, n)| n.parse::<usize>().ok()).ok_or("Tiempo de vídeo no válido")?;
+                let data = std::fs::read(&p).map_err(|e| e.to_string())?;
+                let rgb = if p.extension().unwrap() == "jpg" {
+                    jpeg_decoder::Decoder::new(data.as_slice()).decode().map_err(|e| e.to_string())?
+                } else { data };
+                if enc.is_none() { enc = Some(Mp4Encoder::new(1280, 720, fps)?); }
+                enc.as_mut().unwrap().push_rgb(&rgb, tick)?;
+            } else if let Ok((w, h, px)) = read_rgba(&p) {
                 if enc.is_none() {
                     enc = Some(Mp4Encoder::new(w, h, fps)?);
                 }
                 enc.as_mut().unwrap().push(w, h, px)?;
             }
             let _ = std::fs::remove_file(&p);
-            next += 1;
+            next = idx + 1;
             progressed = true;
         }
         if progressed {
@@ -217,31 +261,79 @@ fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn godot_record_start(rec: State<Recording>, godot: State<GodotNative>) -> Result<(), String> {
+pub fn godot_record_start(rec: State<Recording>, godot: State<GodotNative>, web: bool) -> Result<(), String> {
+    let mut slot = rec.0.lock().unwrap();
+    if slot.is_some() { return Err("Ya hay una grabación activa".into()); }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let dir = std::env::temp_dir().join(format!("lemon-rec-{stamp}"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    native::send(&godot, &serde_json::json!({ "cmd": "record", "on": true, "dir": dir.to_string_lossy(), "fps": FPS, "max_w": MAX_W }))?;
+    if !web {
+        native::send(&godot, &serde_json::json!({ "cmd": "record", "on": true, "dir": dir.to_string_lossy(), "fps": FPS, "max_w": MAX_W }))?;
+    }
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (d2, s2) = (dir.clone(), stop.clone());
     let worker = std::thread::spawn(move || stream_encode(d2, s2, FPS as u32));
-    *rec.0.lock().unwrap() = Some((dir, Instant::now(), stop, worker));
+    *slot = Some(Job { dir, started: Instant::now(), stop, worker, web_index: web.then_some(0) });
     Ok(())
 }
 
-/// Stops, builds the GIF and copies it to the clipboard. The GIF stays in the temp folder (the paste needs it).
+fn web_png(bytes: &[u8], max: u32) -> Result<(), String> {
+    if bytes.len() > 64 * 1024 * 1024 { return Err("Captura demasiado grande".into()); }
+    let decoder = png::Decoder::new(bytes).read_info().map_err(|e| e.to_string())?;
+    let (w, h) = decoder.info().size();
+    if w < 2 || h < 2 || w > max || h > max { return Err("Dimensiones de captura no válidas".into()); }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn godot_web_frame(rec: State<Recording>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Se esperaba un PNG".into()) };
+    if bytes.len() > 5 * 1024 * 1024 { return Err("Fotograma demasiado grande".into()); }
+    let mut decoder = jpeg_decoder::Decoder::new(bytes.as_slice());
+    decoder.read_info().map_err(|e| e.to_string())?;
+    let info = decoder.info().ok_or("JPEG no válido")?;
+    if (info.width, info.height, info.pixel_format) != (1280, 720, jpeg_decoder::PixelFormat::RGB24) {
+        return Err("Se esperaba un fotograma JPEG de 1280 × 720".into());
+    }
+    let mut slot = rec.0.lock().unwrap();
+    let job = slot.as_mut().ok_or("Grabación finalizada")?;
+    let index = job.web_index.as_mut().ok_or("No hay una grabación web")?;
+    let elapsed = (job.started.elapsed().as_secs_f64() * FPS as f64) as usize;
+    let tick = request.headers().get("x-lemon-tick").and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok()).unwrap_or(elapsed).min(elapsed);
+    let temp = job.dir.join("web.part");
+    std::fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(temp, job.dir.join(format!("f{index:08}_{tick}.jpg"))).map_err(|e| e.to_string())?;
+    *index += 1;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn godot_web_screenshot(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Se esperaba un PNG".into()) };
+    web_png(bytes, 8192)?;
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let file = dir.path().join("captura.png");
+        std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        super::godot::copy_image(&file)
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Finish the MP4 and leave it available for pasting.
 #[tauri::command]
 pub async fn godot_record_stop(rec: State<'_, Recording>, godot: State<'_, GodotNative>) -> Result<Recorded, String> {
-    let (dir, started, stop, worker) = rec.0.lock().unwrap().take().ok_or("No se está grabando")?;
-    let _ = native::send(&godot, &serde_json::json!({ "cmd": "record", "on": false }));
+    let Job { dir, started, stop, worker, web_index } = rec.0.lock().unwrap().take().ok_or("No se está grabando")?;
+    if web_index.is_none() { let _ = native::send(&godot, &serde_json::json!({ "cmd": "record", "on": false })); }
     let seconds = started.elapsed().as_secs_f64();
     tauri::async_runtime::spawn_blocking(move || {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         let enc = worker.join().map_err(|_| "El codificador falló".to_string())?;
         let _ = std::fs::remove_dir_all(&dir);
-        let enc = enc?;
-        // Real frame rate (the game may not reach the target): the clip plays at true speed.
-        let fps = ((enc.frames() as f64 / seconds.max(0.1)).round() as u32).clamp(1, 60);
+        let mut enc = enc?;
+        let fps = FPS as u32;
+        enc.pad_to((seconds.min(60.0) * fps as f64).round() as usize)?;
         let out = dir.with_file_name(format!("{}.mp4", dir.file_name().unwrap().to_string_lossy().replace("lemon-rec", "Lemon-grabacion")));
         let n = enc.finish(fps, &out)?;
         copy_file_to_clipboard(&out)?;
@@ -254,6 +346,39 @@ pub async fn godot_record_stop(rec: State<'_, Recording>, godot: State<'_, Godot
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_png_frames_become_mp4() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = include_bytes!("../../icons/64x64.png");
+        assert!(web_png(png, MAX_W).is_ok());
+        assert!(web_png(png, 32).is_err());
+        assert!(web_png(b"invalid", MAX_W).is_err());
+        for i in 0..3 {
+            std::fs::write(dir.path().join(format!("f{i:05}.png")), png).unwrap();
+        }
+        let out = dir.path().join("web.mp4");
+        assert_eq!(encode_mp4(&frames(dir.path()), 30, &out).unwrap(), 3);
+        assert!(out.metadata().unwrap().len() > 0);
+    }
+
+    #[test]
+    fn recording_preserves_720p40_and_elapsed_time_after_drops() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("clip.mp4");
+        let mut enc = Mp4Encoder::new(1280, 720, FPS as u32).unwrap();
+        let rgb = vec![80; 1280 * 720 * 3];
+        enc.push_rgb(&rgb, 0).unwrap();
+        enc.push_rgb(&rgb, 3).unwrap();
+        enc.pad_to(6).unwrap();
+        assert_eq!(enc.finish(FPS as u32, &out).unwrap(), 6);
+        let file = std::fs::File::open(out).unwrap();
+        let size = file.metadata().unwrap().len();
+        let reader = mp4::Mp4Reader::read_header(std::io::BufReader::new(file), size).unwrap();
+        let track = reader.tracks().values().next().unwrap();
+        assert_eq!((track.width(), track.height(), track.sample_count()), (1280, 720, 6));
+        assert!((track.frame_rate() - 40.0).abs() < 0.1);
+    }
 
     // lemon-record-AC-2
     #[test]

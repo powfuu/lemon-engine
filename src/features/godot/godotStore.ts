@@ -52,7 +52,20 @@ let nativeRun = 0;
 /** Called by the panel on every bounds sync; used for (re)starts. */
 export const rememberBounds = (b: NativeBounds) => { lastBounds = b; };
 
-const pushLog = (lines: string[]) => useGodot.setState((s) => ({ log: [...s.log, ...lines].slice(-500) }));
+let logTimer: number | undefined;
+let buffered: string[] = [];
+function flushLog() {
+  window.clearTimeout(logTimer);
+  logTimer = undefined;
+  const lines = buffered;
+  buffered = [];
+  if (lines.length) useGodot.setState((s) => ({ log: [...s.log, ...lines].slice(-500) }));
+}
+function pushLog(lines: string[]) {
+  buffered.push(...lines.slice(-500));
+  if (buffered.length > 1000) buffered = buffered.slice(-500);
+  logTimer ??= window.setTimeout(flushLog, 100);
+}
 let listening = false;
 
 export const useGodot = create<GodotState>()(
@@ -134,12 +147,14 @@ export const useGodot = create<GodotState>()(
               pushLog(e.data.split(/\r?\n/).filter(Boolean));
               if (e.data.includes("[LemonPending]")) set({ pendingChange: e.data.split("[LemonPending]")[1]?.trim() });
               if (/Failed to load script|Failed loading scene/.test(e.data) && !e.data.includes("[LemonPending]")) {
+                flushLog();
                 set({ message: get().log.slice(-12).join("\n"), status: "error" });
               }
             }
             else {
               exited = true;
               pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
+              flushLog();
               const failed = e.data.code !== 0;
               set({ status: failed ? "error" : "idle", ptyId: undefined, message: failed ? get().log.slice(-15).join("\n") : undefined });
             }
@@ -209,6 +224,7 @@ async function ensureListener() {
 
 type Patch = { type: "lemon-patch"; path: string; source: string };
 let webFrame: Window | null = null;
+export const gameFrame = () => webFrame;
 const waiting = new Map<string, Patch>();
 export function setGameFrame(frame: Window | null) {
   webFrame = frame;

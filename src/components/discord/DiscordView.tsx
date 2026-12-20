@@ -1,12 +1,11 @@
+import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { prepareUploads, type Upload } from "../../features/studio/attachments";
-import { dropZone, startDrag, type Transfer } from "../../features/studio/transfers";
+import { dropZone, local, toAgent, startDrag, type Transfer } from "../../features/studio/transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { X, Hash, Loader2, RefreshCw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
-import { ensureThread } from "../../features/chat/activeThread";
-import { useChats } from "../../features/chat/chatStore";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { DiscordMedia, getDataUrl } from "./DiscordMedia";
@@ -14,13 +13,12 @@ import { DiscordSetup } from "./DiscordSetup";
 
 
 async function sendToAgent(channel: string, m: DMessage) {
-  const chats = useChats.getState();
-  const threadId = ensureThread();
-  if (!threadId) return toast({ kind: "info", title: "Abre un proyecto primero" });
-  const images = (await Promise.allSettled(m.attachments.filter((a) => a.isImage).map((a) => getDataUrl(a.url)))).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  // Only the reference + attached images: the user writes the request themselves.
-  chats.addToComposer(threadId, `[Discord #${channel}] `, images);
-  toast({ kind: "success", title: "Añadido al chat" });
+  try {
+    await toAgent([{ name: channel, image: false, text: `[Discord #${channel}] `, read: async () => "" },
+      ...m.attachments.map((a) => ({ name: a.filename, size: a.size, image: a.isImage, read: () => getDataUrl(a.url) }))]);
+  } catch (e) {
+    toast({ kind: "error", title: "No se pudo adjuntar", detail: String(e) });
+  }
 }
 
 export function DiscordView({ channelId, compact = false }: { channelId: string; compact?: boolean }) {
@@ -98,7 +96,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
           className="flex shrink-0 items-center gap-2 rounded-md bg-surface px-2 py-1 text-xs hover:text-error"
           onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))}>{file.name}<X size={12} /></button>)}
       </div>}
-      <DiscordComposer key={channelId} files={files} pending={pending} sending={sending} setSending={setSending} channelId={channelId} channel={channel} onSent={() => {
+      <DiscordComposer addFiles={(files) => attach(files.map(local))} key={channelId} files={files} pending={pending} sending={sending} setSending={setSending} channelId={channelId} channel={channel} onSent={() => {
         setFiles([]);
         requestAnimationFrame(() => history.current?.scrollTo({ top: history.current.scrollHeight }));
       }} />
@@ -106,7 +104,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
   );
 }
 
-function DiscordComposer({ channelId, channel, onSent, files, pending, sending, setSending }: { files: Upload[]; pending: boolean; sending: boolean; setSending: (value: boolean) => void; channelId: string; channel: string; onSent: () => void }) {
+function DiscordComposer({ addFiles, channelId, channel, onSent, files, pending, sending, setSending }: { addFiles: (files: File[]) => Promise<void>; files: Upload[]; pending: boolean; sending: boolean; setSending: (value: boolean) => void; channelId: string; channel: string; onSent: () => void }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -138,7 +136,8 @@ function DiscordComposer({ channelId, channel, onSent, files, pending, sending, 
     <form className="shrink-0 border-t border-line-soft px-3 py-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       {error && <p role="alert" className="mb-1 text-[12px] text-error">{error}</p>}
       <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5 transition-colors focus-within:border-accent/60">
-        <textarea ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={2000}
+        <AttachButton accept={addFiles} disabled={sending || pending} />
+        <textarea onPaste={(e) => pasteFiles(e, addFiles)} ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={2000}
           readOnly={sending} aria-label={`Mensaje para #${channel}`} placeholder={`Mensaje en #${channel} como bot…`}
           className="min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13px] leading-5 text-fg outline-none placeholder:text-faint"
           onKeyDown={(e) => {

@@ -6,7 +6,7 @@ import { ensureThread } from "../chat/activeThread";
 import { dataUrl, loadImage, type Asset } from "./assets";
 import { fs } from "../../services/workspace";
 
-import { MAX_IMAGES, prepareAgent, type Transfer } from "./attachments";
+import { MAX_IMAGES, prepareUploads, prepareAgent, type Transfer } from "./attachments";
 export type { Transfer } from "./attachments";
 
 const type = "application/x-lemon-media";
@@ -37,7 +37,8 @@ export function imageDrag(src: string, name = "imagen." + (src.match(/^data:imag
   return { draggable: true, onDragStart: (e: DragEvent) => startDrag(e, { name, image: true, read: async () => src }), onDragEnd: endDrag };
 }
 
-function local(file: File): Transfer {
+export function local(file: File): Transfer {
+  if (/\.gif$/i.test(file.name) && file.type !== "image/gif") file = new File([file], file.name, { type: "image/gif" });
   return { name: file.name, size: file.size, image: file.type.startsWith("image/"),
     read: () => new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -75,14 +76,27 @@ export function dropZone(accept: (items: Transfer[]) => Promise<void>) {
 
 export async function toAgent(items: Transfer[], id = ensureThread()) {
   if (!id) throw new Error("Abre un proyecto primero");
-  const { text, images } = await prepareAgent(items, useChats.getState().drafts[id]?.images.length ?? 0);
+  const root = useChats.getState().threads[id]?.projectId;
+  if (!root) throw new Error("Abre un proyecto primero");
+  const staged: Transfer[] = [];
+  for (const item of items) {
+    if (item.path || item.text || (item.image && !/\.gif$/i.test(item.name))) {
+      staged.push(item);
+      continue;
+    }
+    const [upload] = await prepareUploads([item], 0);
+    const name = item.name.split(/[\\/]/).pop()!.replace(/[^\p{L}\p{N} ()._-]/gu, "_");
+    const path = ".godot/lemon-attachments/" + crypto.randomUUID() + "-" + name;
+    await fs.writeBase64({ game: root, studio: null }, path, upload!.base64, "");
+    staged.push({ ...item, path, read: async () => (item.image ? "data:image/gif;base64," : "data:application/octet-stream;base64,") + upload!.base64 });
+  }
+  const { text, images } = await prepareAgent(staged, useChats.getState().drafts[id]?.images.length ?? 0);
   // Recheck after asynchronous reads in case the draft changed during the drop.
   const chats = useChats.getState();
   if (!chats.threads[id]) throw new Error("La conversación ya no existe");
   if ((chats.drafts[id]?.images.length ?? 0) + images.length > MAX_IMAGES) throw new Error("Máximo 4 imágenes por mensaje");
   chats.addToComposer(id, text, images);
   useUi.getState().set({ viewportMax: false });
-  toast({ kind: "success", title: "Añadido al borrador del agente", detail: items.map((item) => item.name).join(", ") });
 }
 
 async function png(root: string, path: string) {

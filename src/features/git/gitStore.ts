@@ -5,6 +5,7 @@ import { isTauri } from "../../lib/platform";
 
 /** path → status (null = not a git repo). Missing key = not checked yet. */
 interface GitState {
+  rebasing: string | null;
   byPath: Record<string, GitStatus | null>;
   errors: Record<string, string | undefined>;
   refresh: (path: string) => Promise<void>;
@@ -15,6 +16,7 @@ const fetching = new Set<string>();
 const lastFetch = new Map<string, number>();
 
 export const useGit = create<GitState>()((set) => ({
+  rebasing: null,
   byPath: {},
   errors: {},
   async refresh(path) {

@@ -6,7 +6,7 @@ import { explainError } from "../../features/chat/errors";
 import { useUi } from "../../stores/uiStore";
 import { cn } from "../../lib/cn";
 import { projectName } from "../../features/library/libraryStore";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { memo, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { findAgent } from "../../features/agents/seed";
 import { useChats, type ChatMessage, type Turn } from "../../features/chat/chatStore";
 import { highlight } from "../../lib/syntax";
@@ -143,6 +143,10 @@ function blocks(messages: ChatMessage[]): Block[] {
   return out;
 }
 
+const StableMessage = memo(Message);
+const StableFooter = memo(TurnFooter);
+const StableTools = memo(ToolGroup, (a, b) => a.items.length === b.items.length && a.items.every((item, i) => item === b.items[i]));
+
 function Message({ m }: { m: ChatMessage }) {
   switch (m.kind) {
     case "user":
@@ -256,8 +260,8 @@ export function ChatView({ id }: { id: ID }) {
             const turn = tid && lastOfTurn.get(tid) === lastId ? turnById.get(tid) : undefined;
             return (
               <Fragment key={lastId}>
-                {b.kind === "tools" ? <ToolGroup items={b.items} /> : <Message m={b.m} />}
-                {turn && <TurnFooter threadId={id} turn={turn} />}
+                {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} />}
+                {turn && <StableFooter threadId={id} turn={turn} />}
               </Fragment>
             );
           })}

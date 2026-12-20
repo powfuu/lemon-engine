@@ -1,3 +1,5 @@
+import { useShallow } from "zustand/react/shallow";
+import { PullRebaseButton } from "../git/PullRebaseButton";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { useChats } from "../../features/chat/chatStore";
@@ -61,10 +63,11 @@ function HSplit({ height, onChange }: { height: number; onChange: (h: number) =>
 }
 
 function Toolbar({ path }: { path: string }) {
-  const g = useGodot();
+  const g = useGodot(useShallow(({ mode, status, reload, setMode, stop }) => ({ mode, status, reload, setMode, stop })));
   const thread = useUi((s) => s.activeThread[path]);
   const editable = useChats((s) => !!thread && !!s.allowDesign[thread]);
   const leftOpen = useUi((s) => s.leftOpen);
+  const rebasing = useGit((s) => s.rebasing === path);
   const status = useGit((s) => s.byPath[path]);
   const [busy, setBusy] = useState<string>();
   const run = (label: string, fn: () => Promise<unknown>) => async () => {
@@ -104,8 +107,9 @@ function Toolbar({ path }: { path: string }) {
       {status && (
         <>
           <ToolButton icon={<GitBranch size={13} />} label={status.branch ?? "git"} onClick={() => useUi.getState().set({ bottomOpen: true, bottomTab: "git" })} />
-          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull · ${status.behind} pendiente${status.behind === 1 ? "" : "s"}` : "Pull"} disabled={!!busy} onClick={run("Pull", () => gitService.pull(path))} />
-          <ToolButton icon={<ArrowUpFromLine size={13} />} label={status.ahead ? `Push ${status.ahead}` : "Push"} disabled={!!busy} onClick={run("Push", () => gitService.push(path))} />
+          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull · ${status.behind} pendiente${status.behind === 1 ? "" : "s"}` : "Pull"} disabled={!!busy || rebasing} onClick={run("Pull", () => gitService.pull(path))} />
+          <PullRebaseButton path={path} disabled={!!busy} />
+          <ToolButton icon={<ArrowUpFromLine size={13} />} label={status.ahead ? `Push ${status.ahead}` : "Push"} disabled={!!busy || rebasing} onClick={run("Push", () => gitService.push(path))} />
           <div className="mx-1 h-5 w-px bg-line" />
         </>
       )}
@@ -231,7 +235,7 @@ function ConsoleView() {
   const log = useGodot((s) => s.log);
   const lines = log.map((l) => l.trimEnd()).filter(Boolean);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [lines.length]);
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [log]);
   const tone = (l: string) => (/error|no se encontr|failed|fall[oó]/i.test(l) ? "text-error" : /warn|aviso/i.test(l) ? "text-warning" : "text-fg-2");
   return (
     <div className="absolute inset-0 flex flex-col">
@@ -315,7 +319,7 @@ function BottomDock({ path }: { path: string }) {
 }
 
 function StatusBar({ path }: { path: string }) {
-  const g = useGodot();
+  const g = useGodot(useShallow(({ mode, status, reload, setMode, stop }) => ({ mode, status, reload, setMode, stop })));
   const status = useGit((s) => s.byPath[path]);
   const STATUS = { idle: "Off", exporting: "Cargando", running: "Live", error: "Error" } as const;
   return (

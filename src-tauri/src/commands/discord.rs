@@ -165,7 +165,9 @@ fn upload_form(files: Vec<Upload>, body: String) -> Result<reqwest::multipart::F
         if !within_cap(bytes.len()) {
             return Err("El adjunto supera 10 MB".into());
         }
+        let gif = bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a");
         let part = Part::bytes(bytes).file_name(file.name);
+        let part = if gif { part.mime_str("image/gif").map_err(|e| e.to_string())? } else { part };
         form = form.part(format!("files[{i}]"), part);
     }
     Ok(form)

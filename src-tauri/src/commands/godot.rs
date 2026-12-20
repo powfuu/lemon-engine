@@ -174,7 +174,7 @@ pub async fn godot_screenshot_clipboard(state: State<'_, GodotNative>) -> Result
     .map_err(|e| e.to_string())?
 }
 
-fn copy_image(path: &std::path::Path) -> Result<(), String> {
+pub(super) fn copy_image(path: &std::path::Path) -> Result<(), String> {
     let p = path.to_string_lossy().replace('"', "");
     #[cfg(target_os = "macos")]
     let out = crate::process::command("osascript").args(["-e", &format!("set the clipboard to (read (POSIX file \"{p}\") as «class PNGf»)")]).output();

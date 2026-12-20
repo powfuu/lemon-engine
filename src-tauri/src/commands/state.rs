@@ -10,8 +10,10 @@ pub fn state_load(app: AppHandle, key: String) -> Result<Option<String>, String>
 }
 
 #[tauri::command]
-pub fn state_save(app: AppHandle, key: String, value: String) -> Result<(), String> {
-    crate::persistence::save(&dir(&app)?, &key, &value)
+pub async fn state_save(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let folder = dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || crate::persistence::save(&folder, &key, &value))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -148,6 +148,15 @@ pub fn push(repo: &str) -> Result<String, String> {
     }
 }
 
+pub fn pull_rebase(repo: &str) -> Result<String, String> {
+    let output = git(repo, &["pull", "--rebase", "--autostash"])?;
+    // Git can exit successfully even if restoring the autostash conflicted.
+    if !git(repo, &["ls-files", "--unmerged"])?.is_empty() {
+        return Err("Conflictos al restaurar los cambios locales. Revisa Git y el stash antes de continuar.".into());
+    }
+    Ok(output)
+}
+
 pub fn pull(repo: &str) -> Result<String, String> {
     git(repo, &["pull", "--ff-only"])
 }
@@ -155,6 +164,38 @@ pub fn pull(repo: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pull_rebase_keeps_local_commits_and_uncommitted_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().to_str().unwrap();
+        git(base, &["init", "-q", "-b", "main", "friend"]).unwrap();
+        let friend = dir.path().join("friend");
+        let remote = friend.to_str().unwrap();
+        let setup = |repo: &str| {
+            git(repo, &["config", "user.email", "test@example.com"]).unwrap();
+            git(repo, &["config", "user.name", "Test"]).unwrap();
+            git(repo, &["config", "commit.gpgsign", "false"]).unwrap();
+        };
+        setup(remote);
+        std::fs::write(friend.join("work"), "base").unwrap();
+        git(remote, &["add", "work"]).unwrap();
+        commit(remote, "base").unwrap();
+        git(base, &["clone", "-q", "friend", "mine"]).unwrap();
+        let mine = dir.path().join("mine");
+        let repo = mine.to_str().unwrap();
+        setup(repo);
+        for (root, file) in [(&friend, "remote"), (&mine, "local")] {
+            std::fs::write(root.join(file), file).unwrap();
+            git(root.to_str().unwrap(), &["add", file]).unwrap();
+            commit(root.to_str().unwrap(), file).unwrap();
+        }
+        std::fs::write(mine.join("work"), "pending").unwrap();
+        pull_rebase(repo).unwrap();
+        assert_eq!(std::fs::read_to_string(mine.join("work")).unwrap(), "pending");
+        assert!(mine.join("remote").is_file() && mine.join("local").is_file());
+        assert_eq!(git(repo, &["log", "-2", "--format=%s"]).unwrap(), "local\nremote\n");
+    }
 
     #[test]
     fn end_to_end_in_temp_repo() {

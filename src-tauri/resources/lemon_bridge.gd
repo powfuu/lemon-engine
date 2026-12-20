@@ -6,9 +6,12 @@ var udp := PacketPeerUDP.new()
 var forwarded := false
 # Recording: raw frames written into rec_dir every 1/rec_fps s (Lemon Engine encodes them to MP4 live).
 var rec_dir := ""
-var rec_fps := 30.0
-var rec_max_w := 1280
-var rec_acc := 0.0
+var rec_fps := 40.0
+var rec_view: SubViewport
+var rec_started := 0
+var rec_tick := -1
+var rec_tasks: Array[int] = []
+var rec_files: Array[String] = []
 var rec_n := 0
 
 # The preview host supplies changes only to this private game copy.
@@ -18,7 +21,11 @@ const PATCH_DIR := "res://.godot/lemon-live"
 
 func _web_patch(args: Array) -> void:
 	if args.size() == 1 and args[0] is String:
-		_apply_patch(args[0])
+		if args[0] == "capture":
+			await RenderingServer.frame_post_draw
+			JavaScriptBridge.get_interface("window").lemonDrawn()
+		else:
+			_apply_patch(args[0])
 
 func _poll_changes(delta: float) -> void:
 	_hot_timer += delta
@@ -105,11 +112,15 @@ func _ready() -> void:
 
 func _process(d: float) -> void:
 	_poll_changes(d)
-	if rec_dir != "":
-		rec_acc += d
-		if rec_acc >= 1.0 / rec_fps:
-			rec_acc = fmod(rec_acc, 1.0 / rec_fps)
-			_grab()
+	for task in rec_tasks.duplicate():
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			rec_tasks.erase(task)
+	if rec_dir != "" and rec_tasks.size() < 2:
+		var tick := floori((Time.get_ticks_usec() - rec_started) * rec_fps / 1000000.0)
+		if tick > rec_tick:
+			rec_tick = tick
+			_grab(rec_dir, tick)
 	while udp.get_available_packet_count() > 0:
 		var m = JSON.parse_string(udp.get_packet().get_string_from_utf8())
 		if typeof(m) != TYPE_DICTIONARY:
@@ -145,20 +156,38 @@ func _command(m: Dictionary) -> void:
 				if dir == "" or dir.find("..") >= 0:
 					return
 				DirAccess.make_dir_recursive_absolute(dir)
-				rec_fps = clampf(float(m.get("fps", 30)), 1.0, 60.0)
-				rec_max_w = int(m.get("max_w", 960))
-				rec_acc = 0.0
+				rec_fps = clampf(float(m.get("fps", 40)), 1.0, 60.0)
+				rec_started = Time.get_ticks_usec()
+				rec_tick = -1
 				rec_n = 0
+				rec_files.clear()
 				rec_dir = dir
+				if rec_view == null:
+					rec_view = SubViewport.new()
+					rec_view.size = Vector2i(1280, 720)
+					rec_view.disable_3d = true
+					rec_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+					var rect := TextureRect.new()
+					rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					rect.texture = get_viewport().get_texture()
+					rect.size = Vector2(rec_view.size)
+					rec_view.add_child(rect)
+					add_child(rec_view)
 			else:
 				rec_dir = ""
+				if rec_view != null:
+					rec_view.queue_free()
+					rec_view = null
 		"screenshot":
 			# "tmp": absolute temp file chosen by Lemon Engine (copied to the clipboard, then deleted).
 			var tmp := str(m.get("tmp", ""))
 			var path := tmp if tmp.ends_with(".png") and tmp.find("..") < 0 else ProjectSettings.globalize_path("res://" + str(m.get("path", "screenshots/captura.png")).replace("..", ""))
 			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png(path)
+			var tmp_path := path + ".part.png"
+			if get_viewport().get_texture().get_image().save_png(tmp_path) == OK:
+				DirAccess.rename_absolute(tmp_path, path)
 
 func _physics_process(_d: float) -> void:
 	if stepping:
@@ -198,25 +227,32 @@ func _inject(e: Dictionary) -> void:
 			mm.global_position = mm.position
 			Input.parse_input_event(mm)
 
-# One recording frame. Only the GPU readback happens on the game thread; scaling and writing raw
-# RGBA bytes run on worker threads so the game keeps its frame rate while recording.
-func _grab() -> void:
-	var img := get_viewport().get_texture().get_image()
+# Scale on the GPU. Never wait for disk writes on the render thread.
+func _grab(dir: String, tick: int) -> void:
+	# Bound raw disk use if the encoder falls behind.
+	if rec_files.size() >= 12:
+		if FileAccess.file_exists(rec_files[0]):
+			return
+		rec_files.pop_front()
+	rec_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if dir != rec_dir or rec_view == null:
+		return
+	var img := rec_view.get_texture().get_image()
 	if img == null or img.is_empty():
 		return
-	var n := rec_n
+	var task := WorkerThreadPool.add_task(_write_frame.bind(img, dir, rec_n, tick))
+	rec_files.append(dir.path_join("f%08d_%d.rgb" % [rec_n, tick]))
+	rec_tasks.append(task)
 	rec_n += 1
-	WorkerThreadPool.add_task(_write_frame.bind(img, rec_dir, n, rec_max_w))
 
-static func _write_frame(img: Image, dir: String, n: int, max_w: int) -> void:
-	if img.get_width() > max_w:
-		img.resize(max_w, int(img.get_height() * float(max_w) / img.get_width()), Image.INTERPOLATE_BILINEAR)
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
-	var tmp := dir.path_join("f%05d.part" % n)
+static func _write_frame(img: Image, dir: String, n: int, tick: int) -> void:
+	if img.get_format() != Image.FORMAT_RGB8:
+		img.convert(Image.FORMAT_RGB8)
+	var tmp := dir.path_join("f%08d.part" % n)
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_buffer(img.get_data())
 	f.close()
-	DirAccess.rename_absolute(tmp, dir.path_join("f%05d_%dx%d.rgba" % [n, img.get_width(), img.get_height()]))
+	DirAccess.rename_absolute(tmp, dir.path_join("f%08d_%d.rgb" % [n, tick]))

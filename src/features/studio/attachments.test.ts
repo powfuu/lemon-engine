@@ -23,3 +23,9 @@ test("Discord stages bytes with the original name and rejects incomplete drops",
   await assert.rejects(prepareUploads([{ ...image, size: MAX_BYTES + 1 }], 0), /10 MB/);
   await assert.rejects(prepareUploads([image, { ...image, read: async () => "" }], 0), /vacío/);
 });
+
+test("GIF bytes are preserved by Discord and the agent draft", async () => {
+  const gif = { name: "walk.gif", image: true, read: async () => "data:image/gif;base64,R0lGODlh" };
+  assert.deepEqual(await prepareUploads([gif], 0), [{ name: "walk.gif", base64: "R0lGODlh" }]);
+  assert.deepEqual((await prepareAgent([gif], 0)).images, [await gif.read()]);
+});

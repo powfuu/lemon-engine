@@ -15,7 +15,7 @@ import { useAssets } from "../../features/studio/assets";
 import { useSettings } from "../../stores/settingsStore";
 import { command as godotCommand } from "../../features/godot/viewport";
 import { parseQuery, rank, type Scope } from "../../features/palette/match";
-import { toast } from "../../stores/toastStore";
+import { screenshot } from "../../features/godot/capture";
 import { useOverlay } from "../../lib/useOverlay";
 import { modKey } from "../../lib/platform";
 import { cn } from "../../lib/cn";
@@ -37,7 +37,7 @@ function actions(close: () => void): Item[] {
       { id: "play", group: "Acciones", icon: <Play size={14} />, label: "Jugar / recargar", run: run(() => g.reload()) },
       { id: "stop", group: "Acciones", icon: <Square size={13} />, label: "Detener juego", run: run(() => g.stop()) },
       { id: "pause", group: "Acciones", icon: <Pause size={14} />, label: "Pausar / reanudar juego", run: run(() => invoke("godot_command", { command: godotCommand("pause") })) },
-      { id: "shot", group: "Acciones", icon: <Camera size={14} />, label: "Copiar captura del juego", run: run(() => invoke("godot_screenshot_clipboard").then(() => toast({ kind: "success", title: "Captura copiada al portapapeles" }), (e) => toast({ kind: "error", title: "No se pudo copiar la captura", detail: String(e) }))) },
+      { id: "shot", group: "Acciones", icon: <Camera size={14} />, label: "Copiar captura del juego", run: run(() => void screenshot()) },
       { id: "full", group: "Acciones", icon: <Maximize2 size={14} />, label: "Pantalla completa del juego", keys: `${modKey}↵`, run: run(() => ui.set({ viewportMax: !useUi.getState().viewportMax })) },
       { id: "m-web", group: "Acciones", icon: <Globe size={14} />, label: "Modo Web", run: run(() => g.setMode("web")) },
       { id: "m-win", group: "Acciones", icon: <AppWindow size={14} />, label: "Modo Ventana", run: run(() => g.setMode("native")) },

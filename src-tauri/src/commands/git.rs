@@ -46,6 +46,11 @@ pub async fn git_push(repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn git_pull_rebase(repo: String) -> Result<String, String> {
+    run(move || git::pull_rebase(&repo)).await
+}
+
+#[tauri::command]
 pub async fn git_pull(repo: String) -> Result<String, String> {
     run(move || git::pull(&repo)).await
 }

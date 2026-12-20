@@ -288,3 +288,11 @@ export function layoutSprites(mask: Uint8Array, w: number, h: number): SpriteLay
     }).filter((r) => r.length),
   };
 }
+
+export function gifResource(sheet: { regions: Region[]; delays: number[] }, path: string) {
+  if (/["\\\r\n]/.test(path)) throw new Error("Renombra el GIF para usarlo en Godot");
+  const doc = parseSpriteFrames(NEW_SPRITE_FRAMES);
+  const anim = addSheetAnimation(doc, "default", "res://" + path, sheet.regions, 100);
+  anim.frames.forEach((f, i) => { f.duration = sheet.delays[i]! / 10; });
+  return writeSpriteFrames(NEW_SPRITE_FRAMES, doc);
+}

@@ -1,26 +1,17 @@
-import { MAX_BYTES, MAX_IMAGES } from "../../features/studio/attachments";
-import { imageDrag } from "../../features/studio/transfers";
+import { AttachButton, pasteFiles } from "../ui/AttachButton";
+import { imageDrag, local, toAgent } from "../../features/studio/transfers";
 import { ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
-import { useRef, type ClipboardEvent } from "react";
+import { useRef } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
 import { useSettings } from "../../stores/settingsStore";
 import { CodexModelPicker, ModelPicker } from "./ModelPickers";
 import { historyStep } from "../../features/chat/history";
 import { useChats, type Draft } from "../../features/chat/chatStore";
-import { toast } from "../../stores/toastStore";
 import { Select } from "../ui/Select";
 
 
 const EMPTY: Draft = { text: "", images: [] };
-
-const toDataUrl = (f: File) =>
-  new Promise<string>((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result));
-    r.onerror = () => rej(r.error);
-    r.readAsDataURL(f);
-  });
 
 export function Composer({ threadId }: { threadId: string }) {
   const draft = useChats((s) => s.drafts[threadId]) ?? EMPTY;
@@ -36,22 +27,7 @@ export function Composer({ threadId }: { threadId: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const { setDraft, setAgent, send, stop, unqueue } = useChats.getState();
 
-  const addFiles = async (files: File[]) => {
-    const imgs = files.filter((f) => f.type.startsWith("image/"));
-    if (!imgs.length) return;
-    const ok = imgs.filter((f) => f.size <= MAX_BYTES);
-    if (ok.length < imgs.length) toast({ kind: "error", title: "Imagen demasiado grande (máx. 10 MB)" });
-    const cur = useChats.getState().drafts[threadId] ?? EMPTY;
-    const urls = await Promise.all(ok.slice(0, MAX_IMAGES - cur.images.length).map(toDataUrl));
-    setDraft(threadId, { ...cur, images: [...cur.images, ...urls] });
-  };
-  const onPaste = (e: ClipboardEvent) => {
-    const files = [...e.clipboardData.files];
-    if (files.some((f) => f.type.startsWith("image/"))) {
-      e.preventDefault();
-      void addFiles(files);
-    }
-  };
+  const addFiles = (files: File[]) => toAgent(files.map(local), threadId);
   const submit = () => void send(threadId, draft.text, draft.images);
   const hasText = draft.text.trim().length > 0 || draft.images.length > 0;
   const canSend = hasText;
@@ -97,7 +73,7 @@ export function Composer({ threadId }: { threadId: string }) {
           aria-label="Mensaje para el asistente"
           placeholder={busy ? "Escribe el siguiente mensaje: se enviará cuando termine (Enter para poner en cola)" : "Describe qué quieres hacer en el juego (Enter envía · Shift+Enter nueva línea · ↑ mensajes anteriores)"}
           onChange={(e) => { hist.current = { index: -1, draft: "" }; setDraft(threadId, { ...draft, text: e.target.value }); }}
-          onPaste={onPaste}
+          onPaste={(e) => pasteFiles(e, addFiles)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && canSend) {
               e.preventDefault();
@@ -122,6 +98,7 @@ export function Composer({ threadId }: { threadId: string }) {
           className="block w-full resize-none bg-transparent px-3 pt-3 text-[13px] text-fg outline-none placeholder:text-faint disabled:opacity-60"
         />
         <div className="flex items-center gap-1.5 px-2 pb-2">
+          <AttachButton accept={addFiles} />
           <Select
             ariaLabel="Tipo de tarea"
             value={agentId}
