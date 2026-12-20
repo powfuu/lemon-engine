@@ -1,7 +1,7 @@
 import type { CodexStatus } from "../../services/codex";
 
 export type Engine = "api" | "codex";
-export interface RunChoice { engine: Engine; model: string; effort?: string }
+export interface RunChoice { engine: Engine; model: string; effort?: string; fast?: boolean }
 const standard = ["low", "medium", "high"];
 
 function apiLevels(model: string) {
@@ -19,6 +19,9 @@ export function effortOptions(engine: Engine, model: string, agent: string, stat
   const fallback = engine === "codex" ? [status?.defaultEffort, meta?.default].find((v) => v && (!meta || levels.includes(v))) : undefined;
   const selected = saved?.[key];
   const value = selected && levels.includes(selected) ? selected : "";
+  const speedKey = key + "/speed";
+  const canFast = engine === "codex" ? !!meta?.fast : levels.length > 0 && /^(astra|gpt-[56])/i.test(model);
   const choice: RunChoice = { engine, model: resolved, effort: value || fallback || undefined };
-  return { key, levels, value, fallback, choice };
+  if (canFast) choice.fast = saved?.[speedKey] === "fast";
+  return { speedKey, canFast, key, levels, value, fallback, choice };
 }

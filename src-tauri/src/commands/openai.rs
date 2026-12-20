@@ -16,6 +16,7 @@ pub struct ChatRequest {
     thread_id: String,
     model: String,
     effort: Option<String>,
+    fast: Option<bool>,
     instructions: String,
     input: Value,
     previous_response_id: Option<String>,
@@ -105,6 +106,7 @@ fn is_cancelled(c: &Cancels, thread: &str) -> bool {
 
 fn build_body(req: &ChatRequest) -> Value {
     let mut b = json!({"model": req.model, "instructions": req.instructions, "input": req.input, "stream": true, "store": true});
+    if let Some(fast) = req.fast { b["service_tier"] = json!(if fast { "priority" } else { "default" }); }
     if let Some(level) = &req.effort { b["reasoning"] = json!({"effort": level}); }
     if let Some(p) = &req.previous_response_id {
         b["previous_response_id"] = json!(p);
@@ -316,6 +318,7 @@ mod tests {
     fn body_omits_empty_tools_and_sets_format() {
         let mut req = ChatRequest {
             effort: None,
+            fast: None,
             thread_id: "t".into(),
             model: "m".into(),
             instructions: "i".into(),
@@ -329,6 +332,9 @@ mod tests {
         assert_eq!(b["text"]["format"]["type"], "json_schema");
         assert_eq!(b["stream"], true);
         assert!(b.get("reasoning").is_none());
+        assert!(b.get("service_tier").is_none());
+        req.fast = Some(true);
+        assert_eq!(build_body(&req)["service_tier"], "priority");
         req.effort = Some("high".into());
         assert_eq!(build_body(&req)["reasoning"]["effort"], "high");
     }

@@ -158,7 +158,7 @@ function Message({ m }: { m: ChatMessage }) {
             </div>
           )}
           <p className="selectable whitespace-pre-wrap break-words">{m.text}</p>
-          {m.choice && <div className="mt-1 text-right text-[11px] text-muted">{m.choice.model || "Codex"} · Effort {m.choice.effort ?? "Auto"}</div>}
+          {m.choice && <div className="mt-1 text-right text-[11px] text-muted">{m.choice.model || "Codex"} · Effort {m.choice.effort ?? "Auto"}{m.choice.fast && " · ⚡ Rápida"}</div>}
         </motion.div>
       );
     case "assistant":

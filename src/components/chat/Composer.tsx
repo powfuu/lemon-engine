@@ -2,7 +2,7 @@ import { effortOptions } from "../../features/chat/effort";
 import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { imageDrag, local, toAgent } from "../../features/studio/transfers";
-import { ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
+import { Gauge, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
 import { useRef } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
@@ -47,7 +47,7 @@ export function Composer({ threadId }: { threadId: string }) {
             <div key={q.id} className="group flex items-center gap-2 rounded-xl bg-surface/70 px-3 py-2 text-[12.5px] text-fg-2">
               <span className="font-mono text-[10.5px] text-faint">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate">{q.text || `${q.images.length} imagen(es)`}</span>
-              <span className="shrink-0 text-xs text-muted">{q.choice.effort ?? "Auto"}</span>
+              <span className="shrink-0 text-xs text-muted">{q.choice.fast && "⚡ "}{q.choice.effort ?? "Auto"}</span>
               {q.images.length > 0 && <span className="text-[11px] text-faint">+{q.images.length} img</span>}
               <button type="button" title="Editar" onClick={() => unqueue(threadId, q.id, true)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-fg group-hover:opacity-100"><Pencil size={12} /></button>
               <button type="button" title="Quitar de la cola" onClick={() => unqueue(threadId, q.id)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-error group-hover:opacity-100"><X size={12} /></button>
@@ -55,7 +55,7 @@ export function Composer({ threadId }: { threadId: string }) {
           ))}
         </div>
       )}
-      <div className="rounded-[20px] bg-surface transition-colors focus-within:bg-surface-2/70">
+      <div className="lemon-composer rounded-[18px] bg-surface transition-colors focus-within:bg-surface-2/70">
         {draft.images.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {draft.images.map((u, i) => (
@@ -76,9 +76,10 @@ export function Composer({ threadId }: { threadId: string }) {
         <textarea
           ref={ref}
           value={draft.text}
-          rows={3}
+          rows={2}
           aria-label="Mensaje para el asistente"
-          placeholder={busy ? "Escribe el siguiente mensaje: se enviará cuando termine (Enter para poner en cola)" : "Describe qué quieres hacer en el juego (Enter envía · Shift+Enter nueva línea · ↑ mensajes anteriores)"}
+          placeholder={busy ? "Escribe otro mensaje para la cola…" : "Describe qué quieres hacer en el juego…"}
+          aria-description="Enter para enviar, Mayús y Enter para una nueva línea, flecha arriba para ver mensajes anteriores"
           onChange={(e) => { hist.current = { index: -1, draft: "" }; setDraft(threadId, { ...draft, text: e.target.value }); }}
           onPaste={(e) => pasteFiles(e, addFiles)}
           onKeyDown={(e) => {
@@ -102,20 +103,9 @@ export function Composer({ threadId }: { threadId: string }) {
               requestAnimationFrame(() => { const t = ref.current; if (t) t.setSelectionRange(t.value.length, t.value.length); });
             }
           }}
-          className="block w-full resize-none bg-transparent px-3 pt-3 text-[13px] text-fg outline-none placeholder:text-faint disabled:opacity-60"
+          className="block w-full resize-none bg-transparent px-3.5 pt-3 text-[13px] text-fg outline-none placeholder:text-faint disabled:opacity-60"
         />
-        <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
-          <div className="flex w-full items-center gap-1">
-            {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <span className="text-[11px] text-muted">Effort</span>
-              <Select ariaLabel="Esfuerzo de razonamiento" value={effort.value}
-                disabled={!effort.levels.length}
-                options={[{ value: "", label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
-                  ...effort.levels.map((value) => ({ value, label: value }))]}
-                onChange={(v) => useChats.getState().setEffort(threadId, effort.key, v)} />
-            </div>
-          </div>
+        <div className="composer-bar">
           <AttachButton accept={addFiles} />
           <Select
             ariaLabel="Tipo de tarea"
@@ -123,9 +113,25 @@ export function Composer({ threadId }: { threadId: string }) {
             disabled={busy}
             options={ASSISTANTS.map((a) => ({ value: a.id, label: a.name }))}
             onChange={(v) => setAgent(threadId, v)}
-            className="min-w-0 max-w-32 flex-1"
+            className="composer-agent"
           />
-          <div className="ml-auto" />
+          <div className="composer-model">
+            {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
+              <Select className="composer-effort" ariaLabel="Esfuerzo de razonamiento" value={effort.value}
+                disabled={!effort.levels.length}
+                options={[{ value: "", icon: <Gauge size={14} />, label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
+                  ...effort.levels.map((value) => ({ value, label: value, icon: <Gauge size={14} /> }))]}
+                onChange={(v) => useChats.getState().setEffort(threadId, effort.key, v)} />
+          </div>
+          <button type="button" disabled={!effort.canFast} aria-pressed={!!effort.choice.fast}
+            aria-label={effort.choice.fast ? "Velocidad rápida" : "Velocidad estándar"}
+            title={!effort.canFast ? "Modo rápido no disponible para este modelo" : effort.choice.fast ? "Volver a velocidad estándar" : "Activar modo rápido · Mayor consumo de cuota o coste"}
+            onClick={() => useChats.getState().setEffort(threadId, effort.speedKey, effort.choice.fast ? "default" : "fast")}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:bg-surface-2 aria-pressed:bg-amber-400/10 aria-pressed:text-amber-400 disabled:opacity-40">
+            <Zap size={14} fill={effort.choice.fast ? "currentColor" : "none"} />
+            <span className="composer-speed">{effort.choice.fast ? "Rápida" : "Estándar"}</span>
+          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
           {busy && (
             <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">
               <Square size={11} fill="currentColor" />
@@ -136,6 +142,7 @@ export function Composer({ threadId }: { threadId: string }) {
               {busy ? <ListPlus size={14} /> : <ArrowUp size={14} />}
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

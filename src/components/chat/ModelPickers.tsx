@@ -14,7 +14,7 @@ export function CodexModelPicker() {
   return (
     <Select
       ariaLabel="Modelo de Codex"
-      className="w-40"
+      className="composer-model-name"
       value={value}
       options={[{ value: "", label: def }, ...(status?.models ?? []).map((m) => ({ value: m, label: `Codex · ${m}` }))]}
       onChange={(v) => useSettings.getState().set("codexModel", v)}
@@ -30,7 +30,7 @@ export function ModelPicker({ role, current }: { role: Parameters<typeof modelOp
   return (
     <Select
       ariaLabel="Modelo"
-      className="w-36"
+      className="composer-model-name"
       value={current}
       options={list.map((id) => ({ value: id, label: id }))}
       onChange={(v) => { const s = useSettings.getState(); s.set("models", { ...s.models, [role]: v }); }}

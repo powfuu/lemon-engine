@@ -42,6 +42,7 @@ pub struct CodexRunArgs {
     pub images: Vec<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub fast: Option<bool>,
     /// Codex thread to continue (None = new conversation).
     pub session: Option<String>,
 }
@@ -149,6 +150,7 @@ pub fn parse_models(cache: &str) -> Vec<String> {
 
 #[derive(Serialize)]
 pub struct ModelEffort {
+    fast: bool,
     levels: Vec<String>,
     default: Option<String>,
 }
@@ -160,7 +162,9 @@ fn model_efforts(cache: &str) -> HashMap<String, ModelEffort> {
         let levels = m["supported_reasoning_levels"].as_array()?.iter()
             .filter_map(|l| l["effort"].as_str().or_else(|| l.as_str()))
             .map(String::from).collect();
-        Some((slug.into(), ModelEffort { levels, default: m["default_reasoning_level"].as_str().map(String::from) }))
+        let fast = m["additional_speed_tiers"].as_array().into_iter().flatten().any(|v| v == "fast") ||
+            m["service_tiers"].as_array().into_iter().flatten().any(|v| matches!(v["id"].as_str(), Some("fast" | "priority")));
+        Some((slug.into(), ModelEffort { fast, levels, default: m["default_reasoning_level"].as_str().map(String::from) }))
     }).collect()
 }
 
@@ -326,6 +330,10 @@ pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
     if let Some(m) = a.model.as_ref().filter(|m| !m.is_empty()) {
         v.extend(["-m".into(), m.clone()]);
     }
+    if let Some(fast) = a.fast {
+        let tier = if fast { "fast" } else { "default" };
+        v.extend(["-c".into(), format!("service_tier=\"{tier}\"")]);
+    }
     if let Some(level) = &a.effort {
         v.extend(["-c".into(), format!("model_reasoning_effort={}", serde_json::json!(level))]);
     }
@@ -446,7 +454,7 @@ mod tests {
         let lines = Arc::new(Mutex::new(Vec::<String>::new()));
         let l2 = lines.clone();
         let sink = move |l: String| l2.lock().unwrap().push(l);
-        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, session: None };
+        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, fast: None, session: None };
         let exit = run_codex(&bin, &runs, &a, &sink).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
         assert!(dir.join("scripts/hola.gd").is_file(), "Codex escribió dentro del proyecto");
@@ -473,6 +481,7 @@ mod tests {
             images: vec![],
             model: Some("gpt-6.3-astra".into()),
             effort: None,
+            fast: None,
             session: session.map(String::from),
         }
     }
@@ -498,6 +507,10 @@ mod tests {
         for session in [None, Some("abc")] {
             let mut a = args(session);
             assert!(!build_args(&a, &[]).join(" ").contains("model_reasoning_effort"));
+            a.fast = Some(true);
+            assert!(build_args(&a, &[]).join(" ").contains(r#"-c service_tier="fast""#));
+            a.fast = Some(false);
+            assert!(build_args(&a, &[]).join(" ").contains(r#"-c service_tier="default""#));
             a.effort = Some("xhigh".into());
             assert!(build_args(&a, &[]).join(" ").contains(r#"-c model_reasoning_effort="xhigh""#));
         }

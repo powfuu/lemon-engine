@@ -137,3 +137,40 @@ body {
   --code-add: #1a7f37; --code-del: #cf222e; --code-hunk: #0969da; --code-gutter: #8c959f;
 }
 .lemon-drop { outline: 2px dashed var(--color-accent); outline-offset: -4px; background-color: color-mix(in srgb, var(--color-accent) 6%, transparent); }
+
+/* The chat dock resizes independently of the editor window. */
+.lemon-composer { container-type: inline-size; }
+.composer-bar, .composer-model {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.composer-bar { padding: 6px 8px 8px; }
+.composer-bar button[aria-haspopup="listbox"] {
+  background: transparent;
+  padding-inline: 6px;
+  gap: 4px;
+  color: var(--color-fg-2);
+}
+.composer-bar button[aria-haspopup="listbox"]:is(:hover, [aria-expanded="true"]) {
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+}
+.composer-agent { max-width: 100px; flex-shrink: 0; }
+.composer-model-name { max-width: 220px; }
+.composer-effort { flex-shrink: 0; }
+.composer-effort > svg:first-child { color: var(--color-muted); }
+.composer-speed { display: none; }
+@container (min-width: 590px) {
+  .composer-speed { display: inline; }
+}
+@container (max-width: 459px) {
+  .composer-bar { flex-wrap: wrap; row-gap: 4px; }
+  .composer-model { order: -1; flex-basis: 100%; }
+  .composer-model-name { max-width: none; }
+  .composer-speed { display: inline; }
+}
+@container (max-width: 320px) {
+  .composer-speed { display: none; }
+}

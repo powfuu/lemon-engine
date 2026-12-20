@@ -183,7 +183,7 @@ export const useChats = create<ChatState>()(
         const model = choice.model || null;
         let failed = false;
         const exit = await codex.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, session: th().codexSession ?? null },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null },
           (line) => {
             for (const op of codexOps(line, roots.game!)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, codexSession: op.id }));
@@ -255,7 +255,7 @@ export const useChats = create<ChatState>()(
             }
           };
           const res = await openai.chat(
-            { threadId, model, effort: choice.effort, instructions, input, previousResponseId: prev ?? null, tools: TOOL_DEFS },
+            { threadId, model, effort: choice.effort, fast: choice.fast, instructions, input, previousResponseId: prev ?? null, tools: TOOL_DEFS },
             (d) => {
               pendingText += d;
               timer ??= window.setTimeout(flushText, 50);
