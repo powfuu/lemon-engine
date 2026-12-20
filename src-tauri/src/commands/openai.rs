@@ -15,6 +15,7 @@ pub struct Cancels(Mutex<HashSet<String>>);
 pub struct ChatRequest {
     thread_id: String,
     model: String,
+    effort: Option<String>,
     instructions: String,
     input: Value,
     previous_response_id: Option<String>,
@@ -104,6 +105,7 @@ fn is_cancelled(c: &Cancels, thread: &str) -> bool {
 
 fn build_body(req: &ChatRequest) -> Value {
     let mut b = json!({"model": req.model, "instructions": req.instructions, "input": req.input, "stream": true, "store": true});
+    if let Some(level) = &req.effort { b["reasoning"] = json!({"effort": level}); }
     if let Some(p) = &req.previous_response_id {
         b["previous_response_id"] = json!(p);
     }
@@ -312,7 +314,8 @@ mod tests {
     // lemon-motor-app-AC-openai
     #[test]
     fn body_omits_empty_tools_and_sets_format() {
-        let req = ChatRequest {
+        let mut req = ChatRequest {
+            effort: None,
             thread_id: "t".into(),
             model: "m".into(),
             instructions: "i".into(),
@@ -325,6 +328,9 @@ mod tests {
         assert!(b.get("tools").is_none() && b.get("previous_response_id").is_none());
         assert_eq!(b["text"]["format"]["type"], "json_schema");
         assert_eq!(b["stream"], true);
+        assert!(b.get("reasoning").is_none());
+        req.effort = Some("high".into());
+        assert_eq!(build_body(&req)["reasoning"]["effort"], "high");
     }
 
     // lemon-motor-app-AC-openai

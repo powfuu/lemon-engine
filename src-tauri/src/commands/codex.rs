@@ -26,6 +26,8 @@ pub struct CodexStatus {
     pub models: Vec<String>,
     /// Model set in ~/.codex/config.toml, if any.
     pub default_model: Option<String>,
+    pub default_effort: Option<String>,
+    pub efforts: HashMap<String, ModelEffort>,
 }
 
 #[derive(Deserialize)]
@@ -39,6 +41,7 @@ pub struct CodexRunArgs {
     #[serde(default)]
     pub images: Vec<String>,
     pub model: Option<String>,
+    pub effort: Option<String>,
     /// Codex thread to continue (None = new conversation).
     pub session: Option<String>,
 }
@@ -144,13 +147,34 @@ pub fn parse_models(cache: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `model = "..."` from config.toml.
-fn default_model(cfg: &str) -> Option<String> {
-    cfg.lines().find_map(|l| {
-        let l = l.trim();
-        let rest = l.strip_prefix("model")?.trim_start().strip_prefix('=')?.trim();
-        Some(rest.trim_matches('"').to_string()).filter(|s| !s.is_empty())
+#[derive(Serialize)]
+pub struct ModelEffort {
+    levels: Vec<String>,
+    default: Option<String>,
+}
+
+fn model_efforts(cache: &str) -> HashMap<String, ModelEffort> {
+    let Ok(data) = serde_json::from_str::<serde_json::Value>(cache) else { return HashMap::new() };
+    data["models"].as_array().into_iter().flatten().filter_map(|m| {
+        let slug = m["slug"].as_str().or_else(|| m["id"].as_str())?;
+        let levels = m["supported_reasoning_levels"].as_array()?.iter()
+            .filter_map(|l| l["effort"].as_str().or_else(|| l.as_str()))
+            .map(String::from).collect();
+        Some((slug.into(), ModelEffort { levels, default: m["default_reasoning_level"].as_str().map(String::from) }))
+    }).collect()
+}
+
+fn config_value(cfg: &str, key: &str) -> Option<String> {
+    cfg.lines().map(str::trim).take_while(|l| !l.starts_with('[')).find_map(|l| {
+        let (name, value) = l.split_once('=')?;
+        if name.trim() != key { return None; }
+        let value = value.split('#').next()?.trim().trim_matches(['"', '\'']);
+        (!value.is_empty()).then(|| value.to_string())
     })
+}
+
+fn default_model(cfg: &str) -> Option<String> {
+    config_value(cfg, "model")
 }
 
 fn run_out(bin: &Path, args: &[&str]) -> Option<String> {
@@ -162,14 +186,18 @@ fn run_out(bin: &Path, args: &[&str]) -> Option<String> {
 pub async fn codex_status() -> Result<CodexStatus, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let Some(bin) = find_codex() else {
-            return CodexStatus { path: None, version: None, login: "none".into(), models: vec![], default_model: None };
+            return CodexStatus { path: None, version: None, login: "none".into(), models: vec![], default_model: None, default_effort: None, efforts: HashMap::new() };
         };
         let version = run_out(&bin, &["--version"]).map(|s| s.trim().replace("codex-cli ", ""));
         let login = run_out(&bin, &["login", "status"]).map_or("none", |o| parse_login(&o)).to_string();
         let ch = codex_home();
-        let models = ch.as_ref().and_then(|h| std::fs::read_to_string(h.join("models_cache.json")).ok()).map(|c| parse_models(&c)).unwrap_or_default();
-        let default_model = ch.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok()).and_then(|c| default_model(&c));
-        CodexStatus { path: Some(bin.to_string_lossy().into()), version, login, models, default_model }
+        let cache = ch.as_ref().and_then(|h| std::fs::read_to_string(h.join("models_cache.json")).ok()).unwrap_or_default();
+        let models = parse_models(&cache);
+        let efforts = model_efforts(&cache);
+        let cfg = ch.and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok()).unwrap_or_default();
+        let default_model = default_model(&cfg);
+        let default_effort = config_value(&cfg, "model_reasoning_effort");
+        CodexStatus { path: Some(bin.to_string_lossy().into()), version, login, models, default_model, default_effort, efforts }
     })
     .await
     .map_err(|e| e.to_string())
@@ -298,6 +326,9 @@ pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
     if let Some(m) = a.model.as_ref().filter(|m| !m.is_empty()) {
         v.extend(["-m".into(), m.clone()]);
     }
+    if let Some(level) = &a.effort {
+        v.extend(["-c".into(), format!("model_reasoning_effort={}", serde_json::json!(level))]);
+    }
     for i in images {
         v.extend(["-i".into(), i.to_string_lossy().into()]);
     }
@@ -415,7 +446,7 @@ mod tests {
         let lines = Arc::new(Mutex::new(Vec::<String>::new()));
         let l2 = lines.clone();
         let sink = move |l: String| l2.lock().unwrap().push(l);
-        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, session: None };
+        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, session: None };
         let exit = run_codex(&bin, &runs, &a, &sink).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
         assert!(dir.join("scripts/hola.gd").is_file(), "Codex escribió dentro del proyecto");
@@ -441,6 +472,7 @@ mod tests {
             prompt: "hola".into(),
             images: vec![],
             model: Some("gpt-6.3-astra".into()),
+            effort: None,
             session: session.map(String::from),
         }
     }
@@ -461,6 +493,20 @@ mod tests {
     }
 
     // lemon-codex-AC-1
+    #[test]
+    fn effort_is_explicit_only_when_selected() {
+        for session in [None, Some("abc")] {
+            let mut a = args(session);
+            assert!(!build_args(&a, &[]).join(" ").contains("model_reasoning_effort"));
+            a.effort = Some("xhigh".into());
+            assert!(build_args(&a, &[]).join(" ").contains(r#"-c model_reasoning_effort="xhigh""#));
+        }
+        let cache = r#"{"models":[{"slug":"m","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}"#;
+        assert_eq!(model_efforts(cache)["m"].levels, ["low", "high"]);
+        assert_eq!(config_value("model_reasoning_effort = 'high' # test", "model_reasoning_effort").as_deref(), Some("high"));
+        assert_eq!(config_value("[profiles.test]\nmodel_reasoning_effort='low'", "model_reasoning_effort"), None);
+    }
+
     #[test]
     fn resume_args_continue_the_session() {
         let v = build_args(&args(Some("01abc")), &[]);

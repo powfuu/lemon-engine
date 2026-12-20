@@ -1,3 +1,5 @@
+import { effortOptions } from "../../features/chat/effort";
+import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { imageDrag, local, toAgent } from "../../features/studio/transfers";
 import { ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
@@ -21,6 +23,10 @@ export function Composer({ threadId }: { threadId: string }) {
   const engine = useSettings((s) => s.engine);
   const models = useSettings((s) => s.models);
   const agent = findAgent(agentId);
+  const codexModel = useSettings((s) => s.codexModel);
+  const status = useCodexStatus((s) => s.status);
+  const saved = useChats((s) => s.threads[threadId]?.efforts);
+  const effort = effortOptions(engine, engine === "codex" ? codexModel : resolveModel(agent, models), agentId, status, saved);
   // Your earlier messages in this conversation (oldest → newest) for ↑/↓ recall.
   const past = useChats((s) => s.threads[threadId]?.messages)?.flatMap((m) => (m.kind === "user" && m.text.trim() ? [m.text] : [])) ?? [];
   const hist = useRef({ index: -1, draft: "" });
@@ -41,6 +47,7 @@ export function Composer({ threadId }: { threadId: string }) {
             <div key={q.id} className="group flex items-center gap-2 rounded-xl bg-surface/70 px-3 py-2 text-[12.5px] text-fg-2">
               <span className="font-mono text-[10.5px] text-faint">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate">{q.text || `${q.images.length} imagen(es)`}</span>
+              <span className="shrink-0 text-xs text-muted">{q.choice.effort ?? "Auto"}</span>
               {q.images.length > 0 && <span className="text-[11px] text-faint">+{q.images.length} img</span>}
               <button type="button" title="Editar" onClick={() => unqueue(threadId, q.id, true)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-fg group-hover:opacity-100"><Pencil size={12} /></button>
               <button type="button" title="Quitar de la cola" onClick={() => unqueue(threadId, q.id)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-error group-hover:opacity-100"><X size={12} /></button>
@@ -97,7 +104,18 @@ export function Composer({ threadId }: { threadId: string }) {
           }}
           className="block w-full resize-none bg-transparent px-3 pt-3 text-[13px] text-fg outline-none placeholder:text-faint disabled:opacity-60"
         />
-        <div className="flex items-center gap-1.5 px-2 pb-2">
+        <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
+          <div className="flex w-full items-center gap-1">
+            {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <span className="text-[11px] text-muted">Effort</span>
+              <Select ariaLabel="Esfuerzo de razonamiento" value={effort.value}
+                disabled={!effort.levels.length}
+                options={[{ value: "", label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
+                  ...effort.levels.map((value) => ({ value, label: value }))]}
+                onChange={(v) => useChats.getState().setEffort(threadId, effort.key, v)} />
+            </div>
+          </div>
           <AttachButton accept={addFiles} />
           <Select
             ariaLabel="Tipo de tarea"
@@ -107,7 +125,6 @@ export function Composer({ threadId }: { threadId: string }) {
             onChange={(v) => setAgent(threadId, v)}
             className="min-w-0 max-w-32 flex-1"
           />
-          {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
           <div className="ml-auto" />
           {busy && (
             <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">

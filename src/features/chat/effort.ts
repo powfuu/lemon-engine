@@ -1,0 +1,24 @@
+import type { CodexStatus } from "../../services/codex";
+
+export type Engine = "api" | "codex";
+export interface RunChoice { engine: Engine; model: string; effort?: string }
+const standard = ["low", "medium", "high"];
+
+function apiLevels(model: string) {
+  if (/pro|chat-latest|deep-research|image|audio|realtime/i.test(model)) return [];
+  if (/^(astra|gpt-6(?:[.-]|$)|gpt-5\.[2-9])/i.test(model)) return [...standard, "xhigh"];
+  if (/^(gpt-5|o[134])/.test(model)) return standard;
+  return [];
+}
+
+export function effortOptions(engine: Engine, model: string, agent: string, status: CodexStatus | null, saved?: Record<string, string>) {
+  const resolved = engine === "codex" ? model || status?.defaultModel || "" : model;
+  const key = JSON.stringify([engine, resolved, agent]);
+  const meta = engine === "codex" ? status?.efforts[resolved] : undefined;
+  const levels = engine === "api" ? apiLevels(model) : meta?.levels ?? (status ? standard : []);
+  const fallback = engine === "codex" ? [status?.defaultEffort, meta?.default].find((v) => v && (!meta || levels.includes(v))) : undefined;
+  const selected = saved?.[key];
+  const value = selected && levels.includes(selected) ? selected : "";
+  const choice: RunChoice = { engine, model: resolved, effort: value || fallback || undefined };
+  return { key, levels, value, fallback, choice };
+}

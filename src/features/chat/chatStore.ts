@@ -1,3 +1,5 @@
+import { effortOptions, type RunChoice } from "./effort";
+import { useCodexStatus } from "./codexStatus";
 import { gifSheet } from "../studio/gif";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -37,7 +39,7 @@ export interface Turn {
 }
 
 export type ChatMessage =
-  | { id: string; kind: "user"; text: string; images: string[]; at: number }
+  | { id: string; kind: "user"; choice?: RunChoice; text: string; images: string[]; at: number }
   | { id: string; kind: "assistant"; text: string; model: string; at: number; turnId: string }
   | {
       id: string; kind: "tool"; turnId: string; callId: string; name: ToolName; args: Record<string, unknown>;
@@ -46,6 +48,7 @@ export type ChatMessage =
   | { id: string; kind: "error" | "note"; text: string; at: number };
 
 export interface ChatThread {
+  efforts?: Record<string, string>;
   id: string;
   projectId: string;
   agentId: string;
@@ -66,7 +69,7 @@ export interface ChatThread {
 }
 
 export interface Draft { text: string; images: string[] }
-export interface QueuedMsg extends Draft { id: string }
+export interface QueuedMsg extends Draft { id: string; choice: RunChoice }
 
 const MAX_ROUNDS = 40;
 const KEEP_MESSAGES = 200;
@@ -85,10 +88,11 @@ interface ChatState {
   runIds: Record<string, string | null>;
   newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string }) => string;
   setFocus: (threadId: string, focus: string) => void;
+  setEffort: (id: string, key: string, value: string) => void;
   setAgent: (threadId: string, agentId: string) => void;
   setDraft: (threadId: string, draft: Draft) => void;
   addToComposer: (threadId: string, text: string, images?: string[]) => void;
-  send: (threadId: string, text: string, images: string[]) => Promise<void>;
+  send: (threadId: string, text: string, images: string[], choice?: RunChoice) => Promise<void>;
   stop: (threadId: string) => void;
   undoTurn: (threadId: string, turnId: string) => Promise<void>;
   remove: (threadId: string) => void;
@@ -160,9 +164,8 @@ export const useChats = create<ChatState>()(
       }
 
       /** Runs one turn on Codex (ChatGPT plan): streams its events into the thread as chat messages. */
-      async function runCodexTurn(threadId: string, turnId: string, text: string, images: string[]): Promise<Turn["status"]> {
+      async function runCodexTurn(threadId: string, turnId: string, text: string, images: string[], choice: RunChoice): Promise<Turn["status"]> {
         const th = () => get().threads[threadId]!;
-        const settings = useSettings.getState();
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
         const rules = [renderRules(rt(threadId).cfg, { allowDesign: rt(threadId).allowDesign }), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
@@ -177,10 +180,10 @@ export const useChats = create<ChatState>()(
         const runId = uid();
         set((s) => ({ runIds: { ...s.runIds, [threadId]: runId } }));
         const cards = new Map<string, string>();
-        const model = settings.codexModel || null;
+        const model = choice.model || null;
         let failed = false;
         const exit = await codex.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, session: th().codexSession ?? null },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, session: th().codexSession ?? null },
           (line) => {
             for (const op of codexOps(line, roots.game!)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, codexSession: op.id }));
@@ -207,12 +210,12 @@ export const useChats = create<ChatState>()(
         return failed ? "error" : "done";
       }
 
-      async function runTurn(threadId: string, turnId: string, firstInput: unknown[]) {
+      async function runTurn(threadId: string, turnId: string, firstInput: unknown[], choice: RunChoice) {
         const th = () => get().threads[threadId]!;
         const r = rt(threadId);
         const settings = useSettings.getState();
         const agent = findAgent(th().agentId);
-        const model = resolveModel(agent, settings.models);
+        const model = choice.model;
         const roots = rootsOf(th().projectId);
         const path = th().projectId;
         const game = path ? await currentGame(path).catch(() => null) : null;
@@ -252,7 +255,7 @@ export const useChats = create<ChatState>()(
             }
           };
           const res = await openai.chat(
-            { threadId, model, instructions, input, previousResponseId: prev ?? null, tools: TOOL_DEFS },
+            { threadId, model, effort: choice.effort, instructions, input, previousResponseId: prev ?? null, tools: TOOL_DEFS },
             (d) => {
               pendingText += d;
               timer ??= window.setTimeout(flushText, 50);
@@ -324,6 +327,7 @@ export const useChats = create<ChatState>()(
         },
         setFocus: (id, focus) => patchThread(id, (t) => ({ ...t, focus })),
         rename: (id, title) => patchThread(id, (t) => ({ ...t, title: title.trim() || t.title })),
+        setEffort: (id, key, value) => patchThread(id, (t) => ({ ...t, efforts: { ...t.efforts, [key]: value } })),
         setAgent: (id, agentId) => patchThread(id, (t) => ({ ...t, agentId, lastResponseId: undefined })),
         setDraft: (id, draft) => set((s) => ({ drafts: { ...s.drafts, [id]: draft } })),
         unqueue: (threadId, id, toDraft) =>
@@ -339,12 +343,15 @@ export const useChats = create<ChatState>()(
             return { drafts: { ...s.drafts, [id]: { text: d.text ? `${d.text}\n${text}` : text, images: [...d.images, ...images].slice(0, 4) } } };
           }),
 
-        send: async (threadId, text, images) => {
+        send: async (threadId, text, images, queued) => {
           const t = get().threads[threadId];
           if (!t || (!text.trim() && images.length === 0)) return;
+          const settings = useSettings.getState();
+          const model = settings.engine === "codex" ? settings.codexModel : resolveModel(findAgent(t.agentId), settings.models);
+          const choice = queued ?? effortOptions(settings.engine, model, t.agentId, useCodexStatus.getState().status, t.efforts).choice;
           if (t.busy) {
             set((s) => ({
-              queues: { ...s.queues, [threadId]: [...(s.queues[threadId] ?? []), { id: uid(), text, images }] },
+              queues: { ...s.queues, [threadId]: [...(s.queues[threadId] ?? []), { id: uid(), text, images, choice }] },
               drafts: { ...s.drafts, [threadId]: { text: "", images: [] } },
             }));
             return;
@@ -359,7 +366,7 @@ export const useChats = create<ChatState>()(
             busy: true,
             title: x.messages.some((m) => m.kind === "user") || x.title !== "Nueva conversación" ? x.title : text.trim().slice(0, 48) || "Nueva conversación",
             updatedAt: Date.now(),
-            messages: [...x.messages, { id: uid(), kind: "user", text, images, at: now }],
+            messages: [...x.messages, { id: uid(), kind: "user", text, images, choice, at: now }],
             turns: [...x.turns, { id: turnId, startedAt: now, status: "running", checkpoints: [] }],
           }));
           set((s) => ({ drafts: { ...s.drafts, [threadId]: { text: "", images: [] } } }));
@@ -379,7 +386,7 @@ export const useChats = create<ChatState>()(
           try {
             const previews = images.map((url) => /^data:image\/gif[;,]/i.test(url) ? gifSheet(url, true).png : url);
             const firstInput = [{ role: "user", content: [{ type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
-            status = useSettings.getState().engine === "codex" ? await runCodexTurn(threadId, turnId, text, previews) : await runTurn(threadId, turnId, firstInput);
+            status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, text, previews, choice) : await runTurn(threadId, turnId, firstInput, choice);
           } catch (e) {
             addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
           }
@@ -416,7 +423,7 @@ export const useChats = create<ChatState>()(
           const next = status !== "stopped" ? get().queues[threadId]?.[0] : undefined;
           if (next) {
             set((s) => ({ queues: { ...s.queues, [threadId]: (s.queues[threadId] ?? []).slice(1) } }));
-            void get().send(threadId, next.text, next.images);
+            void get().send(threadId, next.text, next.images, next.choice);
           }
         },
 

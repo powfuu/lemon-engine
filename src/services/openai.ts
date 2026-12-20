@@ -10,6 +10,7 @@ export type ChatEvent =
 export interface ChatRequest {
   threadId: string;
   model: string;
+  effort?: string;
   instructions: string;
   input: unknown;
   previousResponseId?: string | null;
