@@ -1,4 +1,4 @@
-// Comprueba las herramientas necesarias para Lemon Engine.
+// Comprueba las herramientas necesarias para Lemon Studio.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";

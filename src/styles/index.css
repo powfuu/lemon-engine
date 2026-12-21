@@ -15,23 +15,23 @@
   --radius-xl: 12px;
   --radius-2xl: 16px;
 
-  --color-bg: #1b1c1f;
-  --color-bg-2: #202125;
-  --color-surface: #26282c;
-  --color-surface-2: #2f3136;
-  --color-line: #3a3d43;
-  --color-line-soft: #2a2c31;
+  --color-bg: #000000;
+  --color-bg-2: #0a0a0a;
+  --color-surface: #121212;
+  --color-surface-2: #1c1c1c;
+  --color-line: #2a2a2a;
+  --color-line-soft: #161616;
   --color-fg: #ffffff;
-  --color-fg-2: #c8c8c8;
-  --color-muted: #8a8a8a;
-  --color-faint: #555555;
-  --color-accent: #f5c518;
-  --color-accent-soft: #f5c5181f;
-  --color-success: #3ddc84;
+  --color-fg-2: #d6d6d6;
+  --color-muted: #8d8d8d;
+  --color-faint: #5a5a5a;
+  --color-accent: #b5fa29;
+  --color-accent-soft: #b5fa291f;
+  --color-success: #74de21;
   --color-warning: #e0b04a;
   --color-error: #ff4d4d;
   /* Terminal/editor background; themes override every --color-* at runtime (features/theme). */
-  --color-term: #141518;
+  --color-term: #000000;
 
   --text-2xs: 0.6875rem;
   --shadow-pop: 0 0 0 1px var(--color-line), 0 24px 48px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
@@ -59,6 +59,8 @@ body {
 ::selection { background: color-mix(in srgb, var(--color-fg) 22%, transparent); }
 @layer base {
   :focus-visible { outline: 1.5px solid var(--color-accent); outline-offset: 1px; border-radius: 6px; }
+  /* Native macOS buttons paint white. Keep them transparent unless a class sets the fill. */
+  button { appearance: none; background-color: transparent; color: inherit; border: 0; font: inherit; letter-spacing: inherit; }
 }
 
 * { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
@@ -87,6 +89,8 @@ body {
 .term-heading { font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); }
 
 /* App canvas behind the floating docks: graphite with a faint reticle and a cold/lemon light leak. */
+html.is-resizing { user-select: none; }
+
 .app-canvas {
   background:
     radial-gradient(900px 500px at 0% -10%, color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 60%),
@@ -106,7 +110,7 @@ body {
 .panel-header { background: color-mix(in srgb, var(--color-surface) 55%, transparent); border-bottom: 1px solid var(--color-line-soft); }
 
 /* Primary action: lemon with a soft glow. */
-.btn-primary { background: var(--color-accent); color: #111; font-weight: 600; box-shadow: var(--shadow-glow); transition: filter .15s, transform .15s; }
+.btn-primary { background: var(--color-accent); color: #101400; font-weight: 600; box-shadow: var(--shadow-glow); transition: filter .15s, transform .15s; }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-primary:active { transform: translateY(1px); }
 

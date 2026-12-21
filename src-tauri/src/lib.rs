@@ -75,6 +75,7 @@ pub fn run() {
         .manage(protocol::WebRoots::default())
         .manage(godot::watch::Watcher::default())
         .manage(godot::native::GodotNative::default())
+        .manage(commands::remote::Remote::default())
         .register_asynchronous_uri_scheme_protocol("lemon", protocol::handle)
         .invoke_handler(tauri::generate_handler![
             startup_status,
@@ -196,15 +197,24 @@ pub fn run() {
             commands::godot::godot_install_bridge,
             commands::godot::godot_run_native,
             commands::godot::godot_set_bounds,
+            commands::godot::game_window_open,
+            commands::godot::game_window_eval,
+            commands::godot::game_window_close,
             commands::godot::godot_patch,
             commands::godot::godot_stop,
             commands::discord::discord_connect,
             commands::discord::discord_get,
             commands::discord::discord_send_message,
             commands::discord::discord_attachment,
+            commands::remote::remote_start,
+            commands::remote::remote_link,
+            commands::remote::remote_stop,
+            commands::remote::remote_publish,
+            commands::remote::remote_take,
+            commands::remote::remote_answer,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Lemon Engine")
+        .expect("error while building Lemon Studio")
         .run(|app, event| {
             // Child processes must not outlive the app.
             if let tauri::RunEvent::Exit = event {

@@ -1,8 +1,8 @@
-export interface DChannel { id: string; name: string; parentName?: string; position: number }
-export interface DAttachment { id: string; url: string; filename: string; contentType?: string; width?: number; height?: number; size: number; isImage: boolean }
-export interface DMessage { id: string; author: string; avatarUrl?: string; content: string; at: number; attachments: DAttachment[]; embedsImages: string[] }
+import { mediaKind, type MediaKind } from "../studio/media.ts";
 
-const IMG_EXT = /\.(png|jpe?g|gif|webp)$/i;
+export interface DChannel { id: string; name: string; parentName?: string; position: number }
+export interface DAttachment { id: string; url: string; filename: string; contentType?: string; width?: number; height?: number; size: number; isImage: boolean; media: MediaKind }
+export interface DMessage { id: string; author: string; avatarUrl?: string; content: string; at: number; attachments: DAttachment[]; embedsImages: string[] }
 
 /** Text (0) and announcement (5) channels, ordered by category position then channel position. */
 export function parseChannels(json: string): DChannel[] {
@@ -25,10 +25,13 @@ export function parseMessages(json: string): DMessage[] {
       avatarUrl: m.author?.avatar ? `https://cdn.discordapp.com/avatars/${m.author.id}/${m.author.avatar}.png?size=64` : undefined,
       content: m.content ?? "",
       at: Date.parse(m.timestamp) || 0,
-      attachments: (m.attachments ?? []).map((a: any): DAttachment => ({
-        id: a.id, url: a.url, filename: a.filename, contentType: a.content_type, width: a.width, height: a.height, size: a.size ?? 0,
-        isImage: (a.content_type ?? "").startsWith("image/") || IMG_EXT.test(a.filename ?? ""),
-      })),
+      attachments: (m.attachments ?? []).map((a: any): DAttachment => {
+        const media = mediaKind(a.filename ?? "", a.content_type ?? "");
+        return {
+          id: a.id, url: a.url, filename: a.filename, contentType: a.content_type, width: a.width, height: a.height, size: a.size ?? 0,
+          isImage: media === "image", media,
+        };
+      }),
       embedsImages: (m.embeds ?? []).map((e: any) => e.image?.url ?? e.thumbnail?.url).filter(Boolean),
     }))
     .sort((a, b) => a.at - b.at);

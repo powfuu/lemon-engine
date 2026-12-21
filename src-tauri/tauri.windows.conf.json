@@ -4,8 +4,8 @@
     "windows": [
       {
         "label": "splash",
-        "url": "splash.html",
-        "title": "Lemon Engine",
+        "url": "splash.html?v=4",
+        "title": "Lemon Studio",
         "width": 480,
         "height": 390,
         "center": true,
@@ -13,12 +13,12 @@
         "decorations": false,
         "shadow": false,
         "skipTaskbar": true,
-        "backgroundColor": "#101114"
+        "backgroundColor": "#000000"
       },
       {
         "label": "main",
         "visible": false,
-        "title": "Lemon Engine",
+        "title": "Lemon Studio",
         "width": 1440,
         "height": 900,
         "minWidth": 1280,

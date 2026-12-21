@@ -166,7 +166,7 @@ fn project_files(name: &str) -> Vec<(&'static str, String)> {
         )),
         ("main.tscn", "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n".into()),
         ("export_presets.cfg", "[preset.0]\n\nname=\"Web\"\nplatform=\"Web\"\nrunnable=true\nexport_path=\"\"\n\n[preset.0.options]\n\nvariant/thread_support=false\n".into()),
-        ("icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\"><rect width=\"128\" height=\"128\" rx=\"24\" fill=\"#1f2329\"/><circle cx=\"64\" cy=\"64\" r=\"34\" fill=\"#f5c518\"/></svg>\n".into()),
+        ("icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\"><rect width=\"128\" height=\"128\" rx=\"24\" fill=\"#000000\"/><circle cx=\"64\" cy=\"64\" r=\"34\" fill=\"#b5fa29\"/></svg>\n".into()),
         (".gitignore", ".godot/\n/android/\n*.import\nexport/\n".into()),
     ]
 }

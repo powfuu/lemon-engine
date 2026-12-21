@@ -1,11 +1,12 @@
-import { ArrowDownUp, ArrowRight, Folder, FolderOpen, FolderPlus, Gamepad2, GitBranch, Plus, RefreshCw, Search, Settings, X } from "lucide-react";
+import { ArrowDownUp, ArrowRight, Folder, FolderOpen, FolderPlus, Gamepad2, GitBranch, Plus, RefreshCw, Search, Settings, Smartphone, X } from "lucide-react";
 import { useState } from "react";
 import { useLibrary, useSortedLibrary } from "../../features/library/libraryStore";
 import { basename } from "../../lib/platform";
 import type { LibraryItem } from "../../services/library";
 import { windowDragProps } from "../../hooks/useWindowDrag";
 import { windowControlsPad } from "../layout/WindowControls";
-import { LogoMark } from "../ui/Logo";
+import { BrandName, LogoMark } from "../ui/Logo";
+import { useRemote } from "../../features/remote/remote";
 import { Select } from "../ui/Select";
 import { NewProjectDialog } from "./NewProjectDialog";
 import "./library.css";
@@ -53,9 +54,9 @@ export function LibraryView({ onSettings }: { onSettings: () => void }) {
   return (
     <div className="library-shell flex h-full flex-col">
       <header {...windowDragProps} style={windowControlsPad} className="library-titlebar">
-        <LogoMark size={22} />
-        <span className="font-semibold tracking-tight text-fg">Lemon Engine</span>
+        <BrandName className="text-[15px]" />
         <div className="flex-1" />
+        <button type="button" onClick={() => useRemote.getState().open()} title="Control desde el móvil" aria-label="Control desde el móvil" className="library-icon"><Smartphone size={17} /></button>
         <button type="button" onClick={onSettings} title="Ajustes" aria-label="Ajustes" className="library-icon"><Settings size={17} /></button>
       </header>
 
@@ -89,6 +90,7 @@ export function LibraryView({ onSettings }: { onSettings: () => void }) {
             <section className="library-hero" aria-labelledby="library-title">
               <div className="library-hero-art" aria-hidden="true"><LogoMark size={124} /></div>
               <div className="library-hero-content">
+                <img src="/lemonstudioimg.webp" alt="Lemon Studio" className="library-studio-mark" />
                 <h1 id="library-title" className="library-hero-title">Biblioteca de <span>proyectos</span></h1>
                 <p className="library-hero-description">Crea un juego de Godot o añade la carpeta de uno que ya tengas.</p>
                 <div className="mt-6 flex flex-wrap gap-3">

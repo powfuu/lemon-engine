@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AppWindow, Camera, CornerDownLeft, FileCode2, Folder, Gamepad2, GitBranch, Globe, Hash, Image as ImageIcon, KeyRound, LibraryBig,
-  Maximize2, MessageSquare, PanelLeft, Plus, ShieldCheck, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
+  AppWindow, BookOpen, Camera, CornerDownLeft, FileCode2, Folder, Gamepad2, GitBranch, Globe, Hash, Image as ImageIcon, KeyRound, LibraryBig,
+  Maximize2, MessageSquare, Palette, PanelLeft, Plus, RotateCw, ShieldCheck, Smartphone, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -19,11 +19,14 @@ import { screenshot } from "../../features/godot/capture";
 import { useOverlay } from "../../lib/useOverlay";
 import { modKey } from "../../lib/platform";
 import { cn } from "../../lib/cn";
+import { THEMES } from "../../features/theme/themes";
+import { SECTIONS, SECTION_LABEL } from "../../features/sections/sections";
+import { useRemote } from "../../features/remote/remote";
 
 interface Item { id: string; group: string; icon: ReactNode; label: string; hint?: string; keys?: string; run: () => void }
 
 const CODE = /\.(gd|gdshader|tscn|tres|cfg|json|md|txt|cs|godot|import)$/i;
-const GROUP_ORDER = ["Acciones", "Assets", "Archivos", "Conversaciones", "Proyectos"];
+const GROUP_ORDER = ["Acciones", "Temas", "Assets", "Archivos", "Conversaciones", "Proyectos"];
 
 /** Builds every action available right now (editor actions only when a project is open). */
 function actions(close: () => void): Item[] {
@@ -49,6 +52,12 @@ function actions(close: () => void): Item[] {
       { id: "console", group: "Acciones", icon: <Terminal size={14} />, label: "Consola", run: run(() => ui.set({ bottomOpen: true, bottomTab: "consola" })) },
       { id: "discord", group: "Acciones", icon: <Hash size={14} />, label: "Discord", run: run(() => ui.set({ bottomOpen: true, bottomTab: "discord" })) },
       { id: "git", group: "Acciones", icon: <GitBranch size={14} />, label: "Git", run: run(() => ui.set({ bottomOpen: true, bottomTab: "git" })) },
+      { id: "terminal", group: "Acciones", icon: <Terminal size={14} />, label: "Terminal", run: run(() => ui.set({ bottomOpen: true, bottomTab: "terminal" })) },
+      { id: "webpanel", group: "Acciones", icon: <Globe size={14} />, label: "Panel web", run: run(() => ui.set({ bottomOpen: true, bottomTab: "web" })) },
+      { id: "hot", group: "Acciones", icon: <Play size={14} />, label: g.hotReload ? "Desactivar hot reload" : "Activar hot reload", run: run(() => g.setHotReload(!g.hotReload)) },
+      { id: "detach", group: "Acciones", icon: <AppWindow size={14} />, label: g.detached ? "Incrustar el juego" : "Juego en ventana aparte", run: run(() => g.setDetached(!g.detached)) },
+      { id: "restart", group: "Acciones", icon: <RotateCw size={14} />, label: "Reiniciar Godot", run: run(() => g.reload(true)) },
+      ...SECTIONS.map((id) => ({ id: `sec-${id}`, group: "Acciones", icon: <BookOpen size={14} />, label: `Sección ${SECTION_LABEL[id]}`, run: run(() => ui.openDoc({ kind: "section", scope: "game" as const, id })) })),
       { id: "agent-cfg", group: "Acciones", icon: <ShieldCheck size={14} />, label: "Agente del proyecto: reglas y presets", run: run(() => useUi.setState({ agentConfigOpen: true })) },
       { id: "new-session", group: "Acciones", icon: <Plus size={14} />, label: "Nueva sesión en paralelo en este chat", run: run(() => newSession(project)) },
       { id: "new-chat", group: "Acciones", icon: <MessageSquarePlus size={14} />, label: "Nueva conversación", run: run(() => newThread(project)) },
@@ -58,8 +67,12 @@ function actions(close: () => void): Item[] {
   const engine = useSettings.getState().engine;
   a.push(
     { id: "engine", group: "Acciones", icon: <KeyRound size={14} />, label: engine === "codex" ? "Usar API key de OpenAI" : "Usar mi cuenta de ChatGPT (Codex)", run: run(() => useSettings.getState().set("engine", engine === "codex" ? "api" : "codex")) },
+    { id: "remote", group: "Acciones", icon: <Smartphone size={14} />, label: "Control desde el móvil", run: run(() => useRemote.getState().open()) },
     { id: "settings", group: "Acciones", icon: <Settings size={14} />, label: "Ajustes", keys: `${modKey},`, run: run(() => ui.setSettingsOpen(true)) },
   );
+  const theme = useSettings.getState().theme;
+  for (const t of THEMES) a.push({ id: `theme-${t.id}`, group: "Temas", icon: <Palette size={14} />, label: `Tema ${t.name}`, hint: theme === t.id ? "activo" : undefined, run: run(() => useSettings.getState().set("theme", t.id)) });
+  a.push({ id: "theme-system", group: "Temas", icon: <Palette size={14} />, label: "Tema del sistema", hint: theme === "system" ? "activo" : undefined, run: run(() => useSettings.getState().set("theme", "system")) });
   return a;
 }
 
@@ -101,14 +114,18 @@ export function CommandPalette() {
     const ui = useUi.getState();
     const want = (s: Scope) => scope === "all" || scope === s;
     const out: Item[] = [];
-    if (want("action")) out.push(...rank(actions(close), term, (i) => i.label, scope === "action" ? 60 : 8));
+    if (want("action")) {
+      const all = actions(close);
+      out.push(...rank(all.filter((i) => i.group !== "Temas"), term, (i) => i.label, scope === "action" ? 80 : term ? 24 : 14));
+      out.push(...rank(all.filter((i) => i.group === "Temas"), term, (i) => i.label, term ? 8 : 4));
+    }
     if (project && want("asset"))
       out.push(...rank(useAssets.getState().items, term, (a) => a.path, scope === "asset" ? 60 : 6).map((a): Item => ({
         id: `a:${a.path}`, group: "Assets", icon: <ImageIcon size={14} />, label: a.path.split("/").pop()!, hint: a.path,
         run: () => { close(); ui.openDoc({ kind: "file", path: a.path }); },
       })));
     if (project && want("file"))
-      out.push(...rank(files.filter((f) => scope === "file" || CODE.test(f)), term, (f) => f, scope === "file" ? 60 : 6).map((f): Item => ({
+      out.push(...rank(files.filter((f) => scope === "file" || !!term || CODE.test(f)), term, (f) => f, scope === "file" ? 40 : term ? 16 : 6).map((f): Item => ({
         id: `f:${f}`, group: "Archivos", icon: <FileCode2 size={14} />, label: f.split("/").pop()!, hint: f,
         run: () => { close(); ui.openDoc({ kind: "file", path: f }); },
       })));
@@ -157,7 +174,7 @@ export function CommandPalette() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={onKey}
-                placeholder="Busca acciones, assets, archivos… (op asset · opf archivo · proj · chat · >)"
+                placeholder="Todo: acciones, temas, archivos… (op asset · opf archivo · proj · chat · >)"
                 className="min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-faint"
               />
               {scope !== "all" && <span className="rounded-md bg-accent/15 px-1.5 py-0.5 font-mono text-[10.5px] text-accent">{{ action: "acciones", asset: "assets", file: "archivos", project: "proyectos", chat: "chats" }[scope]}</span>}

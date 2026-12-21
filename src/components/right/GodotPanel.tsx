@@ -5,12 +5,12 @@ import { Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Sq
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import { rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
+import { flushDetachedPatches, noteLiveResult, rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
 import { Select } from "../ui/Select";
-import { nativeVisible } from "../../features/godot/urls";
+import { nativeVisible, showsRestartPending } from "../../features/godot/urls";
 import { useUi } from "../../stores/uiStore";
 import { godotButton, godotKey } from "../../features/godot/inputForward";
 import { isMac, isTauri, isWindows } from "../../lib/platform";
@@ -36,9 +36,27 @@ function useBoxSize(ref: React.RefObject<HTMLDivElement | null>): Size {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      if (document.documentElement.classList.contains("is-resizing")) return;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setBox((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    const schedule = () => {
+      if (document.documentElement.classList.contains("is-resizing") || raf) return;
+      raf = requestAnimationFrame(measure);
+    };
+    const ro = new ResizeObserver(schedule);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("lemon-split-end", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("lemon-split-end", schedule);
+    };
   }, [ref]);
   return box;
 }
@@ -63,10 +81,41 @@ export function GodotPanel({ root }: { root: string | null }) {
     : { x: 0, y: 0, w: boxSize.w, h: boxSize.h };
   const native = g.mode !== "web";
   useEffect(() => { if (g.mode === "native") g.setMode("integrated"); }, [g.mode]);
-  const live = native && g.status === "running";
+  const booted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!root || g.gameRoot !== root) return;
+    if (!g.detached && (boxSize.w < 8 || boxSize.h < 8)) return;
+    if (booted.current === root) return;
+    let cancel = false;
+    const id = requestAnimationFrame(() => {
+      if (cancel || booted.current === root) return;
+      const s = useGodot.getState();
+      if (s.gameRoot !== root) return;
+      booted.current = root;
+      // Already up (started before the viewport existed): restart it. Otherwise start it.
+      void s.reload(s.status === "running" || s.status === "exporting");
+    });
+    return () => { cancel = true; cancelAnimationFrame(id); };
+  }, [root, g.gameRoot, g.detached, boxSize.w, boxSize.h]);
+  const live = native && g.status === "running" && !g.detached;
   const [readyToken, setReadyToken] = useState<number>();
   const canCapture = live || (!native && g.status === "running" && readyToken === g.reloadToken);
-  useNativeBounds(game, !!root && native);
+  useNativeBounds(game, !!root && native && !g.detached);
+  useEffect(() => {
+    if (!isTauri) return;
+    if (g.mode === "web" && g.detached && g.webUrl) {
+      let cancel = false;
+      const timers: number[] = [];
+      void invoke("game_window_open", { url: g.webUrl }).then(() => {
+        if (cancel) return;
+        flushDetachedPatches(false);
+        timers.push(window.setTimeout(() => flushDetachedPatches(false), 1500));
+        timers.push(window.setTimeout(() => flushDetachedPatches(true), 3000));
+      }, (e) => toast({ kind: "error", title: "No se pudo abrir la ventana del juego", detail: String(e) }));
+      return () => { cancel = true; timers.forEach((t) => window.clearTimeout(t)); };
+    }
+    if (!g.detached || g.mode !== "web") void invoke("game_window_close").catch(() => undefined);
+  }, [g.mode, g.detached, g.webUrl, g.reloadToken]);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (native) return;
@@ -76,7 +125,8 @@ export function GodotPanel({ root }: { root: string | null }) {
         setGameFrame(frame.current.contentWindow);
         setReadyToken(g.reloadToken);
       }
-      if (e.data.startsWith("[LemonPending] ")) useGodot.setState({ pendingChange: e.data.slice(15) });
+      if (e.data.startsWith("[LemonPending] ")) noteLiveResult(false, e.data.slice(15));
+      else if (e.data.startsWith("[LemonLive]")) noteLiveResult(true);
     };
     window.addEventListener("message", receive);
     return () => {
@@ -112,8 +162,8 @@ export function GodotPanel({ root }: { root: string | null }) {
           <span className={cn("h-1.5 w-1.5 rounded-full bg-current", (g.status === "exporting" || g.status === "running") && "animate-pulse")} />
           {STATUS[g.status]}
         </span>
-        {g.pendingChange && g.status === "running" && <span className="truncate text-xs text-warning" title={g.pendingChange}>Reinicio pendiente</span>}
-        <button className={tbtn} title="Reiniciar juego" onClick={() => { setLoaded(false); void g.reload(); }} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
+        {showsRestartPending(g.hotReload, g.pendingChange, g.status) && <span className="truncate text-xs text-warning" title={g.pendingChange}>Reinicio pendiente</span>}
+        <button className={tbtn} title="Reiniciar Godot" onClick={() => { setLoaded(false); void g.reload(true); }} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
         <button className={tbtn} title="Detener" onClick={g.stop} disabled={g.status === "idle"}><Square size={13} /></button>
         <button className={tbtn} title={viewportMax ? "Salir de pantalla completa (Esc)" : "Pantalla completa (⌘/Ctrl+Enter)"} onClick={() => set({ viewportMax: !viewportMax })}>{viewportMax ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
       </div>
@@ -133,6 +183,8 @@ export function GodotPanel({ root }: { root: string | null }) {
                 {g.status === "running" ? (isMac ? "" : "Iniciando viewport de Godot…") : g.status === "exporting" ? "Iniciando Godot…" : "Juego detenido. Pulsa Jugar para iniciarlo."}
                 {isMac && live && <InputCapture />}
               </div>
+            ) : g.detached ? (
+              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12.5px] text-faint">El juego está en su propia ventana. Puedes moverla a otra pantalla.</div>
             ) : g.webUrl ? (
               <motion.iframe ref={frame} key={g.reloadToken} src={g.webUrl} aria-label="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
             ) : (
@@ -185,19 +237,23 @@ export function Empty({ text }: { text: string }) {
 }
 
 /** Keeps the native Godot window glued to the panel body (physical px conversion is done in Rust). */
+let unmountHide = 0;
 function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: boolean) {
   useEffect(() => {
     if (!enabled || !isTauri) return;
+    window.clearTimeout(unmountHide);
     const win = getCurrentWindow();
     let raf = 0;
     let alive = true;
-    // macOS: the game is a separate window; it follows Lemon Engine (hidden when another app is in front
+    // macOS: the game is a separate window; it follows Lemon Studio (hidden when another app is in front
     // or the editor is minimised). Windows embeds it as a child window, which follows the parent itself.
     let active = true;
     let minimized = false;
     let blur = 0;
+    let last = "";
     const sync = () => {
       raf = 0;
+      if (document.documentElement.classList.contains("is-resizing")) return;
       const el = ref.current;
       if (!el || !alive) return;
       const r = el.getBoundingClientRect();
@@ -207,6 +263,9 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
         visible: active && !minimized && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && overlays === 0, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,
       };
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}:${Math.round(b.width)}:${Math.round(b.height)}:${b.visible}`;
+      if (key === last) return;
+      last = key;
       rememberBounds(b);
       const { mode, ptyId } = useGodot.getState();
       void invoke("godot_set_bounds", { bounds: b }).catch((error) => {
@@ -220,7 +279,10 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
         }
       });
     };
-    const schedule = () => { if (alive && !raf) raf = requestAnimationFrame(sync); };
+    const schedule = () => {
+      if (!alive || document.documentElement.classList.contains("is-resizing") || raf) return;
+      raf = requestAnimationFrame(sync);
+    };
     const ro = new ResizeObserver(schedule);
     if (ref.current) ro.observe(ref.current);
     const un: Array<() => void> = [];
@@ -228,7 +290,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     track(win.onMoved(schedule));
     track(win.onResized(schedule));
     track(win.onScaleChanged(schedule));
-    // The game window stays above the editor even when Lemon Engine loses focus; it only hides when the
+    // The game window stays above the editor even when Lemon Studio loses focus; it only hides when the
     // editor is minimised/hidden, another center tab is active, or a modal is open.
     if (isMac) {
       track(win.onFocusChanged(({ payload }) => {
@@ -241,11 +303,12 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     // Re-assert position/visibility so the game never stays hidden or misplaced (Stage Manager, late
     // window on Windows) and notice minimising, which fires no event on every platform.
     const tick = window.setInterval(() => {
-      void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; } schedule(); }, schedule);
-    }, isWindows ? 200 : 500);
+      void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; schedule(); } });
+    }, isWindows ? 1000 : 1500);
     const unsub = useUi.subscribe(schedule);
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("resize", schedule);
+    window.addEventListener("lemon-split-end", schedule);
     schedule();
     return () => {
       alive = false;
@@ -257,8 +320,13 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       unsub();
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("resize", schedule);
-      // Panel unmounted (other right tab): hide the native window.
-      void invoke("godot_set_bounds", { bounds: { x: 0, y: 0, width: 1, height: 1, visible: false, top: false } }).catch(() => undefined);
+      window.removeEventListener("lemon-split-end", schedule);
+      // Hide only if the panel stays gone. A dev replay of this effect would otherwise
+      // hide the game after the next pass shows it, and the viewport stays black.
+      unmountHide = window.setTimeout(() => {
+        if (useGodot.getState().detached) return;
+        void invoke("godot_set_bounds", { bounds: { x: 0, y: 0, width: 1, height: 1, visible: false, top: false } }).catch(() => undefined);
+      }, 0);
     };
   }, [enabled, ref]);
 }

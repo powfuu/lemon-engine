@@ -25,6 +25,8 @@ interface UiState {
   gameRes: string;
   gameScale: "fit" | 1 | 2;
   viewportMax: boolean;
+  /** What fills the center while the game is in its own window. */
+  detachedFill: "dock" | "chat";
   /** Open menus/modals/palette: the native game (drawn above the web view) hides while > 0. */
   overlays: number;
   /** ⌘K command palette. */
@@ -35,7 +37,7 @@ interface UiState {
   sheetSeed: string | null;
   setSheetSeed: (p: string | null) => void;
   setSettingsOpen: (open: boolean) => void;
-  set: (p: Partial<Pick<UiState, "leftWidth" | "rightWidth" | "bottomHeight" | "bottomOpen" | "leftOpen" | "bottomTab" | "discordChannel" | "gameRes" | "gameScale" | "viewportMax">>) => void;
+  set: (p: Partial<Pick<UiState, "leftWidth" | "rightWidth" | "bottomHeight" | "bottomOpen" | "leftOpen" | "bottomTab" | "discordChannel" | "gameRes" | "gameScale" | "viewportMax" | "detachedFill">>) => void;
   openDoc: (d: CenterDoc) => void;
   closeDoc: (key: string) => void;
   setActiveDoc: (key: string) => void;
@@ -61,6 +63,7 @@ export const useUi = create<UiState>()(
       gameRes: "project",
       gameScale: "fit",
       viewportMax: false,
+      detachedFill: "dock",
       overlays: 0,
       paletteOpen: false,
       agentConfigOpen: false,

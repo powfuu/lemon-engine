@@ -1,3 +1,13 @@
+/** Any Discord attachment as one portable filename. Images keep their image extension. */
+export function discordFileName(filename: string): string {
+  const leaf = filename.split(/[\\/]/).pop() ?? "";
+  const dot = leaf.lastIndexOf(".");
+  const ext = (dot > 0 ? leaf.slice(dot + 1) : "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+  const stem = (dot > 0 ? leaf.slice(0, dot) : leaf).replace(/[^\p{L}\p{N} _()-]/gu, "_").trim().slice(0, 100);
+  const safe = !stem || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem) ? "archivo" : stem;
+  return `${safe}.${ext}`;
+}
+
 /** Discord names must remain a single, portable image filename. */
 export function discordImageName(filename: string, mime: string): string {
   const ext = /^image\/(png|jpeg|webp|gif)$/i.exec(mime)?.[1]?.toLowerCase();

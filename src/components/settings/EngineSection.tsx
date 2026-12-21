@@ -100,7 +100,7 @@ export function EngineSection() {
             </div>
           )}
           <p className="text-[11px] leading-relaxed text-faint">
-            Lemon Engine solo lanza Codex; nunca lee tus credenciales. Codex puede editar archivos únicamente dentro del proyecto (y del estudio) y cada respuesta se puede deshacer. La generación de imágenes sigue necesitando la API key.
+            Lemon Studio solo lanza Codex; nunca lee tus credenciales. Codex puede editar archivos únicamente dentro del proyecto (y del estudio) y cada respuesta se puede deshacer. La generación de imágenes sigue necesitando la API key.
           </p>
         </div>
       )}

@@ -78,5 +78,5 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" installers/*.dmg installers/*.exe installers/*.msi \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Lemon Engine $RELEASE_TAG" \
+            --title "Lemon Studio $RELEASE_TAG" \
             --notes "Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."

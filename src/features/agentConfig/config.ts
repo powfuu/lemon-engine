@@ -113,7 +113,7 @@ export const PRESETS: Preset[] = [
     rules: [
       "Nunca ejecutes comandos destructivos (rm -rf, borrados masivos, git reset --hard, git push --force) ni borres carpetas completas.",
       "No hagas git push, no publiques builds y no subas nada a Steam ni a servicios externos.",
-      "No modifiques addons/lemon_bridge ni la configuración interna de Lemon Engine.",
+      "No modifiques addons/lemon_bridge ni la configuración interna de Lemon Studio.",
       "No incluyas claves, tokens ni datos personales en el código ni en los recursos.",
       "Antes de mover o renombrar archivos, comprueba todas sus referencias (escenas, scripts, recursos) y actualízalas en el mismo cambio.",
       "Ante cualquier duda sobre si una acción es segura, detente y pregunta.",
@@ -168,7 +168,7 @@ export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): str
       `\n## Archivos protegidos\nRutas: ${c.protected.map((p) => `\`${p}\``).join(", ")}.\n` +
         (opts.allowDesign
           ? "En este mensaje el usuario te ha dado permiso explícito para modificar el diseño y los archivos protegidos. Hazlo solo en lo que te ha pedido."
-          : "NO tienes permiso para modificar ni borrar archivos existentes en esas rutas (sí puedes crear archivos nuevos). Lemon Engine revertirá automáticamente cualquier cambio en ellos. Si la tarea lo necesita, explica por qué y pide al usuario que active «Permitir cambios de diseño»."),
+          : "NO tienes permiso para modificar ni borrar archivos existentes en esas rutas (sí puedes crear archivos nuevos). Lemon Studio revertirá automáticamente cualquier cambio en ellos. Si la tarea lo necesita, explica por qué y pide al usuario que active «Permitir cambios de diseño»."),
     );
   }
   return parts.join("\n");

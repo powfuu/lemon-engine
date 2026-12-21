@@ -11,6 +11,7 @@ test("viewport toolbar: modes, resolution, scale, pause/step/screenshot, fullscr
   assert.match(toolbar, /label="Web".*?g.setMode\("web"\).*?label="Nativo".*?g.setMode\("native"\)/s);
   assert.doesNotMatch(toolbar, /!isWindows && <>.*?label="Nativo"/s);
   assert.ok(s.includes('current.setMode("web")'), "Windows falls back if window embedding fails");
+  assert.ok(toolbar.includes("Hot reload"));
   assert.ok(!s.includes('aria-label="Modo de juego"'));
   for (const t of ["RESOLUTIONS", "fitRect", '"Pausar"', "Avanzar un fotograma", "Copiar captura al portapapeles", "Pantalla completa (⌘/Ctrl+Enter)"]) assert.ok(s.includes(t), t);
   assert.ok(read("../components/editor/EditorView.tsx").includes("viewportMax"));

@@ -44,14 +44,14 @@ const term = (ansi: ITheme, bg: string, fg: string, cursor: string, selection: s
 export const THEMES: ThemeDef[] = [
   {
     id: "engine",
-    name: "Lemon Engine",
+    name: "Lemon Studio",
     mode: "dark",
     colors: {
-      bg: "#08090c", "bg-2": "#0f1116", surface: "#151820", "surface-2": "#1c2029", line: "#262b36", "line-soft": "#1a1e27",
-      fg: "#eef0f5", "fg-2": "#b7bdc9", muted: "#7d8597", faint: "#4c5263", accent: "#ffd60a",
-      success: "#3ee08f", warning: "#ffb547", error: "#ff5d6c", term: "#0b0d11",
+      bg: "#000000", "bg-2": "#0a0a0a", surface: "#121212", "surface-2": "#1c1c1c", line: "#2a2a2a", "line-soft": "#161616",
+      fg: "#ffffff", "fg-2": "#d6d6d6", muted: "#8d8d8d", faint: "#5a5a5a", accent: "#b5fa29",
+      success: "#74de21", warning: "#e0b04a", error: "#ff5d6c", term: "#000000",
     },
-    terminal: term(darkAnsi, "#0b0d11", "#DDE1EA", "#FFD60A", "#FFD60A40"),
+    terminal: term(darkAnsi, "#000000", "#FFFFFF", "#B5FA29", "#B5FA2940"),
   },
   {
     id: "midnight",

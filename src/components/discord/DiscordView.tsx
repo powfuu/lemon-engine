@@ -8,6 +8,7 @@ import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
+import { mediaKind, mimeFor } from "../../features/studio/media";
 import { DiscordMedia, getDataUrl } from "./DiscordMedia";
 import { DiscordSetup } from "./DiscordSetup";
 
@@ -62,7 +63,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
           <button onClick={() => void openUrl(`https://discord.com/developers/applications/${useDiscord.getState().botId}/bot`)} className="underline">Abrir</button>
         </div>
       )}
-      <div ref={history} className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
+      <div ref={history} data-resize-hold className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
         {error && <p className="mb-2 rounded-md bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         {list.length > 0 && !exhausted[channelId] && (
           <button onClick={() => void loadMessages(channelId, list[0]?.id)} className="mx-auto mb-3 block text-[12px] text-accent hover:underline">Cargar anteriores</button>
@@ -92,9 +93,20 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
       </div>
       {pending && <p className="px-3 text-xs text-muted">Preparando adjuntos…</p>}
       {files.length > 0 && <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-1">
-        {files.map((file, i) => <button key={i} disabled={sending} title={"Quitar " + file.name}
-          className="flex shrink-0 items-center gap-2 rounded-md bg-surface px-2 py-1 text-xs hover:text-error"
-          onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))}>{file.name}<X size={12} /></button>)}
+        {files.map((file, i) => {
+          const kind = mediaKind(file.name);
+          const src = kind === "file" ? "" : `data:${mimeFor(file.name)};base64,${file.base64}`;
+          return (
+            <div key={i} className="flex shrink-0 items-center gap-2 rounded-md bg-surface px-2 py-1 text-xs">
+              {kind === "image" && <img src={src} alt="" className="h-10 w-10 rounded object-cover" />}
+              {kind === "video" && <video src={src} muted playsInline className="h-10 w-16 rounded bg-black object-cover" />}
+              {kind === "audio" && <audio src={src} controls className="h-8 w-36" />}
+              <button disabled={sending} title={"Quitar " + file.name} className="flex items-center gap-1 hover:text-error" onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))}>
+                <span className="max-w-32 truncate">{file.name}</span><X size={12} />
+              </button>
+            </div>
+          );
+        })}
       </div>}
       <DiscordComposer addFiles={(files) => attach(files.map(local))} key={channelId} files={files} pending={pending} sending={sending} setSending={setSending} channelId={channelId} channel={channel} onSent={() => {
         setFiles([]);

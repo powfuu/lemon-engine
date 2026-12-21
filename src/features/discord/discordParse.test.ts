@@ -32,13 +32,16 @@ test("parseMessages orders newest last and classifies attachments", () => {
         { id: "a", url: "https://cdn.discordapp.com/a.png", filename: "a.png", content_type: "image/png", width: 4, height: 3, size: 10 },
         { id: "b", url: "https://cdn.discordapp.com/b.zip", filename: "b.zip", content_type: "application/zip", size: 2048 },
         { id: "c", url: "https://cdn.discordapp.com/c.JPG", filename: "c.JPG", size: 5 },
+        { id: "d", url: "https://cdn.discordapp.com/d.mp4", filename: "d.mp4", content_type: "application/octet-stream", size: 9 },
+        { id: "e", url: "https://cdn.discordapp.com/e.mp3", filename: "voice.mp3", size: 9 },
       ],
     },
   ]);
   const out = parseMessages(json);
   assert.deepEqual(out.map((m) => m.id), ["1", "2"]);
   assert.equal(out[0].author, "bob");
-  assert.deepEqual(out[0].attachments.map((a) => a.isImage), [true, false, true]);
+  assert.deepEqual(out[0].attachments.map((a) => a.isImage), [true, false, true, false, false]);
+  assert.deepEqual(out[0].attachments.map((a) => a.media), ["image", "file", "image", "video", "audio"]);
   assert.equal(out[1].author, "Ana");
   assert.ok(out[1].avatarUrl?.includes("/avatars/9/abc"));
   assert.deepEqual(out[1].embedsImages, ["https://cdn.discordapp.com/e.png"]);

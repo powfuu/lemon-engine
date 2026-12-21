@@ -183,7 +183,7 @@ export function AgentConfigDialog() {
           />
 
           <div className="term-heading mb-1 mt-6 flex items-center gap-1.5"><Lock size={11} /> Rutas protegidas</div>
-          <p className="mb-2 text-[11.5px] text-muted">El asistente no puede modificar ni borrar archivos existentes aquí (sí crear nuevos). Si lo intenta, Lemon Engine lo revierte al terminar.</p>
+          <p className="mb-2 text-[11.5px] text-muted">El asistente no puede modificar ni borrar archivos existentes aquí (sí crear nuevos). Si lo intenta, Lemon Studio lo revierte al terminar.</p>
           <div className="flex flex-wrap gap-1.5">
             {cfg.protected.map((p) => (
               <span key={p} className="flex items-center gap-1 rounded-lg bg-surface px-2 py-1 font-mono text-[11.5px] text-fg-2">

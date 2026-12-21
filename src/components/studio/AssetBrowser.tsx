@@ -2,10 +2,10 @@ import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { FileActions } from "./DeleteFile";
 import { useStudio } from "../../features/studio/studio";
 import { copyAsset, projectFile, startDrag, toAgent } from "../../features/studio/transfers";
-import { Copy, Paperclip, X, FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type } from "lucide-react";
+import { Copy, Paperclip, X, FolderInput, Clapperboard, ExternalLink, File, Film, Image as ImageIcon, LayoutGrid, Music, RefreshCw, Search, Type, Video } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gifSheet } from "../../features/studio/gif";
-import { dataUrl, fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
+import { assetUrl, dataUrl, fmtSize, imageUrl, KIND_LABEL, useAssets, type Asset, type AssetKind } from "../../features/studio/assets";
 import { gifResource, NEW_SPRITE_FRAMES } from "../../features/studio/spriteFrames";
 import { fs } from "../../services/workspace";
 import { importDest, importable, uniqueName } from "../../features/studio/importAssets";
@@ -16,7 +16,7 @@ import { openFile } from "../../lib/openFile";
 import { cn } from "../../lib/cn";
 
 const ICON: Record<AssetKind, typeof File> = {
-  sprite: ImageIcon, background: ImageIcon, tileset: LayoutGrid, ui: ImageIcon, animation: Film, audio: Music, font: Type, scene: Clapperboard,
+  sprite: ImageIcon, background: ImageIcon, tileset: LayoutGrid, ui: ImageIcon, animation: Film, audio: Music, video: Video, font: Type, scene: Clapperboard, file: File,
 };
 const IMAGE_KINDS: AssetKind[] = ["sprite", "background", "tileset", "ui"];
 
@@ -25,13 +25,13 @@ function Thumb({ root, a }: { root: string; a: Asset }) {
   const ref = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState<string>();
   useEffect(() => {
-    if (!IMAGE_KINDS.includes(a.kind) || a.size > 8 * 1048576) return;
+    if ((!IMAGE_KINDS.includes(a.kind) && a.kind !== "video") || a.size > 8 * 1048576) return;
     const el = ref.current;
     if (!el) return;
     const io = new IntersectionObserver(([e]) => {
       if (!e?.isIntersecting) return;
       io.disconnect();
-      void imageUrl(root, a.path).then(setUrl, () => undefined);
+      void (a.kind === "video" ? assetUrl(root, a.path) : imageUrl(root, a.path)).then(setUrl, () => undefined);
     });
     io.observe(el);
     return () => io.disconnect();
@@ -39,7 +39,7 @@ function Thumb({ root, a }: { root: string; a: Asset }) {
   const Icon = ICON[a.kind];
   return (
     <div ref={ref} className="relative h-full w-full overflow-hidden bg-[conic-gradient(var(--color-surface)_25%,var(--color-bg-2)_0_50%,var(--color-surface)_0_75%,var(--color-bg-2)_0)] bg-[length:12px_12px]">
-      {url ? <img draggable={false} src={url} alt="" loading="lazy" decoding="async" onLoad={(e) => e.currentTarget.classList.remove("opacity-0")} className="absolute inset-0 h-full w-full object-contain p-1.5 opacity-0 transition-opacity duration-200 [image-rendering:pixelated]" /> : <div className="grid h-full place-items-center"><Icon size={22} className="text-faint" /></div>}
+      {url && a.kind === "video" ? <video src={url} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-contain" /> : url ? <img draggable={false} src={url} alt="" loading="lazy" decoding="async" onLoad={(e) => e.currentTarget.classList.remove("opacity-0")} className="absolute inset-0 h-full w-full object-contain p-1.5 opacity-0 transition-opacity duration-200 [image-rendering:pixelated]" /> : <div className="grid h-full place-items-center"><Icon size={22} className="text-faint" /></div>}
     </div>
   );
 }
@@ -82,7 +82,7 @@ async function toBase64(f: File): Promise<string> {
 const MAX_FILE = 10 * 1048576;
 
 /** Copies dropped folders/files into the project's art/ (or assets/) folder without overwriting anything. */
-async function importDropped(root: string, entries: FileSystemEntry[] | File[], onProgress: (done: number, total: number) => void) {
+export async function importDropped(root: string, entries: FileSystemEntry[] | File[], onProgress: (done: number, total: number) => void) {
   const roots = { game: root, studio: null };
   const top = await fs.list(roots, "").then((l) => l.map((e) => e.name), () => [] as string[]);
   const dest = importDest(top);
@@ -135,6 +135,7 @@ export function AssetBrowser({ root }: { root: string }) {
   const onDrop = (e: React.DragEvent) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
+    e.stopPropagation();
     setDragging(false);
     if (isDiscordDrag(e)) return dropDiscord(e, root);
     // Entries must be taken synchronously, before any await.
@@ -183,6 +184,7 @@ export function AssetBrowser({ root }: { root: string }) {
 
   return (
     <div
+      data-resize-hold
       className="absolute inset-0 flex"
       onDragEnter={(e) => { if (hasFiles(e)) { e.preventDefault(); setDragging(true); } }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}

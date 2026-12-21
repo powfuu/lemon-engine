@@ -97,6 +97,43 @@ pub fn godot_set_bounds(state: State<GodotNative>, window: WebviewWindow, bounds
     native::set_bounds(&state, &window, bounds)
 }
 
+const GAME_WINDOW: &str = "lemon-game";
+
+/// Web export on its own window, so it can sit on another screen. Hot reload evals into this webview.
+#[tauri::command]
+pub fn game_window_open(app: AppHandle, url: String) -> Result<(), String> {
+    let parsed = url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    if let Some(w) = app.get_webview_window(GAME_WINDOW) {
+        let js = format!("window.location.replace({})", serde_json::to_string(&url).unwrap_or_default());
+        w.eval(js).map_err(|e| e.to_string())?;
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(&app, GAME_WINDOW, tauri::WebviewUrl::External(parsed))
+        .title("Lemon Studio · Juego")
+        .inner_size(1280.0, 720.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_window_eval(app: AppHandle, script: String) -> Result<(), String> {
+    app.get_webview_window(GAME_WINDOW)
+        .ok_or_else(|| "La ventana del juego no está abierta".to_string())?
+        .eval(script)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_window_close(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(GAME_WINDOW) {
+        w.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn godot_input(state: State<GodotNative>, event: serde_json::Value) -> Result<(), String> {
     native::send_input(&state, &event)
@@ -106,7 +143,7 @@ pub fn godot_input(state: State<GodotNative>, event: serde_json::Value) -> Resul
 #[tauri::command]
 pub fn godot_command(state: State<GodotNative>, command: serde_json::Value) -> Result<(), String> {
     match command.get("cmd").and_then(|c| c.as_str()) {
-        Some("pause" | "step" | "screenshot") => native::send(&state, &command),
+        Some("pause" | "step" | "screenshot" | "reload_scene") => native::send(&state, &command),
         _ => Err("Comando desconocido".into()),
     }
 }

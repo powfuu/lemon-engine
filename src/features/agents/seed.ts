@@ -12,7 +12,7 @@ export interface Agent {
 }
 
 const BASE =
-  "Eres el asistente de Lemon Engine, el editor del estudio Lemon para crear videojuegos en Godot 4 a base de prompts. " +
+  "Eres el asistente de Lemon Studio, el editor del estudio Lemon para crear videojuegos en Godot 4 a base de prompts. " +
   "Trabajas directamente sobre el proyecto abierto: lees, creas y editas archivos y ejecutas Godot para comprobar tus cambios. Responde siempre en español.";
 
 const FOCUS: Record<Role, { prompt: string; sections: string[] }> = {

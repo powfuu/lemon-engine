@@ -40,8 +40,17 @@ export function ProjectTerminal({ path, visible }: { path: string; visible: bool
       }
       shown = active;
     };
-    const observer = new ResizeObserver(layout);
+    let raf = 0;
+    const schedule = () => {
+      if (document.documentElement.classList.contains("is-resizing") || raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!document.documentElement.classList.contains("is-resizing")) layout();
+      });
+    };
+    const observer = new ResizeObserver(schedule);
     observer.observe(node);
+    window.addEventListener("lemon-split-end", schedule);
     layout();
     term.onResize(resize);
     term.onData((data) => {
@@ -71,6 +80,8 @@ export function ProjectTerminal({ path, visible }: { path: string; visible: bool
     void start().catch(fail);
     return () => {
       disposed = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("lemon-split-end", schedule);
       observer.disconnect();
       if (id !== undefined && !exited) kill(id);
       term.dispose();
@@ -78,7 +89,7 @@ export function ProjectTerminal({ path, visible }: { path: string; visible: bool
   }, [path, generation]);
 
   return (
-    <div hidden={!visible} className="absolute inset-0 bg-black p-2" onKeyDown={(e) => e.stopPropagation()}>
+    <div hidden={!visible} data-resize-hold className="absolute inset-0 bg-black p-2" onKeyDown={(e) => e.stopPropagation()}>
       <div ref={host} className="h-full" />
       {ended && <button className="absolute right-3 top-2 rounded bg-surface px-3 py-1 text-xs text-fg"
         onClick={() => { setEnded(false); restart((n) => n + 1); }}>Nueva terminal</button>}

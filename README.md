@@ -1,4 +1,4 @@
-# Lemon Engine
+# Lemon Studio
 
 Motor de escritorio (Tauri 2, macOS y Windows) para crear juegos en Godot con agentes autónomos de OpenAI.
 

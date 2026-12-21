@@ -18,6 +18,6 @@ export async function checkForUpdates() {
     if (!r.ok) return;
     const release = await r.json() as { tag_name?: string };
     if (!release.tag_name || !newer(release.tag_name, await getVersion())) return;
-    toast({ kind: "info", title: `Lemon Engine ${release.tag_name} disponible`, detail: "Puedes descargarla desde Releases en GitHub." });
+    toast({ kind: "info", title: `Lemon Studio ${release.tag_name} disponible`, detail: "Puedes descargarla desde Releases en GitHub." });
   } catch { /* Offline startup should remain silent. */ }
 }

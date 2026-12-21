@@ -2,13 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { isTauri, isWindows } from "../../lib/platform";
 import { webBase } from "../godot/urls";
+import { mimeFor } from "./media";
 import { fs } from "../../services/workspace";
 
-export type AssetKind = "sprite" | "animation" | "background" | "tileset" | "ui" | "audio" | "font" | "scene";
+export type AssetKind = "sprite" | "animation" | "background" | "tileset" | "ui" | "audio" | "font" | "scene" | "video" | "file";
 export interface Asset { path: string; kind: AssetKind; size: number; width: number | null; height: number | null; usedBy: string[] }
 
 export const KIND_LABEL: Record<AssetKind, string> = {
-  sprite: "Sprites", animation: "Animaciones", background: "Fondos", tileset: "Tilesets", ui: "UI", audio: "Audio", font: "Fuentes", scene: "Escenas",
+  sprite: "Sprites", animation: "Animaciones", background: "Fondos", tileset: "Tilesets", ui: "UI", audio: "Audio", video: "Vídeos", font: "Fuentes", scene: "Escenas", file: "Archivos",
 };
 
 /** Asset index of the open project (src-tauri/src/commands/assets.rs). */
@@ -26,7 +27,6 @@ export const useAssets = create<{ root: string | null; items: Asset[]; loading: 
   },
 }));
 
-const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", gif: "image/gif" };
 let version = 0;
 const projectRoots = new Map<string, Promise<number>>();
 
@@ -52,8 +52,7 @@ export async function assetUrl(root: string, path: string): Promise<string> {
 /** Same file as a data: URL (fallback when the asset protocol can't serve it). */
 export async function dataUrl(root: string, path: string): Promise<string> {
   const r = rel(path);
-  const mime = MIME[r.split(".").pop()!.toLowerCase()] ?? "image/png";
-  return `data:${mime};base64,${await fs.readBase64({ game: root, studio: null }, r)}`;
+  return `data:${mimeFor(r)};base64,${await fs.readBase64({ game: root, studio: null }, r)}`;
 }
 
 export const imageUrl = async (root: string, path: string) => {

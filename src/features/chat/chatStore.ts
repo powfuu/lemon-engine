@@ -1,11 +1,12 @@
 import { effortOptions, type RunChoice } from "./effort";
 import { useCodexStatus } from "./codexStatus";
 import { gifSheet } from "../studio/gif";
+import { isModelImage, mimeFor } from "../studio/media";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { uid } from "../../lib/id";
 import { openai } from "../../services/openai";
-import { checkpoint, exec, type Change, type Roots } from "../../services/workspace";
+import { checkpoint, exec, fs, type Change, type Roots } from "../../services/workspace";
 import { useSettings } from "../../stores/settingsStore";
 import { deferredStorage } from "../../services/persistence";
 import { toast } from "../../stores/toastStore";
@@ -26,6 +27,26 @@ import { sessionsOf, sessionsPrompt } from "./sessions";
 import { DEFAULT_CONFIG, activeCustom, renderRules, violations, type AgentConfig } from "../agentConfig/config";
 import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
+
+/** Data URLs the model can see. `media:image/…` stays on disk until this turn. */
+async function modelImages(root: string | null, images: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const url of images) {
+    let data = url;
+    const media = /^media:image\/(.+)$/.exec(url);
+    if (media) {
+      if (!root) continue;
+      try {
+        data = `data:${mimeFor(media[1]!)};base64,${await fs.readBase64({ game: root, studio: null }, media[1]!)}`;
+      } catch {
+        continue;
+      }
+    }
+    if (!isModelImage(data)) continue;
+    out.push(/^data:image\/gif[;,]/i.test(data) ? gifSheet(data, true).png : data);
+  }
+  return out;
+}
 
 export interface Turn {
   id: string;
@@ -340,7 +361,7 @@ export const useChats = create<ChatState>()(
         addToComposer: (id, text, images = []) =>
           set((s) => {
             const d = s.drafts[id] ?? { text: "", images: [] };
-            return { drafts: { ...s.drafts, [id]: { text: d.text ? `${d.text}\n${text}` : text, images: [...d.images, ...images].slice(0, 4) } } };
+            return { drafts: { ...s.drafts, [id]: { text: d.text ? `${d.text}\n${text}` : text, images: [...d.images, ...images].slice(0, 10) } } };
           }),
 
         send: async (threadId, text, images, queued) => {
@@ -384,7 +405,7 @@ export const useChats = create<ChatState>()(
 
           let status: Turn["status"] = "error";
           try {
-            const previews = images.map((url) => /^data:image\/gif[;,]/i.test(url) ? gifSheet(url, true).png : url);
+            const previews = await modelImages(roots.game, images);
             const firstInput = [{ role: "user", content: [{ type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
             status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, text, previews, choice) : await runTurn(threadId, turnId, firstInput, choice);
           } catch (e) {

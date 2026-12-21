@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { liveChange, webBase, relInside, reloadsGame, collectHtml, nativeVisible, affectsPreview } from "./urls.ts";
+import { liveChange, restartsEngine, showsRestartPending, needsProcessRestart, patchEncoding, viewportReady, webBase, relInside, reloadsGame, collectHtml, nativeVisible, affectsPreview } from "./urls.ts";
 
 // lemon-motor-app-AC-godot lemon-motor-app-AC-11
 test("webBase por plataforma", () => {
@@ -44,6 +44,51 @@ test("affectsPreview ignora .godot, .git y addons/lemon_bridge", () => {
   assert.equal(affectsPreview(["/g/p/art/hero.png.import", "/g/p/scripts/game.gd.uid", "/g/p/export_presets.cfg"]), false);
   assert.equal(affectsPreview(["/g/p/art/hero.png.import", "/g/p/art/hero.png"]), true);
   assert.equal(affectsPreview(["/g/p/.godot/x", "/g/p/main.tscn"]), true);
+});
+
+test("el juego nativo no arranca hasta que el viewport está en pantalla", () => {
+  assert.equal(viewportReady(null), false);
+  assert.equal(viewportReady({ width: 0, height: 0, visible: false }), false);
+  assert.equal(viewportReady({ width: 800, height: 600, visible: false }), false);
+  assert.equal(viewportReady({ width: 800, height: 600, visible: true }), true);
+});
+
+test("hot reload mantiene el juego en marcha y el reinicio forzado lo arranca de nuevo", () => {
+  assert.equal(restartsEngine(true, true), false);
+  assert.equal(restartsEngine(true, false), true);
+  assert.equal(restartsEngine(false, true), true);
+  assert.equal(restartsEngine(true, true, true), true);
+});
+
+test("con hot reload no hay reinicio pendiente; sin él, el aviso solo sale en marcha", () => {
+  assert.equal(showsRestartPending(true, "main.gd", "running"), false);
+  assert.equal(showsRestartPending(true, "main.tscn", "running"), false);
+  assert.equal(showsRestartPending(false, "main.gd", "running"), true);
+  assert.equal(showsRestartPending(false, undefined, "running"), false);
+  assert.equal(showsRestartPending(false, "main.gd", "idle"), false);
+  assert.equal(showsRestartPending(false, "main.gd", "exporting"), false);
+});
+
+test("solo project.godot y las extensiones nativas esperan al proceso", () => {
+  assert.equal(needsProcessRestart("project.godot"), true);
+  assert.equal(needsProcessRestart("addons/x/bin.gdextension"), true);
+  assert.equal(needsProcessRestart("main.gd"), false);
+  assert.equal(needsProcessRestart("scenes/main.tscn"), false);
+  assert.equal(needsProcessRestart("art/a.png"), false);
+});
+
+test("el parche manda texto o base64 según el archivo", () => {
+  assert.equal(patchEncoding("main.gd"), "text");
+  assert.equal(patchEncoding("shaders/a.gdshader"), "text");
+  assert.equal(patchEncoding("scenes/main.tscn"), "text");
+  assert.equal(patchEncoding("resources/item.tres"), "text");
+  assert.equal(patchEncoding("art/a.png"), "base64");
+  assert.equal(patchEncoding("art/a.jpg"), "base64");
+  assert.equal(patchEncoding("sfx/a.ogg"), "base64");
+  assert.equal(patchEncoding("sfx/a.wav"), "base64");
+  assert.equal(patchEncoding("models/a.glb"), "base64");
+  assert.equal(patchEncoding("fonts/a.ttf"), "base64");
+  assert.equal(patchEncoding("pack/a.scn"), "base64");
 });
 
 test("hot reload separa los parches de los cambios estructurales e ignora cachés", () => {

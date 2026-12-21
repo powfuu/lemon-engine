@@ -14,7 +14,14 @@ test("chat accepts a project reference and a Discord image together", async () =
 test("project files and large textures use references without reading their bytes", async () => {
   const file = { ...image, read: async () => { throw new Error("unexpected read"); } };
   const draft = await prepareAgent([{ ...file, path: "main.tscn", image: false }, { ...file, path: "big.png", size: MAX_BYTES + 1 }], 0);
-  assert.deepEqual(draft, { text: "res://main.tscn\nres://big.png", images: [] });
+  assert.deepEqual(draft, { text: "res://main.tscn\nres://big.png", images: ["media:file/main.tscn"] });
+});
+
+test("videos attach as a preview and do not spend an image slot", async () => {
+  const video: Transfer = { name: "clip.mp4", path: "art/clip.mp4", image: false, size: 100, read: async () => { throw new Error("unexpected read"); } };
+  assert.deepEqual(await prepareAgent([video], 4), { text: "res://art/clip.mp4", images: ["media:video/art/clip.mp4"] });
+  const clip = { name: "clip.mp4", image: false, read: async () => "data:video/mp4;base64,AAAA" };
+  assert.deepEqual(await prepareUploads([clip], 0), [{ name: "clip.mp4", base64: "AAAA" }]);
 });
 
 test("Discord stages bytes with the original name and rejects incomplete drops", async () => {

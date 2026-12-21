@@ -8,7 +8,7 @@ use std::path::Path;
 pub struct Asset {
     /// Relative to the project root, with forward slashes.
     pub path: String,
-    /// sprite | animation | background | tileset | ui | audio | font | scene
+    /// sprite | animation | background | tileset | ui | audio | video | font | scene | file
     pub kind: String,
     pub size: u64,
     pub width: Option<u32>,
@@ -116,14 +116,18 @@ pub fn index(root: &Path) -> Vec<Asset> {
             let e = ext(f);
             let kind = match e.as_str() {
                 "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "gif" => image_kind(f),
-                "ogg" | "wav" | "mp3" => "audio",
+                "mp4" | "webm" | "mov" | "m4v" | "ogv" => "video",
+                "ogg" | "wav" | "mp3" | "m4a" | "flac" => "audio",
                 "ttf" | "otf" | "woff" | "woff2" => "font",
                 "tscn" => "scene",
                 "tres" => {
                     let head = texts.iter().find(|(p, _)| p == f).map(|(_, t)| t.lines().next().unwrap_or("").to_string())?;
                     if head.contains("SpriteFrames") { "animation" } else { return None }
                 }
-                _ => return None,
+                _ => {
+                    let top = f.split('/').next().unwrap_or("");
+                    if top.eq_ignore_ascii_case("art") || top.eq_ignore_ascii_case("assets") { "file" } else { return None }
+                }
             };
             let full = root.join(f);
             let size = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
@@ -182,7 +186,7 @@ mod tests {
     fn classifies_sizes_and_usages() {
         let d = std::env::temp_dir().join(format!("lemon-assets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        for sub in ["art/characters", "art/backgrounds", "tiles", "ui", "audio", ".godot", "addons/x"] {
+        for sub in ["art/characters", "art/backgrounds", "tiles", "ui", "audio", "assets", ".godot", "addons/x"] {
             std::fs::create_dir_all(d.join(sub)).unwrap();
         }
         // 1x1 PNG header is enough for the size reader (IHDR width/height).
@@ -204,6 +208,10 @@ mod tests {
         std::fs::write(d.join("art/characters/hero.png.import"), "x").unwrap();
 
         std::fs::write(d.join("art/run.GIF"), b"GIF89a\x40\x00\x20\x00").unwrap();
+        std::fs::write(d.join("art/intro.mp4"), b"video").unwrap();
+        std::fs::write(d.join("assets/notes.pdf"), b"%PDF").unwrap();
+        std::fs::create_dir_all(d.join("scripts")).unwrap();
+        std::fs::write(d.join("scripts/skip.gd"), b"extends Node").unwrap();
         let a = index(&d);
         let by = |p: &str| a.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("missing {p}"));
         assert_eq!((by("art/run.GIF").width, by("art/run.GIF").height), (Some(64), Some(32)));
@@ -215,6 +223,9 @@ mod tests {
         assert_eq!(by("tiles/ground.png").kind, "tileset");
         assert_eq!(by("ui/button.png").kind, "ui");
         assert_eq!(by("audio/jump.ogg").kind, "audio");
+        assert_eq!(by("art/intro.mp4").kind, "video");
+        assert_eq!(by("assets/notes.pdf").kind, "file");
+        assert!(a.iter().all(|x| x.path != "scripts/skip.gd"));
         assert_eq!(by("hero_frames.tres").kind, "animation");
         assert_eq!(by("main.tscn").kind, "scene");
         assert!(a.iter().all(|x| !x.path.starts_with(".godot") && !x.path.ends_with(".import")));

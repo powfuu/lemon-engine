@@ -87,7 +87,7 @@ impl PtyManager {
                 cmd.env_remove(&key);
             }
         }
-        // Pick up tools installed while Lemon Engine is running (e.g. winget install Neovim).
+        // Pick up tools installed while Lemon Studio is running (e.g. winget install Neovim).
         #[cfg(windows)]
         if let Some(path) = crate::process::fresh_path() {
             cmd.env("PATH", path);

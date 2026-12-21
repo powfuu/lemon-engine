@@ -1,3 +1,5 @@
+import { mediaKind, mediaUrl, type MediaKind } from "./media.ts";
+
 export interface Transfer {
   name: string;
   read: () => Promise<string>;
@@ -27,12 +29,24 @@ export async function prepareUploads(items: Transfer[], existing: number): Promi
   return files;
 }
 
+function previewKind(item: Transfer): MediaKind {
+  return item.image ? "image" : mediaKind(item.path || item.name);
+}
+
 export async function prepareAgent(items: Transfer[], existing: number) {
   const refs: string[] = [];
   const images: string[] = [];
+  const vision = () => images.filter((url) => !url.startsWith("media:")).length;
   for (const item of items) {
     if (item.text) { refs.push(item.text); continue; }
     if (item.path) refs.push("res://" + item.path);
+    const kind = previewKind(item);
+    // Videos, audio and other files stay on disk. The chat keeps a short preview.
+    if (item.path && kind !== "image") {
+      if (images.length >= 10) throw new Error("Máximo 10 archivos por mensaje");
+      images.push(mediaUrl(kind, item.path));
+      continue;
+    }
     if (!item.image) {
       if (!item.path) throw new Error("Importa el archivo en Assets antes de referenciarlo en el chat");
       continue;
@@ -41,7 +55,7 @@ export async function prepareAgent(items: Transfer[], existing: number) {
       if (item.path) continue;
       throw new Error("Máximo 10 MB por imagen");
     }
-    if (existing + images.length >= MAX_IMAGES) throw new Error("Máximo 4 imágenes por mensaje");
+    if (existing + vision() >= MAX_IMAGES) throw new Error("Máximo 4 imágenes por mensaje");
     images.push(await item.read());
   }
   return { text: refs.join("\n"), images };

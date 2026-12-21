@@ -183,7 +183,7 @@ export function AnimationEditor({ root, file }: { root: string; file: string }) 
   const sel = anim?.frames[frame];
 
   return (
-    <div className="absolute inset-0 flex">
+    <div data-resize-hold className="absolute inset-0 flex">
       <aside className="flex w-52 shrink-0 flex-col border-r border-line-soft">
         <div className="flex h-9 items-center justify-between border-b border-line-soft px-3">
           <span className="term-heading">Animaciones</span>

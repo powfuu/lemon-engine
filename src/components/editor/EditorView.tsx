@@ -1,11 +1,10 @@
 import { useShallow } from "zustand/react/shallow";
-import { PullRebaseButton } from "../git/PullRebaseButton";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { useChats } from "../../features/chat/chatStore";
 import { Lock, LockOpen } from "lucide-react";
 import { ProjectTerminal } from "./ProjectTerminal";
-import { Images, ArrowDownToLine, ArrowUpFromLine, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Square, Terminal, X } from "lucide-react";
+import { Images, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
 import { useGodot } from "../../features/godot/godotStore";
@@ -15,11 +14,10 @@ import { SECTIONS, SECTION_LABEL, SCOPE_LABEL, type SectionScope } from "../../f
 import { useStudio } from "../../features/studio/studio";
 import { useSettings } from "../../stores/settingsStore";
 import { docKey, useUi, type BottomTab, type CenterDoc } from "../../stores/uiStore";
-import { gitService } from "../../services/git";
 import { fs, type FsEntry } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
 import { windowDragProps } from "../../hooks/useWindowDrag";
-import { useResize } from "../../hooks/useResize";
+import { useSplit } from "../../hooks/useResize";
 import { isMac, isTauri } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { windowControlsPad } from "../layout/WindowControls";
@@ -33,55 +31,33 @@ import { GitPanel } from "../git/GitPanel";
 import { AssistantDock } from "../chat/AssistantDock";
 import { Dock, DockTabs, ToolButton } from "./Dock";
 import { FileViewer } from "./FileViewer";
-import { AssetBrowser } from "../studio/AssetBrowser";
+import { useAssets } from "../../features/studio/assets";
+import { AssetBrowser, importDropped } from "../studio/AssetBrowser";
 import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
 import { Command, LibraryBig, MoreHorizontal, ShieldCheck, ChevronUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { modKey } from "../../lib/platform";
+import { useRemote } from "../../features/remote/remote";
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** Vertical splitter between docks. */
-function VSplit({ width, onChange, dir }: { width: number; onChange: (w: number) => void; dir: 1 | -1 }) {
-  const down = useResize(width, onChange, dir);
+/** Vertical splitter between docks. The sized panel is the previous sibling when dir is 1, otherwise the next. */
+function VSplit({ size, min, max, dir, onCommit }: { size: number; min: number; max: number; dir: 1 | -1; onCommit: (n: number) => void }) {
+  const down = useSplit("x", size, min, max, dir, onCommit);
   return <div role="separator" aria-orientation="vertical" onPointerDown={down} className="group relative w-1.5 shrink-0 cursor-col-resize"><span className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
 }
 
-/** Horizontal splitter above the bottom dock. */
-function HSplit({ height, onChange }: { height: number; onChange: (h: number) => void }) {
-  const down = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const y0 = e.clientY;
-    const move = (ev: PointerEvent) => onChange(height - (ev.clientY - y0));
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
+/** Horizontal splitter above the bottom dock. The sized panel is the next sibling. */
+function HSplit({ size, min, max, onCommit }: { size: number; min: number; max: number; onCommit: (n: number) => void }) {
+  const down = useSplit("y", size, min, max, -1, onCommit);
   return <div role="separator" aria-orientation="horizontal" onPointerDown={down} className="group relative h-1.5 shrink-0 cursor-row-resize"><span className="absolute inset-x-3 top-1/2 h-px -translate-y-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
 }
 
 function Toolbar({ path }: { path: string }) {
-  const g = useGodot(useShallow(({ mode, status, reload, setMode, stop }) => ({ mode, status, reload, setMode, stop })));
+  const g = useGodot(useShallow(({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop }) => ({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop })));
   const thread = useUi((s) => s.activeThread[path]);
   const editable = useChats((s) => !!thread && !!s.allowDesign[thread]);
   const leftOpen = useUi((s) => s.leftOpen);
-  const rebasing = useGit((s) => s.rebasing === path);
-  const status = useGit((s) => s.byPath[path]);
-  const [busy, setBusy] = useState<string>();
-  const run = (label: string, fn: () => Promise<unknown>) => async () => {
-    setBusy(label);
-    try {
-      await fn();
-      toast({ kind: "success", title: `${label} completado` });
-    } catch (e) {
-      toast({ kind: "error", title: `${label} falló`, detail: String(e) });
-    } finally {
-      setBusy(undefined);
-      void useGit.getState().refresh(path);
-    }
-  };
   const playing = g.status === "running" || g.status === "exporting";
   return (
     <header {...windowDragProps} style={windowControlsPad} className="flex h-12 shrink-0 items-center gap-1 px-2.5">
@@ -91,7 +67,7 @@ function Toolbar({ path }: { path: string }) {
       <LogoMark size={16} />
       <div className="ml-1.5 flex min-w-0 flex-col leading-tight">
         <span className="max-w-60 truncate text-[13px] font-semibold tracking-tight">{projectName(path)}</span>
-        <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">Lemon Engine · Godot</span>
+        <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">Lemon Studio · Godot</span>
       </div>
 
       <div className="flex-1" />
@@ -101,18 +77,18 @@ function Toolbar({ path }: { path: string }) {
         <div className="mx-0.5 h-4 w-px bg-line" />
         <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
         <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
+        <label title="Aplica los cambios en el juego en marcha, sin reiniciar Godot" className="flex items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-fg-2">
+          <input type="checkbox" checked={g.hotReload} onChange={(e) => g.setHotReload(e.target.checked)} className="accent-accent" aria-label="Hot reload" />
+          Hot reload
+        </label>
+        <label title="El juego se abre en su propia ventana, para moverlo a otra pantalla" className="flex items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-fg-2">
+          <input type="checkbox" checked={g.detached} disabled={!isTauri} onChange={(e) => g.setDetached(e.target.checked)} className="accent-accent" aria-label="Ventana aparte" />
+          Ventana aparte
+        </label>
       </div>
       <div className="flex-1" />
 
-      {status && (
-        <>
-          <ToolButton icon={<GitBranch size={13} />} label={status.branch ?? "git"} onClick={() => useUi.getState().set({ bottomOpen: true, bottomTab: "git" })} />
-          <ToolButton icon={<ArrowDownToLine size={13} />} label={status.behind ? `Pull · ${status.behind} pendiente${status.behind === 1 ? "" : "s"}` : "Pull"} disabled={!!busy || rebasing} onClick={run("Pull", () => gitService.pull(path))} />
-          <PullRebaseButton path={path} disabled={!!busy} />
-          <ToolButton icon={<ArrowUpFromLine size={13} />} label={status.ahead ? `Push ${status.ahead}` : "Push"} disabled={!!busy || rebasing} onClick={run("Push", () => gitService.push(path))} />
-          <div className="mx-1 h-5 w-px bg-line" />
-        </>
-      )}
+      <RemoteButton />
       <Menu
         label="Más opciones"
         trigger={<MoreHorizontal size={16} />}
@@ -123,12 +99,28 @@ function Toolbar({ path }: { path: string }) {
             label: editable ? "Diseño editable · Volver a proteger" : "Diseño protegido · Permitir un mensaje",
             onSelect: () => useChats.getState().setAllowDesign(thread, !editable),
           }] : []),
+          { icon: <Smartphone size={14} />, label: "Control desde el móvil", onSelect: () => useRemote.getState().open() },
           { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
           { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
         ]}
       />
     </header>
+  );
+}
+
+function RemoteButton() {
+  const on = useRemote((s) => s.session !== null);
+  return (
+    <button
+      title="Control desde el móvil"
+      aria-label="Control desde el móvil"
+      onClick={() => useRemote.getState().open()}
+      className="relative grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
+    >
+      <Smartphone size={16} />
+      {on && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+    </button>
   );
 }
 
@@ -183,7 +175,7 @@ function ProjectDock({ path }: { path: string }) {
     </div>
   );
   return (
-    <div className="absolute inset-0 overflow-y-auto py-1">
+    <div data-resize-hold className="absolute inset-0 overflow-y-auto py-1">
       {item({ kind: "game" }, <Gamepad2 size={13} className="text-accent" />, "Viewport del juego")}
       {item({ kind: "assets" }, <Images size={13} className="text-accent" />, "Assets y animaciones")}
       {studio ? (
@@ -198,8 +190,31 @@ function ProjectDock({ path }: { path: string }) {
   );
 }
 
+function DetachedFill({ path }: { path: string }) {
+  const fill = useUi((s) => s.detachedFill);
+  const set = useUi((s) => s.set);
+  const tab = (id: "dock" | "chat", label: string) => (
+    <button onClick={() => set({ detachedFill: id })} className={cn("h-7 rounded-md px-2.5", fill === id ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>{label}</button>
+  );
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line-soft px-2 text-[12px]">
+        <span className="px-1.5 text-muted">Juego en otra ventana</span>
+        {tab("dock", "Paneles")}
+        {tab("chat", "Chat")}
+        <div className="flex-1" />
+        <button onClick={() => useGodot.getState().setDetached(false)} className="h-7 rounded-md px-2.5 text-fg-2 hover:bg-surface-2">Volver a incrustar</button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {fill === "chat" ? <AssistantDock path={path} /> : <BottomDock path={path} embedded />}
+      </div>
+    </div>
+  );
+}
+
 function CenterDock() {
   const { docs, activeDoc, setActiveDoc, closeDoc } = useUi();
+  const detached = useGodot((s) => s.detached);
   const path = useLibrary((s) => s.current);
   const doc = docs.find((d) => docKey(d) === activeDoc) ?? docs[0]!;
   const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "assets" ? "Assets" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
@@ -224,8 +239,8 @@ function CenterDock() {
       </header>
       <div className="relative min-h-0 flex-1">
         {/* The game stays mounted while in the editor so the native window never has to be rebuilt. */}
-        <div className={cn("absolute inset-0", doc.kind !== "game" && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
-        {doc.kind === "game" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
+        <div className={cn("absolute inset-0", (doc.kind !== "game" || detached) && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
+        {doc.kind === "game" && detached && path ? <DetachedFill path={path} /> : doc.kind === "game" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div data-resize-hold className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
       </div>
     </section>
   );
@@ -234,9 +249,8 @@ function CenterDock() {
 function ConsoleView() {
   const log = useGodot((s) => s.log);
   const lines = log.map((l) => l.trimEnd()).filter(Boolean);
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLPreElement>(null);
   useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [log]);
-  const tone = (l: string) => (/error|no se encontr|failed|fall[oó]/i.test(l) ? "text-error" : /warn|aviso/i.test(l) ? "text-warning" : "text-fg-2");
   return (
     <div className="absolute inset-0 flex flex-col">
       <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft px-3 text-[11px] text-muted">
@@ -244,13 +258,9 @@ function ConsoleView() {
         <div className="flex-1" />
         <button onClick={() => useGodot.setState({ log: [] })} disabled={!lines.length} className="rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg disabled:opacity-40">Limpiar</button>
       </div>
-      <div ref={ref} className="selectable min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-5">
-        {lines.length ? (
-          lines.map((l, i) => <div key={i} className={cn("whitespace-pre-wrap break-words px-3 hover:bg-surface", tone(l))}>{l}</div>)
-        ) : (
-          <div className="px-3 py-2 font-sans text-[12.5px] text-faint">La salida de Godot aparecerá aquí al pulsar Jugar.</div>
-        )}
-      </div>
+      <pre ref={ref} data-resize-hold className="selectable m-0 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-1 font-mono text-[12px] leading-5 text-fg-2">
+        {lines.length ? lines.join("\n") : "La salida de Godot aparecerá aquí al pulsar Jugar."}
+      </pre>
     </div>
   );
 }
@@ -284,7 +294,7 @@ function revealDiscord(e: React.DragEvent) {
   if (!ui.bottomOpen || ui.bottomTab !== "discord") ui.set({ bottomOpen: true, bottomTab: "discord" });
 }
 
-function BottomDock({ path }: { path: string }) {
+function BottomDock({ path, embedded = false }: { path: string; embedded?: boolean }) {
   const tab = useUi((s) => s.bottomTab);
   const set = useUi((s) => s.set);
   const [started, setStarted] = useState(false);
@@ -303,7 +313,7 @@ function BottomDock({ path }: { path: string }) {
       <header className="panel-header flex h-9 shrink-0 items-stretch px-1">
         <DockTabs tabs={tabs} value={tab} onChange={(bottomTab) => set({ bottomTab })} />
         <div className="flex-1" />
-        <button onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>
+        {!embedded && <button onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>}
       </header>
       <div className="relative min-h-0 flex-1">
         <ErrorBoundary label="Panel inferior">
@@ -311,7 +321,7 @@ function BottomDock({ path }: { path: string }) {
           {tab === "consola" && <ConsoleView />}
           {tab === "discord" && <DiscordDock />}
           {tab === "web" && <WebPanel root={path} />}
-          {tab === "git" && <div className="absolute inset-0 overflow-auto"><GitPanel path={path} full /></div>}
+          {tab === "git" && <div data-resize-hold className="absolute inset-0 overflow-auto"><GitPanel path={path} full /></div>}
         </ErrorBoundary>
       </div>
     </section>
@@ -338,7 +348,11 @@ function StatusBar({ path }: { path: string }) {
 
 /** Engine-style editor: toolbar, Project dock (left), Viewport (center), assistant (right), tabs (bottom). */
 export function EditorView({ path }: { path: string }) {
-  const { leftWidth, rightWidth, bottomHeight, bottomOpen, leftOpen, viewportMax, set } = useUi();
+  const { leftWidth, rightWidth, bottomHeight, bottomOpen, leftOpen, viewportMax, detachedFill, activeDoc, set } = useUi();
+  const detached = useGodot((s) => s.detached);
+  const centerTakes = detached && activeDoc === "game" && !viewportMax;
+  const centerTakesChat = centerTakes && detachedFill === "chat";
+  const centerTakesBottom = centerTakes && detachedFill === "dock";
   // ⌘B / Ctrl+B toggles the Project sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -351,8 +365,26 @@ export function EditorView({ path }: { path: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => { void useGodot.getState().open(path); }, [path]);
+  const hasFiles = (e: { dataTransfer: DataTransfer }) => Array.from(e.dataTransfer.types).includes("Files");
   return (
-    <div className="app-canvas flex h-full flex-col">
+    <div
+      className="app-canvas flex h-full flex-col"
+      onDragOver={(e) => { if (hasFiles(e)) e.preventDefault(); }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        const entries = Array.from(e.dataTransfer.items).map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => !!x);
+        const picked = entries.length ? entries : Array.from(e.dataTransfer.files);
+        if (!picked.length) return;
+        void importDropped(path, picked, () => undefined).then(async (r) => {
+          await useAssets.getState().load(path).catch(() => undefined);
+          useUi.getState().openDoc({ kind: "assets" });
+          if (r.count) toast({ kind: "success", title: `${r.count} ${r.count === 1 ? "archivo añadido" : "archivos añadidos"} a ${r.dest}/`, detail: r.names.join(", ") });
+          if (r.skipped.length) toast({ kind: "error", title: `${r.skipped.length} archivos demasiado grandes (más de 10 MB) no se copiaron` });
+          if (!r.count && !r.skipped.length) toast({ kind: "error", title: "No había archivos que importar" });
+        }, (err) => toast({ kind: "error", title: "No se pudo importar", detail: String(err) }));
+      }}
+    >
       {!viewportMax && <Toolbar path={path} />}
       {/* Full view: drag strip under the macOS traffic lights so they never sit on the tabs. */}
       {viewportMax && isMac && isTauri && <div {...windowDragProps} className="h-7 shrink-0" />}
@@ -363,11 +395,11 @@ export function EditorView({ path }: { path: string }) {
             <ProjectDock path={path} />
           </Dock>
         </div>
-        <VSplit width={leftWidth} onChange={(w) => set({ leftWidth: clamp(w, 180, 420) })} dir={1} />
+        <VSplit size={leftWidth} min={180} max={420} dir={1} onCommit={(leftWidth) => set({ leftWidth })} />
         </>}
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ErrorBoundary label="Viewport"><CenterDock /></ErrorBoundary>
-          {!bottomOpen && !viewportMax && (
+          {!bottomOpen && !viewportMax && !centerTakesBottom && (
             <button onClick={() => set({ bottomOpen: true })} title="Mostrar panel inferior" className="panel mt-1.5 flex h-8 shrink-0 items-center gap-3 px-3 text-[11.5px] text-faint transition-colors hover:text-fg-2">
               <ChevronUp size={14} />
               <span className="flex items-center gap-1.5"><Terminal size={11} /> Consola</span>
@@ -377,13 +409,15 @@ export function EditorView({ path }: { path: string }) {
               <span className="flex items-center gap-1.5"><GitBranch size={11} /> Git</span>
             </button>
           )}
-          {bottomOpen && !viewportMax && <HSplit height={bottomHeight} onChange={(h) => set({ bottomHeight: clamp(h, 120, 520) })} />}
-          <div style={{ height: bottomHeight, display: bottomOpen && !viewportMax ? "flex" : "none" }} className="shrink-0 flex-col">
-            <BottomDock path={path} />
-          </div>
+          {bottomOpen && !viewportMax && !centerTakesBottom && <HSplit size={bottomHeight} min={120} max={520} onCommit={(bottomHeight) => set({ bottomHeight })} />}
+          {!centerTakesBottom && (
+            <div style={{ height: bottomHeight, display: bottomOpen && !viewportMax ? "flex" : "none" }} className="flex shrink-0 flex-col">
+              <BottomDock path={path} />
+            </div>
+          )}
         </div>
-        {!viewportMax && <>
-        <VSplit width={rightWidth} onChange={(w) => set({ rightWidth: clamp(w, 320, 720) })} dir={-1} />
+        {!viewportMax && !centerTakesChat && <>
+        <VSplit size={rightWidth} min={320} max={720} dir={-1} onCommit={(rightWidth) => set({ rightWidth })} />
         <div style={{ width: rightWidth }} className="panel shrink-0">
           <ErrorBoundary label="Asistente"><AssistantDock path={path} /></ErrorBoundary>
         </div>

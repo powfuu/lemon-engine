@@ -15,7 +15,7 @@ interface Request {
 
 const useCredStore = create<{ req: Request | null }>()(() => ({ req: null }));
 
-/** Asks for a remote's username + password/token in Lemon Engine's own style. */
+/** Asks for a remote's username + password/token in Lemon Studio's own style. */
 export function askCredentials(host: string, username: string) {
   return new Promise<CredentialChoice>((resolve) => {
     useCredStore.getState().req?.resolve(null);

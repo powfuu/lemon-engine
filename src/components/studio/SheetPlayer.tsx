@@ -153,9 +153,15 @@ export function SheetPlayer({ root, file }: { root: string; file: string }) {
   useEffect(() => {
     const w = wrap.current;
     if (!w) return;
-    const ro = new ResizeObserver(() => { shown.current = -1; draw(frameRef.current); });
+    const onResize = () => {
+      if (document.documentElement.classList.contains("is-resizing")) return;
+      shown.current = -1;
+      draw(frameRef.current);
+    };
+    const ro = new ResizeObserver(onResize);
     ro.observe(w);
-    return () => ro.disconnect();
+    window.addEventListener("lemon-split-end", onResize);
+    return () => { ro.disconnect(); window.removeEventListener("lemon-split-end", onResize); };
   });
   const frameRef = useRef(0);
   frameRef.current = cur;

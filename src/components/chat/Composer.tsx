@@ -1,7 +1,8 @@
 import { effortOptions } from "../../features/chat/effort";
 import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
-import { imageDrag, local, toAgent } from "../../features/studio/transfers";
+import { local, toAgent } from "../../features/studio/transfers";
+import { AttachmentPreview } from "./AttachmentPreview";
 import { Gauge, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
 import { useRef } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
@@ -17,6 +18,7 @@ const EMPTY: Draft = { text: "", images: [] };
 
 export function Composer({ threadId }: { threadId: string }) {
   const draft = useChats((s) => s.drafts[threadId]) ?? EMPTY;
+  const root = useChats((s) => s.threads[threadId]?.projectId ?? "");
   const agentId = useChats((s) => s.threads[threadId]?.agentId ?? "general");
   const busy = useChats((s) => !!s.threads[threadId]?.busy);
   const queue = useChats((s) => s.queues[threadId]) ?? [];
@@ -46,9 +48,9 @@ export function Composer({ threadId }: { threadId: string }) {
           {queue.map((q, i) => (
             <div key={q.id} className="group flex items-center gap-2 rounded-xl bg-surface/70 px-3 py-2 text-[12.5px] text-fg-2">
               <span className="font-mono text-[10.5px] text-faint">{i + 1}</span>
-              <span className="min-w-0 flex-1 truncate">{q.text || `${q.images.length} imagen(es)`}</span>
+              <span className="min-w-0 flex-1 truncate">{q.text || `${q.images.length} adjunto(s)`}</span>
               <span className="shrink-0 text-xs text-muted">{q.choice.fast && "⚡ "}{q.choice.effort ?? "Auto"}</span>
-              {q.images.length > 0 && <span className="text-[11px] text-faint">+{q.images.length} img</span>}
+              {q.images.length > 0 && <span className="text-[11px] text-faint">+{q.images.length}</span>}
               <button type="button" title="Editar" onClick={() => unqueue(threadId, q.id, true)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-fg group-hover:opacity-100"><Pencil size={12} /></button>
               <button type="button" title="Quitar de la cola" onClick={() => unqueue(threadId, q.id)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-error group-hover:opacity-100"><X size={12} /></button>
             </div>
@@ -60,10 +62,10 @@ export function Composer({ threadId }: { threadId: string }) {
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {draft.images.map((u, i) => (
               <div key={i} className="group relative">
-                <img {...imageDrag(u)} src={u} alt={`Adjunto ${i + 1}`} className="h-14 w-14 rounded-md object-cover bg-surface-2/60" />
+                <AttachmentPreview src={u} root={root} className={u.startsWith("media:video") || u.startsWith("media:audio") ? "" : "h-14 w-14 rounded-md bg-surface-2/60 object-cover"} />
                 <button
                   type="button"
-                  aria-label="Quitar imagen"
+                  aria-label="Quitar adjunto"
                   onClick={() => setDraft(threadId, { ...draft, images: draft.images.filter((_, j) => j !== i) })}
                   className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-bg text-muted hover:text-fg"
                 >

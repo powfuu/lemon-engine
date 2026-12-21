@@ -3,7 +3,8 @@ import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
 import { useUi } from "../../stores/uiStore";
 import { useAssets } from "./assets";
-import { discordImageName, importDest, uniqueName } from "./importAssets";
+import { discordFileName, discordImageName, importDest, uniqueName } from "./importAssets";
+import { mediaKind } from "./media";
 
 import { internal, endDrag, type Transfer } from "./transfers";
 
@@ -16,9 +17,8 @@ async function save(root: string, image: Transfer) {
   const src = await image.read();
   const match = /^data:([^;,]+)(?:;[^,]*)?;base64,/i.exec(src);
   if (!match) throw new Error("No se pudo leer el adjunto");
-  const ext = /\.(wav|mp3|ogg|ttf|otf|woff2?|mp4|webm|ogv)$/i.exec(image.name)?.[1];
-  if (!image.image && !ext) throw new Error("Formato no compatible. Usa imagen, vídeo, audio o fuente");
-  const name = image.image ? discordImageName(image.name, src.slice(match[0].length).startsWith("R0lGOD") ? "image/gif" : match[1]!) : discordImageName(image.name, "image/png").slice(0, -3) + ext;
+  const mime = src.slice(match[0].length).startsWith("R0lGOD") ? "image/gif" : match[1]!;
+  const name = mediaKind(image.name, mime) === "image" && image.image ? discordImageName(image.name, mime) : discordFileName(image.name);
   const roots = { game: root, studio: null };
   const top = (await fs.list(roots, "")).map((entry) => entry.name);
   const dest = importDest(top);

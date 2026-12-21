@@ -77,6 +77,11 @@ pub fn mime(ext: &str) -> &'static str {
         "mp3" => "audio/mpeg",
         "ogg" => "audio/ogg",
         "wav" => "audio/wav",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        "m4a" => "audio/mp4",
         "woff2" => "font/woff2",
         "woff" => "font/woff",
         "ttf" => "font/ttf",
@@ -181,6 +186,8 @@ mod tests {
         assert_eq!(mime("js"), "text/javascript; charset=utf-8");
         assert_eq!(mime("css"), "text/css; charset=utf-8");
         assert_eq!(mime("png"), "image/png");
+        assert_eq!(mime("mp4"), "video/mp4");
+        assert_eq!(mime("webm"), "video/webm");
         assert_eq!(mime("zzz"), "application/octet-stream");
     }
 }

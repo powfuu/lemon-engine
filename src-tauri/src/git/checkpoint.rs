@@ -9,7 +9,7 @@ pub struct Change {
     pub path: String,
 }
 
-/// Projects without git get a shadow repo owned by Lemon Engine (outside the project), so undo and
+/// Projects without git get a shadow repo owned by Lemon Studio (outside the project), so undo and
 /// design protection work everywhere without ever creating a .git inside the user's project.
 fn shadow_dir(repo: &str) -> Option<PathBuf> {
     let inside = crate::process::command("git").arg("-C").arg(repo).args(["rev-parse", "--is-inside-work-tree"]).output().ok()?;

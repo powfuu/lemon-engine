@@ -1,4 +1,5 @@
-import { dropZone, imageDrag, toAgent } from "../../features/studio/transfers";
+import { dropZone, toAgent } from "../../features/studio/transfers";
+import { AttachmentPreview } from "./AttachmentPreview";
 import { motion } from "framer-motion";
 import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -9,6 +10,7 @@ import { projectName } from "../../features/library/libraryStore";
 import { memo, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { findAgent } from "../../features/agents/seed";
 import { useChats, type ChatMessage, type Turn } from "../../features/chat/chatStore";
+import { turnProgress } from "../../features/chat/progress";
 import { highlight } from "../../lib/syntax";
 import type { ID } from "../../types";
 import { Composer } from "./Composer";
@@ -147,14 +149,14 @@ const StableMessage = memo(Message);
 const StableFooter = memo(TurnFooter);
 const StableTools = memo(ToolGroup, (a, b) => a.items.length === b.items.length && a.items.every((item, i) => item === b.items[i]));
 
-function Message({ m }: { m: ChatMessage }) {
+function Message({ m, root }: { m: ChatMessage; root: string }) {
   switch (m.kind) {
     case "user":
       return (
         <motion.div {...enter} className="ml-auto max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 text-[13.5px] leading-relaxed text-fg">
           {m.images.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
-              {m.images.map((u, i) => <img {...imageDrag(u)} key={i} src={u} alt={`Adjunto ${i + 1}`} className="h-20 rounded-lg" />)}
+              {m.images.map((u, i) => <AttachmentPreview key={i} src={u} root={root} className={u.startsWith("media:video") || u.startsWith("media:audio") || u.startsWith("media:file") ? "" : "h-20 rounded-lg object-cover"} />)}
             </div>
           )}
           <p className="selectable whitespace-pre-wrap break-words">{m.text}</p>
@@ -176,17 +178,19 @@ function Message({ m }: { m: ChatMessage }) {
   }
 }
 
-/** Live "working" row for the whole turn (after commands too), with elapsed time and how to stop. */
-function Thinking({ since, onStop }: { since: number; onStop: () => void }) {
+/** Live row: which step is running and how long it has taken. A percent would be a guess. */
+function Thinking({ since, step, label, onStop }: { since: number; step: number; label: string; onStop: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const s = Math.max(0, Math.round((now - since) / 1000));
+  const clock = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
   return (
     <motion.div {...enter} className="flex items-center">
-      <div className="flex items-center gap-2 text-[12.5px] text-muted">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-        <span className="animate-pulse">Trabajando…</span> <span className="font-mono text-[11px] text-faint">{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`}</span>
-        <button onClick={onStop} className="rounded-md px-1.5 py-0.5 text-[11px] text-faint hover:bg-surface-2 hover:text-fg">Detener (Esc)</button>
+      <div className="flex min-w-0 items-center gap-2 text-[12.5px] text-muted">
+        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" />
+        <span className="min-w-0 truncate">Paso {step} · {label}</span>
+        <span className="shrink-0 font-mono text-[11px] text-faint">{clock}</span>
+        <button onClick={onStop} className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-faint hover:bg-surface-2 hover:text-fg">Detener (Esc)</button>
       </div>
     </motion.div>
   );
@@ -197,6 +201,7 @@ export function ChatView({ id }: { id: ID }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const busy = !!thread?.busy;
+  const progress = turnProgress(thread);
 
   useEffect(() => {
     const el = scroller.current;
@@ -235,6 +240,7 @@ export function ChatView({ id }: { id: ID }) {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
+        data-resize-hold
         className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-3.5">
@@ -251,7 +257,7 @@ export function ChatView({ id }: { id: ID }) {
                 <li className="flex items-center gap-2.5"><FileCode2 size={14} className="shrink-0 text-faint" /> Lee y edita escenas, scripts y recursos</li>
                 <li className="flex items-center gap-2.5"><Play size={14} className="shrink-0 text-faint" /> Ejecuta Godot para comprobar los cambios</li>
                 <li className="flex items-center gap-2.5"><Undo2 size={14} className="shrink-0 text-faint" /> Cada respuesta se puede deshacer</li>
-                <li className="flex items-center gap-2.5"><ImagePlus size={14} className="shrink-0 text-faint" /> Adjunta capturas o referencias arrastrándolas</li>
+                <li className="flex items-center gap-2.5"><ImagePlus size={14} className="shrink-0 text-faint" /> Arrastra imágenes, GIF, vídeos o cualquier archivo</li>
               </ul>
             </div>
           )}
@@ -261,12 +267,12 @@ export function ChatView({ id }: { id: ID }) {
             const turn = tid && lastOfTurn.get(tid) === lastId ? turnById.get(tid) : undefined;
             return (
               <Fragment key={lastId}>
-                {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} />}
+                {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} root={thread.projectId} />}
                 {turn && <StableFooter threadId={id} turn={turn} />}
               </Fragment>
             );
           })}
-          {busy && <Thinking since={thread.turns.at(-1)?.startedAt ?? Date.now()} onStop={() => useChats.getState().stop(id)} />}
+          {busy && <Thinking since={thread.turns.at(-1)?.startedAt ?? Date.now()} step={progress?.step ?? 1} label={progress?.label ?? "empezando"} onStop={() => useChats.getState().stop(id)} />}
         </div>
       </div>
       <div className="w-full">

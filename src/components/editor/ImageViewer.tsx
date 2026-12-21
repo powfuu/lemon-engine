@@ -26,9 +26,11 @@ export function ImageViewer({ src, alt, onSize, onError }: { src: string; alt: s
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => { if (fitted) doFit(); });
+    const onResize = () => { if (!document.documentElement.classList.contains("is-resizing") && fitted) doFit(); };
+    const ro = new ResizeObserver(onResize);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("lemon-split-end", onResize);
+    return () => { ro.disconnect(); window.removeEventListener("lemon-split-end", onResize); };
   }, [fitted, doFit]);
 
   // Wheel: zoom toward the cursor (trackpad pinch arrives as ctrl+wheel); passive:false to block page scroll.

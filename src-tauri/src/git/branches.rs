@@ -97,7 +97,7 @@ pub fn worktrees(repo: &str) -> Result<Vec<Worktree>, String> {
     Ok(parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?))
 }
 
-/// Where Lemon Engine puts worktrees: `<parent>/<repo>.worktrees/<branch with / → ->`.
+/// Where Lemon Studio puts worktrees: `<parent>/<repo>.worktrees/<branch with / → ->`.
 pub fn worktree_dir(repo: &str, branch: &str) -> PathBuf {
     let repo = Path::new(repo);
     let name = repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());

@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { discordImageName, importDest, importable, uniqueName } from "./importAssets.ts";
+import { discordFileName, discordImageName, importDest, importable, uniqueName } from "./importAssets.ts";
 
 test("Discord drops use safe local image names and preserve existing assets", () => {
   assert.equal(discordImageName("../sprites/niña.png", "image/png"), "niña.png");
   assert.equal(discordImageName("CON.exe", "image/jpeg"), "discord.jpg");
   assert.equal(uniqueName(discordImageName("hero.png", "image/webp"), ["Hero.webp"]), "hero (2).webp");
   assert.throws(() => discordImageName("logo.svg", "image/svg+xml"));
+  assert.equal(discordFileName("../clips/intro.mp4"), "intro.mp4");
+  assert.equal(discordFileName("CON.pdf"), "archivo.pdf");
+  assert.equal(discordFileName("notas"), "notas.bin");
 });
 
 // lemon-asset-drop-AC-1

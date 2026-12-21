@@ -27,7 +27,7 @@ export async function withAuth<T>(repo: string, fn: () => Promise<T>): Promise<T
     if (creds === "installing") throw new SilentError();
     if (!creds) throw new Error("Inicio de sesión cancelado.");
     if (creds === "browser") {
-      toast({ kind: "info", title: `Inicia sesión en ${host} en tu navegador`, detail: "Lemon Engine continúa cuando termines." });
+      toast({ kind: "info", title: `Inicia sesión en ${host} en tu navegador`, detail: "Lemon Studio continúa cuando termines." });
       await invoke("git_browser_login", { repo, remote: remote.name });
     } else {
       await remoteService.storeCredential(repo, remote.url, creds.username, creds.password);

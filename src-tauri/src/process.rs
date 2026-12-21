@@ -22,8 +22,8 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 }
 
 /// The PATH a newly opened terminal would get: re-read from the registry (machine + user), so
-/// tools installed while Lemon Engine is running (winget install Neovim, npm -g, ...) are found without
-/// restarting the app. Entries only in Lemon Engine's own PATH are kept at the end.
+/// tools installed while Lemon Studio is running (winget install Neovim, npm -g, ...) are found without
+/// restarting the app. Entries only in Lemon Studio's own PATH are kept at the end.
 #[cfg(windows)]
 pub fn fresh_path() -> Option<String> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};

@@ -7,6 +7,7 @@ import { dataUrl, loadImage, type Asset } from "./assets";
 import { fs } from "../../services/workspace";
 
 import { MAX_IMAGES, prepareUploads, prepareAgent, type Transfer } from "./attachments";
+import { mediaKind } from "./media";
 export type { Transfer } from "./attachments";
 
 const type = "application/x-lemon-media";
@@ -39,7 +40,8 @@ export function imageDrag(src: string, name = "imagen." + (src.match(/^data:imag
 
 export function local(file: File): Transfer {
   if (/\.gif$/i.test(file.name) && file.type !== "image/gif") file = new File([file], file.name, { type: "image/gif" });
-  return { name: file.name, size: file.size, image: file.type.startsWith("image/"),
+  const image = file.type.startsWith("image/") || (!file.type && mediaKind(file.name) === "image");
+  return { name: file.name, size: file.size, image,
     read: () => new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -84,17 +86,23 @@ export async function toAgent(items: Transfer[], id = ensureThread()) {
       staged.push(item);
       continue;
     }
-    const [upload] = await prepareUploads([item], 0);
+    const src = await item.read();
+    const [upload] = await prepareUploads([{ ...item, read: async () => src }], 0);
     const name = item.name.split(/[\\/]/).pop()!.replace(/[^\p{L}\p{N} ()._-]/gu, "_");
     const path = ".godot/lemon-attachments/" + crypto.randomUUID() + "-" + name;
     await fs.writeBase64({ game: root, studio: null }, path, upload!.base64, "");
-    staged.push({ ...item, path, read: async () => (item.image ? "data:image/gif;base64," : "data:application/octet-stream;base64,") + upload!.base64 });
+    const mime = /^data:([^;,]+)/i.exec(src)?.[1] ?? "application/octet-stream";
+    staged.push({ ...item, path, read: async () => `data:${mime};base64,${upload!.base64}` });
   }
-  const { text, images } = await prepareAgent(staged, useChats.getState().drafts[id]?.images.length ?? 0);
+  const vision = (list: string[]) => list.filter((url) => !url.startsWith("media:")).length;
+  const already = vision(useChats.getState().drafts[id]?.images ?? []);
+  const { text, images } = await prepareAgent(staged, already);
   // Recheck after asynchronous reads in case the draft changed during the drop.
   const chats = useChats.getState();
   if (!chats.threads[id]) throw new Error("La conversación ya no existe");
-  if ((chats.drafts[id]?.images.length ?? 0) + images.length > MAX_IMAGES) throw new Error("Máximo 4 imágenes por mensaje");
+  const draft = chats.drafts[id]?.images ?? [];
+  if (vision(draft) + vision(images) > MAX_IMAGES) throw new Error("Máximo 4 imágenes por mensaje");
+  if (draft.length + images.length > 10) throw new Error("Máximo 10 archivos por mensaje");
   chats.addToComposer(id, text, images);
   useUi.getState().set({ viewportMax: false });
 }

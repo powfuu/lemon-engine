@@ -1,5 +1,5 @@
 <#
-  Lemon Engine - one-click Windows setup.
+  Lemon Studio - one-click Windows setup.
 
   Installs whatever is missing (Node, Rust, MSVC Build Tools),
   builds the app from this checkout, installs it for the current user and launches it.
@@ -40,7 +40,7 @@ function Winget-Install($id, $extra) {
   Refresh-Path
 }
 
-Write-Host 'Lemon Engine - Windows setup' -ForegroundColor White
+Write-Host 'Lemon Studio - Windows setup' -ForegroundColor White
 Refresh-Path
 
 # 1. Node.js 20+
@@ -84,7 +84,7 @@ try {
   if ($LASTEXITCODE -ne 0) { Fail 'npm ci failed.' }
 
   # 5. Build. Without the release signing key, skip updater artifacts (they require it).
-  Step 'Building Lemon Engine (first build takes a few minutes)'
+  Step 'Building Lemon Studio (first build takes a few minutes)'
   $tauriArgs = @('tauri', 'build', '--bundles', 'nsis')
   if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
     $cfg = Join-Path $ToolsDir 'no-updater.json'
@@ -103,17 +103,17 @@ Ok $installer.FullName
 
 if ($NoInstall) { Write-Host ''; Write-Host 'Done. Installer built (not installed).' -ForegroundColor Green; exit 0 }
 
-# 6. Install for the current user (closes a running Lemon Engine first so files can be replaced)
+# 6. Install for the current user (closes a running Lemon Studio first so files can be replaced)
 Step 'Installing'
 Get-Process team-lemon-motor -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
 $p = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode -ne 0) { Fail "Installer exited with code $($p.ExitCode)." }
-$exe = Join-Path $env:LOCALAPPDATA 'Lemon Engine\team-lemon-motor.exe'
+$exe = Join-Path $env:LOCALAPPDATA 'Lemon Studio\team-lemon-motor.exe'
 if (-not (Test-Path $exe)) { Fail "Install finished but $exe is missing." }
 Ok $exe
 
 if (-not $NoLaunch) { Start-Process $exe }
 Write-Host ''
-Write-Host 'Done! Lemon Engine is installed (Start menu + desktop shortcut).' -ForegroundColor Green
+Write-Host 'Done! Lemon Studio is installed (Start menu + desktop shortcut).' -ForegroundColor Green
 Write-Host 'To update later: git pull, then run setup.cmd again.'

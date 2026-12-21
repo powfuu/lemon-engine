@@ -41,7 +41,7 @@ export function WebPanel({ root }: { root: string | null }) {
   };
 
   return (
-    <div className="absolute inset-0 flex flex-col">
+    <div data-resize-hold className="absolute inset-0 flex flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-2">
         <select
           value={file ?? ""}

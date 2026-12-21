@@ -148,6 +148,31 @@ pub struct Upload {
     base64: String,
 }
 
+fn upload_mime(name: &str, bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return "image/gif";
+    }
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "pdf" => "application/pdf",
+        "zip" => "application/zip",
+        "txt" => "text/plain",
+        "json" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
 fn upload_form(files: Vec<Upload>, body: String) -> Result<reqwest::multipart::Form, String> {
     use reqwest::multipart::{Form, Part};
     if files.len() > 10 {
@@ -165,9 +190,8 @@ fn upload_form(files: Vec<Upload>, body: String) -> Result<reqwest::multipart::F
         if !within_cap(bytes.len()) {
             return Err("El adjunto supera 10 MB".into());
         }
-        let gif = bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a");
-        let part = Part::bytes(bytes).file_name(file.name);
-        let part = if gif { part.mime_str("image/gif").map_err(|e| e.to_string())? } else { part };
+        let mime = upload_mime(&file.name, &bytes);
+        let part = Part::bytes(bytes).file_name(file.name).mime_str(mime).map_err(|e| e.to_string())?;
         form = form.part(format!("files[{i}]"), part);
     }
     Ok(form)
@@ -274,6 +298,14 @@ mod tests {
         assert!(upload_form(vec![file("../test", "YWJj")], "{}".into()).is_err());
         assert!(upload_form(vec![file("test", "!")], "{}".into()).is_err());
         assert!(upload_form((0..11).map(|_| file("test", "YQ==")).collect(), "{}".into()).is_err());
+    }
+
+    #[test]
+    fn upload_mime_keeps_video_and_detects_gif_bytes() {
+        assert_eq!(upload_mime("clip.mp4", b"xxxx"), "video/mp4");
+        assert_eq!(upload_mime("notes.pdf", b"%PDF"), "application/pdf");
+        assert_eq!(upload_mime("x.bin", b"GIF89a...."), "image/gif");
+        assert_eq!(upload_mime("data.bin", b"xxxx"), "application/octet-stream");
     }
 
     #[test]

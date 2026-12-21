@@ -20,7 +20,7 @@ export interface Choice {
 
 const useConfirmStore = create<{ req: Request | null }>()(() => ({ req: null }));
 
-/** In-app replacement for the native confirm dialog, styled like the rest of Lemon Engine. */
+/** In-app replacement for the native confirm dialog, styled like the rest of Lemon Studio. */
 export function confirmDialog(opts: { title: string; message: string; okLabel?: string; danger?: boolean }) {
   return confirmChoices({ ...opts, options: [] }).then((r) => r !== null);
 }

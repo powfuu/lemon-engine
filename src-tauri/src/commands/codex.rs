@@ -1,5 +1,5 @@
 //! "Cuenta de ChatGPT (vía Codex)": runs OpenAI's own Codex CLI, signed in with the user's ChatGPT
-//! plan, as the assistant's engine. Lemon Engine never reads or reuses Codex's credentials; it only
+//! plan, as the assistant's engine. Lemon Studio never reads or reuses Codex's credentials; it only
 //! launches the official CLI (`codex exec --json`) and streams its JSONL events to the chat.
 
 use base64::Engine as _;

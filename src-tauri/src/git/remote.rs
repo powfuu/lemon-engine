@@ -1,5 +1,5 @@
 //! Remotes and HTTPS credentials. Passwords go straight to git's credential helper
-//! (the macOS keychain via `osxkeychain`), never to Lemon Engine's own storage.
+//! (the macOS keychain via `osxkeychain`), never to Lemon Studio's own storage.
 use super::git;
 use serde::Serialize;
 use std::io::Write;

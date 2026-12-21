@@ -1,11 +1,12 @@
 (() => {
   const pending = new Map();
   let deliver;
+  const host = () => (parent !== window ? parent : window.opener);
   window.lemonReady = (callback) => {
     deliver = callback;
     for (const patch of pending.values()) deliver(patch);
     pending.clear();
-    parent.postMessage("[LemonReady]", "*");
+    host()?.postMessage("[LemonReady]", "*");
   };
   // Read WebGL before the browser discards its drawing buffer. Keep the
   // recording dimensions stable even when the editor panel is resized.
@@ -42,12 +43,15 @@
     }
   };
   window.addEventListener("message", ({ source, data, ports }) => {
-    if (source !== parent || parent === window) return;
+    const h = host();
+    const fromHost = (h && source === h) || (parent === window && source === window);
+    if (!fromHost) return;
     if (data?.type === "lemon-capture" && deliver && ports[0]) {
       requests.push({ port: ports[0], video: data.video });
       if (requests.length === 1) deliver("capture");
       return;
     }
+    if (data?.type === "lemon-command" && deliver) { deliver(JSON.stringify({ cmd: data.cmd })); return; }
     if (data?.type !== "lemon-patch") return;
     const patch = JSON.stringify({ path: data.path, source: data.source });
     if (deliver) deliver(patch);

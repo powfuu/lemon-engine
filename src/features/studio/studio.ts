@@ -15,7 +15,7 @@ const SECTION_IDS = ["sprites", "personajes", "musica", "historia", "avances", "
 const CONFIG = "lemon-studio.json";
 const defaults = (): StudioConfig => ({ version: 1, discord: { guildId: "", channels: {} } });
 
-const README = `# Estudio Lemon Engine
+const README = `# Estudio Lemon Studio
 
 Repositorio compartido del equipo (no es parte de ningún juego).
 

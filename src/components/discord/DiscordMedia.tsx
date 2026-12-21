@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Copy, ImageIcon, Loader2, Paperclip, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "../../stores/toastStore";
 import { cn } from "../../lib/cn";
@@ -36,7 +36,7 @@ function useSrc(a: DAttachment, channelId?: string) {
   useEffect(() => {
     setSrc(null);
     setFailed(false);
-    if (!a.isImage) return;
+    if (a.media === "file") return;
     getDataUrl(a.url).then(setSrc, () => {
       // Expired CDN link: reload the channel once to get fresh signed URLs.
       if (channelId && !refreshed.has(a.id)) {
@@ -44,7 +44,7 @@ function useSrc(a: DAttachment, channelId?: string) {
         void useDiscord.getState().loadMessages(channelId);
       } else setFailed(true);
     });
-  }, [a.url, a.id, a.isImage, channelId]);
+  }, [a.url, a.id, a.media, channelId]);
   return { src, failed };
 }
 
@@ -72,6 +72,23 @@ export function Thumb({ a, channelId, onOpen, className }: { a: DAttachment; cha
           <Copy size={12} />
         </button>
       </div>
+    </div>
+  );
+}
+
+function Clip({ a, channelId }: { a: DAttachment; channelId?: string }) {
+  const { src, failed } = useSrc(a, channelId);
+  const drag = { draggable: true, onDragStart: (e: DragEvent) => startDrag(e, { name: a.filename, size: a.size, image: false, read: () => getDataUrl(a.url) }) };
+  return (
+    <div {...drag} className="overflow-hidden rounded-lg bg-bg" title={`Arrastra ${a.filename}`}>
+      <div className="truncate px-2.5 pt-2 text-[11px] text-fg-2">{a.filename}</div>
+      {src ? (
+        a.media === "audio" ? <audio controls src={src} className="w-full px-2 pb-2" /> : <video controls playsInline src={src} className="max-h-64 w-full bg-black" />
+      ) : failed ? (
+        <span className="block px-2.5 py-3 text-[11px] text-faint">Adjunto caducado</span>
+      ) : (
+        <span className="grid place-items-center py-6"><Loader2 size={16} className="animate-spin text-faint" /></span>
+      )}
     </div>
   );
 }
@@ -147,8 +164,9 @@ const NavButton = ({ side, onClick }: { side: "left" | "right"; onClick: () => v
 /** Image tiles + fullscreen viewer + file chips for a message's attachments. */
 export function DiscordMedia({ attachments, channelId }: { attachments: DAttachment[]; channelId?: string }) {
   const [open, setOpen] = useState<number | null>(null);
-  const images = attachments.filter((a) => a.isImage);
-  const files = attachments.filter((a) => !a.isImage);
+  const images = attachments.filter((a) => a.media === "image");
+  const playable = attachments.filter((a) => a.media === "video" || a.media === "audio");
+  const files = attachments.filter((a) => a.media === "file");
   if (!attachments.length) return null;
   return (
     <div className="mt-2 space-y-2">
@@ -157,6 +175,7 @@ export function DiscordMedia({ attachments, channelId }: { attachments: DAttachm
           {images.map((a, i) => <Thumb key={a.id} a={a} channelId={channelId} onOpen={() => setOpen(i)} />)}
         </div>
       )}
+      {playable.map((a) => <Clip key={a.id} a={a} channelId={channelId} />)}
       {files.map((a) => <FileRow key={a.id} a={a} />)}
       <Lightbox images={images} index={open} channelId={channelId} onIndex={setOpen} onClose={() => setOpen(null)} />
     </div>

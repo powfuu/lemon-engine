@@ -74,7 +74,7 @@ export function SystemThemeDialog({ open, onClose }: { open: boolean; onClose: (
             className="w-[560px] max-w-full rounded-xl bg-bg-2 p-5 ring-1 ring-white/[0.04] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)]"
           >
             <div className="mb-1 font-mono text-[13px] text-fg"><span className="text-success">❯</span> match system</div>
-            <p className="mb-4 text-[11.5px] text-muted">Lemon Engine alterna entre estos dos cuando el sistema cambia entre oscuro y claro.</p>
+            <p className="mb-4 text-[11.5px] text-muted">Lemon Studio alterna entre estos dos cuando el sistema cambia entre oscuro y claro.</p>
             <div className="flex flex-col gap-5 sm:flex-row">
               {column("dark", dark, setDark)}
               {column("light", light, setLight)}

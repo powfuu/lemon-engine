@@ -9,7 +9,7 @@ export function interrupted(t: ChatThread): ChatThread {
     turns: t.turns.map((u) => (u.status === "running" ? { ...u, status: "stopped" as const, endedAt: u.endedAt ?? Date.now() } : u)),
     messages: [
       ...t.messages.map((m) => (m.kind === "tool" && m.status === "running" ? { ...m, status: "cancelled" as const } : m)),
-      { id: `int-${Date.now()}`, kind: "note" as const, at: Date.now(), text: "La respuesta se cortó porque Lemon Engine se cerró. Escribe «continúa» para retomarla." },
+      { id: `int-${Date.now()}`, kind: "note" as const, at: Date.now(), text: "La respuesta se cortó porque Lemon Studio se cerró. Escribe «continúa» para retomarla." },
     ],
   };
 }

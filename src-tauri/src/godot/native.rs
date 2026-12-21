@@ -180,13 +180,17 @@ pub fn run(
     if let Some((_, p)) = &embed {
         pre = vec!["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")];
     }
+    let mut user = vec![format!("--lemon-port={port}")];
+    if !integrated {
+        user.push("--lemon-detached".into());
+    }
     let args: Vec<String> = vec![
         "--path".into(), root.into(), "--windowed".into(),
     ].into_iter().chain(pre).chain([
         "--position".into(), format!("{x},{y}"),
         "--resolution".into(), format!("{w}x{h}"),
-        "--".into(), format!("--lemon-port={port}"),
-    ]).collect();
+        "--".into(),
+    ]).chain(user).collect();
     #[cfg(not(windows))]
     let (id, pid) = ptys.spawn(SpawnOptions {
         program: godot.to_string(),
@@ -268,7 +272,7 @@ fn spawn_windows(
 }
 
 /// Forwards one input event (from the editor's viewport overlay) to the game over the bridge.
-/// macOS only: there the game window never takes focus, so Stage Manager keeps Lemon Engine in front.
+/// macOS only: there the game window never takes focus, so Stage Manager keeps Lemon Studio in front.
 #[cfg_attr(windows, allow(dead_code))]
 pub fn send_input(state: &GodotNative, ev: &serde_json::Value) -> Result<(), String> {
     send(state, &serde_json::json!({ "input": ev }))

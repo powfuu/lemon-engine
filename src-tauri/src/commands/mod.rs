@@ -14,3 +14,4 @@ pub mod installer;
 pub mod assets;
 pub mod codex;
 pub mod recording;
+pub mod remote;
