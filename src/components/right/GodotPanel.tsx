@@ -1,10 +1,10 @@
 import { useShallow } from "zustand/react/shallow";
 import { screenshot, startRecording } from "../../features/godot/capture";
-import { motion } from "framer-motion";
 import { Camera, Loader2, Video, Maximize2, Minimize2, Pause, Play, RotateCw, Square, StepForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { flushDetachedPatches, noteLiveResult, rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
@@ -66,7 +66,6 @@ const tbtn = "grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-sur
 export function GodotPanel({ root }: { root: string | null }) {
   const g = useGodot(useShallow(({ log: _log, ...state }) => state));
   const { gameRes, gameScale, viewportMax, set } = useUi();
-  const [loaded, setLoaded] = useState(false);
   const [paused, setPaused] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const game = useRef<HTMLDivElement>(null);
@@ -136,6 +135,15 @@ export function GodotPanel({ root }: { root: string | null }) {
   }, [native, g.reloadToken]);
   useEffect(() => setPaused(false), [g.status]);
   useEffect(() => {
+    if (!isMac || !isTauri) return;
+    let stop = () => {};
+    void listen("lemon-embed", () => {
+      const s = useGodot.getState();
+      if (s.status === "running" && s.mode !== "web" && !s.detached) s.setDetached(true);
+    }).then((un) => { stop = un; });
+    return () => stop();
+  }, []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // F11 or Cmd/Ctrl+Enter toggle the full game view.
       if (e.key === "F11" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) { e.preventDefault(); set({ viewportMax: !useUi.getState().viewportMax }); }
@@ -163,7 +171,7 @@ export function GodotPanel({ root }: { root: string | null }) {
           {STATUS[g.status]}
         </span>
         {showsRestartPending(g.hotReload, g.pendingChange, g.status) && <span className="truncate text-xs text-warning" title={g.pendingChange}>Reinicio pendiente</span>}
-        <button className={tbtn} title="Reiniciar Godot" onClick={() => { setLoaded(false); void g.reload(true); }} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
+        <button className={tbtn} title="Reiniciar Godot" onClick={() => void g.reload(true)} disabled={g.status === "exporting"}><RotateCw size={14} /></button>
         <button className={tbtn} title="Detener" onClick={g.stop} disabled={g.status === "idle"}><Square size={13} /></button>
         <button className={tbtn} title={viewportMax ? "Salir de pantalla completa (Esc)" : "Pantalla completa (⌘/Ctrl+Enter)"} onClick={() => set({ viewportMax: !viewportMax })}>{viewportMax ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
       </div>
@@ -180,13 +188,13 @@ export function GodotPanel({ root }: { root: string | null }) {
           <div ref={game} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} className={cn("absolute", g.mode === "integrated" && isMac ? "bg-transparent" : "bg-black")}>
             {native ? (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">
-                {g.status === "running" ? (isMac ? "" : "Iniciando viewport de Godot…") : g.status === "exporting" ? "Iniciando Godot…" : "Juego detenido. Pulsa Jugar para iniciarlo."}
+                {g.status === "running" ? (isMac ? "Conectando la imagen del juego…" : "Iniciando viewport de Godot…") : g.status === "exporting" ? (g.message ?? "Iniciando Godot…") : "Juego detenido. Pulsa Jugar para iniciarlo."}
                 {isMac && live && <InputCapture />}
               </div>
             ) : g.detached ? (
               <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12.5px] text-faint">El juego está en su propia ventana. Puedes moverla a otra pantalla.</div>
             ) : g.webUrl ? (
-              <motion.iframe ref={frame} key={g.reloadToken} src={g.webUrl} aria-label="Juego" allow="autoplay; fullscreen; gamepad" initial={{ opacity: 0 }} animate={{ opacity: loaded ? 1 : 0 }} transition={{ duration: 0.18 }} onLoad={() => setLoaded(true)} className="h-full w-full bg-black" />
+              <iframe ref={frame} key={g.reloadToken} src={g.webUrl} aria-label="Juego" allow="autoplay; fullscreen; gamepad" className="h-full w-full bg-black" />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">{g.message ?? (g.status === "exporting" ? "Exportando…" : "Pulsa Jugar para exportar")}</div>
             )}

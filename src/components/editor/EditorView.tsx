@@ -1,10 +1,11 @@
+import { motion } from "framer-motion";
 import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { useChats } from "../../features/chat/chatStore";
 import { Lock, LockOpen } from "lucide-react";
 import { ProjectTerminal } from "./ProjectTerminal";
-import { Images, BookOpen, ChevronDown, ChevronRight, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X } from "lucide-react";
+import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
 import { useGodot } from "../../features/godot/godotStore";
@@ -37,7 +38,7 @@ import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
-import { Command, LibraryBig, MoreHorizontal, ShieldCheck, ChevronUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { modKey } from "../../lib/platform";
 import { useRemote } from "../../features/remote/remote";
 
@@ -325,10 +326,15 @@ function BottomDock({ path, embedded = false }: { path: string; embedded?: boole
   ];
   return (
     <section className="panel flex min-h-0 flex-1 flex-col">
-      <header className="panel-header flex h-9 shrink-0 items-stretch px-1">
-        <DockTabs tabs={tabs} value={tab} onChange={(bottomTab) => set({ bottomTab })} />
+      <header onClick={() => { if (!embedded) set({ bottomOpen: false }); }} title={embedded ? undefined : "Ocultar panel"} className="panel-header flex h-9 shrink-0 cursor-default items-stretch px-1">
+        <div onClick={(e) => e.stopPropagation()}>
+          <DockTabs tabs={tabs} value={tab} onChange={(bottomTab) => {
+            if (!embedded && bottomTab === tab) set({ bottomOpen: false });
+            else set({ bottomTab });
+          }} />
+        </div>
         <div className="flex-1" />
-        {!embedded && <button onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>}
+        {!embedded && <button type="button" onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="cursor-default px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>}
       </header>
       <div className="relative min-h-0 flex-1">
         <ErrorBoundary label="Panel inferior">
@@ -380,6 +386,8 @@ export function EditorView({ path }: { path: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => { void useGodot.getState().open(path); }, [path]);
+  const [shelfClosed, setShelfClosed] = useState(!bottomOpen);
+  useEffect(() => { if (bottomOpen) setShelfClosed(false); }, [bottomOpen]);
   const hasFiles = (e: { dataTransfer: DataTransfer }) => Array.from(e.dataTransfer.types).includes("Files");
   return (
     <div
@@ -414,21 +422,35 @@ export function EditorView({ path }: { path: string }) {
         </>}
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ErrorBoundary label="Viewport"><CenterDock /></ErrorBoundary>
-          {!bottomOpen && !viewportMax && !centerTakesBottom && (
-            <button onClick={() => set({ bottomOpen: true })} title="Mostrar panel inferior" className="panel mt-1.5 flex h-8 shrink-0 items-center gap-3 px-3 text-[11.5px] text-faint transition-colors hover:text-fg-2">
-              <ChevronUp size={14} />
-              <span className="flex items-center gap-1.5"><Terminal size={11} /> Consola</span>
-              <span onClick={() => set({ bottomTab: "terminal" })} className="flex items-center gap-1.5"><Terminal size={11} /> Terminal</span>
-              <span onDragEnter={revealDiscord} className="flex items-center gap-1.5"><Hash size={11} /> Discord</span>
-              <span className="flex items-center gap-1.5"><Globe size={11} /> Web</span>
-              <span className="flex items-center gap-1.5"><GitBranch size={11} /> Git</span>
-            </button>
-          )}
           {bottomOpen && !viewportMax && !centerTakesBottom && <HSplit size={bottomHeight} min={120} max={520} onCommit={(bottomHeight) => set({ bottomHeight })} />}
-          {!centerTakesBottom && (
-            <div style={{ height: bottomHeight, display: bottomOpen && !viewportMax ? "flex" : "none" }} className="flex shrink-0 flex-col">
-              <BottomDock path={path} />
-            </div>
+          {!viewportMax && !centerTakesBottom && (
+            <motion.div
+              initial={false}
+              animate={{ height: bottomOpen ? bottomHeight : 36 }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              onAnimationComplete={() => { if (!bottomOpen) setShelfClosed(true); }}
+              className="mt-1.5 flex shrink-0 flex-col overflow-hidden"
+            >
+              {bottomOpen || !shelfClosed ? (
+                <div style={{ height: bottomHeight }} className="flex min-h-0 flex-col"><BottomDock path={path} /></div>
+              ) : (
+                <div onClick={() => set({ bottomOpen: true })} className="panel flex h-9 shrink-0 cursor-default items-center gap-0.5 px-1">
+                  {([
+                    ["consola", "Consola", <Terminal key="c" size={12} />],
+                    ["terminal", "Terminal", <Terminal key="t" size={12} />],
+                    ["discord", "Discord", <Hash key="d" size={12} />],
+                    ["web", "Web", <Globe key="w" size={12} />],
+                    ["git", "Git", <GitBranch key="g" size={12} />],
+                  ] as const).map(([id, label, icon]) => (
+                    <button key={id} type="button" onClick={(e) => { e.stopPropagation(); set({ bottomOpen: true, bottomTab: id }); }} onDragEnter={id === "discord" ? revealDiscord : undefined} className="flex h-7 cursor-default items-center gap-1.5 rounded-md px-2.5 text-[12px] text-muted transition-colors hover:bg-surface-2 hover:text-fg">
+                      {icon}{label}
+                    </button>
+                  ))}
+                  <span className="flex-1 self-stretch" />
+                  <span className="grid h-7 w-7 place-items-center text-muted"><ChevronUp size={14} /></span>
+                </div>
+              )}
+            </motion.div>
           )}
         </div>
         {!viewportMax && !centerTakesChat && <>

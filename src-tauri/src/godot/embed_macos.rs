@@ -11,7 +11,7 @@ use objc2::{class, msg_send};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use tauri::WebviewWindow;
+use tauri::{Emitter, WebviewWindow};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -64,7 +64,20 @@ impl Host {
             eprintln!("[lemon-embed] Godot conectado");
             let _ = stream.set_nodelay(true);
             s2.lock().unwrap().stream = stream.try_clone().ok();
+            let scale = s2.lock().unwrap().scale;
+            send(&s2, "embed:ds_state", vec![variant::ds_state(scale as f32)]);
+            if let Some((_, _, px)) = s2.lock().unwrap().frame {
+                send(&s2, "embed:window_size", vec![V::V2i(px.0, px.1)]);
+            }
             read_loop(stream, &s2, &w2);
+        });
+        let (watch, win_watch) = (shared.clone(), win.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(4));
+            if watch.lock().unwrap().layer.is_none() {
+                eprintln!("[lemon-embed] sin imagen; el juego pasa a su propia ventana");
+                let _ = win_watch.emit("lemon-embed", false);
+            }
         });
         Ok((Host { shared, win: win.clone() }, port))
     }

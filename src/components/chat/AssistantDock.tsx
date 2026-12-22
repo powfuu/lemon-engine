@@ -96,7 +96,13 @@ export function AssistantDock({ path }: { path: string }) {
   return (
     <section className="flex h-full min-w-0 flex-col bg-bg-2">
       <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line bg-surface pl-3 pr-1.5">
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center">
+          {!history && (
+            <span className="relative mr-2.5 flex size-2 shrink-0" aria-hidden>
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-70" />
+              <span className="relative size-2 rounded-full bg-accent" />
+            </span>
+          )}
           <div className="truncate text-[12.5px] font-semibold text-fg">{history ? "Conversaciones" : thread ?? "Asistente"}</div>
         </div>
         

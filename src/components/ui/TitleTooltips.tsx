@@ -38,7 +38,8 @@ export function TitleTooltips() {
       current = el;
       timer = window.setTimeout(() => {
         const r = el.getBoundingClientRect();
-        const above = r.bottom + 40 > innerHeight;
+        const above = r.bottom + 48 > innerHeight && r.top > 48;
+        setShift(0);
         setTip({ text, x: r.left + r.width / 2, y: above ? r.top - GAP : r.bottom + GAP, above });
       }, 450);
     };
@@ -55,11 +56,15 @@ export function TitleTooltips() {
     };
   }, []);
 
-  // Keep it inside the window.
+  // The box is as wide as its text. If that hangs off the window, slide it back in.
   useLayoutEffect(() => {
     const r = box.current?.getBoundingClientRect();
-    setShift(!r ? 0 : r.right > innerWidth - M ? innerWidth - M - r.right : r.left < M ? M - r.left : 0);
-  }, [tip]);
+    if (!r) return;
+    let dx = 0;
+    if (r.left < M) dx = M - r.left;
+    if (r.right + dx > innerWidth - M) dx = innerWidth - M - r.right;
+    if (Math.abs(dx) > 0.5) setShift((s) => s + dx);
+  }, [tip, shift]);
 
   return (
     <AnimatePresence>
@@ -71,8 +76,8 @@ export function TitleTooltips() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
-          style={{ left: tip.x + shift, top: tip.y, transform: `translate(-50%, ${tip.above ? "-100%" : "0"})` }}
-          className="pointer-events-none fixed z-[100] max-w-[min(360px,calc(100vw-16px))] whitespace-pre-line rounded-md border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-2xs leading-relaxed text-fg-2 shadow-pop"
+          style={{ left: tip.x, top: tip.y, transform: `translate(calc(-50% + ${shift}px), ${tip.above ? "-100%" : "0"})` }}
+          className="pointer-events-none fixed z-[100] w-max max-w-[min(360px,calc(100vw-16px))] whitespace-pre-line rounded-md border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-2xs leading-relaxed text-fg-2 shadow-pop"
         >
           {tip.text}
         </motion.div>

@@ -187,13 +187,9 @@ pub fn prepare_play(godot: &str, root: &str) -> Result<(), String> {
     }
     native::install_bridge(root)?;
     std::fs::create_dir_all(root_p.join(".godot/lemon-live")).map_err(|e| e.to_string())?;
-    if root_p.join(".godot/imported").is_dir() {
-        return Ok(());
-    }
-    let out = run_godot(crate::process::command(godot).args(["--headless", "--path", root, "--import"]), 300, "Importación")?;
-    if !out.status.success() {
-        return Err(format!("Falló la importación: {}", String::from_utf8_lossy(&out.stderr)));
-    }
+    // Do not run `godot --import` here. That headless pass is what left the
+    // viewport on Cargando with no window. The game imports as it starts.
+    let _ = godot;
     Ok(())
 }
 
@@ -248,14 +244,31 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
         .map_err(|e| e.to_string())
 }
 
-/// Mirrors a Godot project into Lemon's cache, excluding only editor/VCS state.
-/// Godot is free to create or rewrite import files in this copy during export.
+#[cfg(target_os = "macos")]
+fn clone_project(source: &Path, target: &Path) -> Result<(), String> {
+    let from = source.to_str().ok_or("Ruta de origen no válida")?;
+    let into = target.to_str().ok_or("Ruta temporal no válida")?;
+    // Copy-on-write. A byte-by-byte copy of the art is what made Web sit on Cargando.
+    let status = crate::process::command("cp")
+        .args(["-cR", &format!("{from}/."), into])
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("No se pudo clonar el proyecto".into()) }
+}
+
+/// Mirrors a Godot project into Lemon's cache. `.godot` is kept so export does not reimport everything.
 fn copy_project(source: &Path, target: &Path) -> Result<(), String> {
     std::fs::create_dir_all(target).map_err(|e| format!("No se pudo crear el proyecto temporal: {e}"))?;
+    #[cfg(target_os = "macos")]
+    if clone_project(source, target).is_ok() {
+        let _ = std::fs::remove_dir_all(target.join(".git"));
+        let _ = std::fs::remove_dir_all(target.join(".lemon"));
+        return Ok(());
+    }
     for entry in std::fs::read_dir(source).map_err(|e| format!("No se pudo leer el proyecto: {e}"))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        if matches!(name.to_str(), Some(".git" | ".godot" | ".lemon")) || name.to_string_lossy().ends_with("-git") && entry.path().join("HEAD").is_file() { continue; }
+        if matches!(name.to_str(), Some(".git" | ".lemon")) || name.to_string_lossy().ends_with("-git") && entry.path().join("HEAD").is_file() { continue; }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         let dest = target.join(&name);
         if kind.is_dir() {
