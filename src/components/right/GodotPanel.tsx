@@ -271,11 +271,11 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       void invoke("godot_set_bounds", { bounds: b }).catch((error) => {
         const current = useGodot.getState();
         if (alive && ptyId !== undefined && current.ptyId === ptyId && current.mode === mode && current.status === "running") {
+          // Windows keeps looking for the game window. Stopping here and jumping
+          // to Web is what made Play feel like it randomly failed.
+          if (isWindows) return;
           current.stop();
-          if (isWindows) {
-            toast({ kind: "info", title: "Nativo no pudo integrarse", detail: "Se abrió Web automáticamente para mantener el juego visible." });
-            current.setMode("web");
-          } else useGodot.setState({ status: "error", message: String(error) });
+          useGodot.setState({ status: "error", message: String(error) });
         }
       });
     };
@@ -303,6 +303,11 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     // Re-assert position/visibility so the game never stays hidden or misplaced (Stage Manager, late
     // window on Windows) and notice minimising, which fires no event on every platform.
     const tick = window.setInterval(() => {
+      if (isWindows) {
+        // A late HWND needs another placement even when the panel has not moved.
+        last = "";
+        schedule();
+      }
       void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; schedule(); } });
     }, isWindows ? 1000 : 1500);
     const unsub = useUi.subscribe(schedule);

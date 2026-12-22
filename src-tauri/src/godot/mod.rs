@@ -178,6 +178,25 @@ fn preview_copy(root_p: &Path) -> Result<tempfile::TempDir, String> {
     Ok(workspace)
 }
 
+/// Play the project where it already lives. Copying it on every Play reimported the whole
+/// game (the copy drops `.godot`) and is what made Play sit on "Importación".
+pub fn prepare_play(godot: &str, root: &str) -> Result<(), String> {
+    let root_p = Path::new(root);
+    if !root_p.join("project.godot").is_file() {
+        return Err("La carpeta no contiene project.godot".into());
+    }
+    native::install_bridge(root)?;
+    std::fs::create_dir_all(root_p.join(".godot/lemon-live")).map_err(|e| e.to_string())?;
+    if root_p.join(".godot/imported").is_dir() {
+        return Ok(());
+    }
+    let out = run_godot(crate::process::command(godot).args(["--headless", "--path", root, "--import"]), 300, "Importación")?;
+    if !out.status.success() {
+        return Err(format!("Falló la importación: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    Ok(())
+}
+
 pub fn prepare_native(godot: &str, root: &str) -> Result<tempfile::TempDir, String> {
     let workspace = preview_copy(Path::new(root))?;
     let out = run_godot(crate::process::command(godot)

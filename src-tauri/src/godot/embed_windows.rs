@@ -12,14 +12,21 @@ unsafe extern "system" fn each(h: HWND, data: LPARAM) -> BOOL {
     let search = &mut *(data.0 as *mut Search);
     let mut pid = 0u32;
     GetWindowThreadProcessId(h, Some(&mut pid));
-    if pid == search.pid && IsWindowVisible(h).as_bool() {
-        if search.fallback.is_none() { search.fallback = Some(h.0 as isize); }
-        let mut class = [0; 64];
-        let len = GetClassNameW(h, &mut class) as usize;
-        if class[..len].iter().copied().eq("Engine".encode_utf16()) {
+    if pid != search.pid { return BOOL(1); }
+    let mut class = [0; 64];
+    let len = GetClassNameW(h, &mut class) as usize;
+    let engine = class[..len].iter().copied().eq("Engine".encode_utf16());
+    let visible = IsWindowVisible(h).as_bool();
+    // The game window exists before Windows marks it visible. Waiting only for
+    // a visible HWND made Play miss it and give up.
+    if engine {
+        if visible {
             search.found = Some(h.0 as isize);
             return BOOL(0);
         }
+        if search.found.is_none() { search.found = Some(h.0 as isize); }
+    } else if visible && search.fallback.is_none() {
+        search.fallback = Some(h.0 as isize);
     }
     BOOL(1)
 }

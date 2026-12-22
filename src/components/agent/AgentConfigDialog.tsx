@@ -4,7 +4,10 @@ import { DEFAULT_CONFIG, PRESETS, REFERENCE_CATEGORIES, activeCustom, newRuleId,
 import { loadAgentConfig, saveAgentConfig } from "../../features/agentConfig/store";
 import { useRuleLibrary } from "../../features/agentConfig/library";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
-import { dropZone, local, type Transfer } from "../../features/studio/transfers";
+import { imageUrl, useAssets, type Asset } from "../../features/studio/assets";
+import { mediaKind } from "../../features/studio/media";
+import { FullscreenMedia } from "../ui/FullscreenMedia";
+import { dropZone, local, projectFile, type Transfer } from "../../features/studio/transfers";
 import { fs } from "../../services/workspace";
 import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
@@ -75,6 +78,68 @@ function RuleCard({ p, on, onToggle, actions }: { p: Preset; on: boolean; onTogg
 }
 
 const iconBtn = "grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg";
+const NO_ASSETS: Asset[] = [];
+const MEDIA = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|mp3|wav|ogg|m4a|flac|mp4|webm|mov|m4v)$/i;
+
+function AssetThumb({ root, path }: { root: string; path: string }) {
+  const [src, setSrc] = useState("");
+  const kind = mediaKind(path);
+  useEffect(() => {
+    if (kind === "file") return;
+    let live = true;
+    void imageUrl(root, path).then((url) => { if (live) setSrc(url); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [root, path, kind]);
+  if (kind !== "image") return <span className="grid size-14 place-items-center bg-surface-2 text-[10px] font-semibold uppercase text-muted">{kind === "audio" ? "audio" : kind === "video" ? "vídeo" : "file"}</span>;
+  return src ? <img src={src} alt="" className="size-full object-cover" /> : <span className="block size-full bg-surface-2" />;
+}
+
+function ProjectPicker({ root, title, items, loading, query, onQuery, chosen, onToggle, busy, onBack, onAdd }: {
+  root: string; title: string; items: Asset[]; loading: boolean; query: string; onQuery: (q: string) => void; chosen: string[]; onToggle: (path: string) => void; busy: boolean; onBack: () => void; onAdd: () => void;
+}) {
+  const q = query.trim().toLowerCase();
+  const list = q ? items.filter((a) => a.path.toLowerCase().includes(q)) : items;
+  const [view, setView] = useState<{ src: string; name: string; kind: "image" | "video" | "audio" } | null>(null);
+  const open = async (a: Asset) => {
+    const kind = mediaKind(a.path);
+    if (kind === "file") return;
+    const src = await imageUrl(root, a.path).catch(() => "");
+    if (src) setView({ src, name: a.path.split("/").pop() ?? a.path, kind });
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onBack} className="h-8 rounded-lg bg-surface-2 px-3 text-[12px] text-fg-2 hover:text-fg">Volver</button>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">Assets · {title}</span>
+        <button type="button" disabled={!chosen.length || busy} onClick={onAdd} className="btn-primary h-8 rounded-lg px-3 text-[12px] disabled:opacity-40">{busy ? "Copiando…" : `Añadir${chosen.length ? ` ${chosen.length}` : ""}`}</button>
+      </div>
+      <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Buscar en el proyecto" className={input} />
+      {loading && !list.length ? <p className="text-[12.5px] text-muted">Cargando assets…</p> : !list.length ? <p className="text-[12.5px] text-muted">No hay imágenes ni sonidos que coincidan.</p> : (
+        <div className="grid grid-cols-2 gap-1.5">
+          {list.map((a) => {
+            const on = chosen.includes(a.path);
+            const name = a.path.split("/").pop() ?? a.path;
+            return (
+              <div key={a.path} className={cn("flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2.5", on ? "bg-accent/15 text-fg" : "bg-surface text-fg-2")}>
+                <button type="button" title="Ver a tamaño completo" onClick={() => void open(a)} className="size-14 shrink-0 overflow-hidden rounded-md bg-black">
+                  <AssetThumb root={root} path={a.path} />
+                </button>
+                <button type="button" aria-pressed={on} onClick={() => onToggle(a.path)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <span className={cn("grid size-4 shrink-0 place-items-center rounded", on ? "bg-accent text-[#101400]" : "bg-surface-2 shadow-[inset_0_0_0_1px_var(--color-line)]")}>{on && <Check size={11} strokeWidth={3} />}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] font-medium">{name}</span>
+                    <span className="block truncate text-[10.5px] text-muted">{a.path}</span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {view && <FullscreenMedia src={view.src} name={view.name} kind={view.kind} onClose={() => setView(null)} />}
+    </div>
+  );
+}
 
 /** Per-project assistant rules: built-in presets + the personal rule library, team notes and protected paths. */
 export function AgentConfigDialog() {
@@ -89,9 +154,17 @@ export function AgentConfigDialog() {
   const [copying, setCopying] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const pickId = useRef("");
+  const [fromProject, setFromProject] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [assetQuery, setAssetQuery] = useState("");
+  const assetItems = useAssets((s) => (root && s.root === root ? s.items : NO_ASSETS));
+  const assetsLoading = useAssets((s) => s.loading && s.root === root);
   useEffect(() => {
     if (!open || !root) return;
     setTab("written");
+    setFromProject("");
+    const assets = useAssets.getState();
+    if (assets.root !== root) void assets.load(root);
     void loadAgentConfig(root).then((c) => {
       setCfg(c);
       // Rule sets shared through the project join the personal library.
@@ -115,6 +188,20 @@ export function AgentConfigDialog() {
       ...c,
       references: c.references.map((r) => (r.id === id ? { ...r, enabled: true, files: [...new Set([...r.files, ...added])] } : r)),
     }));
+  };
+  const addFromProject = async () => {
+    if (!fromProject || !chosen.length) return;
+    const list = assetItems.filter((a) => chosen.includes(a.path));
+    setCopying(fromProject);
+    try {
+      await attach(fromProject, list.map((a) => projectFile(root, a)));
+      setFromProject("");
+      setChosen([]);
+    } catch (err) {
+      toast({ kind: "error", title: "No se pudo adjuntar", detail: String(err) });
+    } finally {
+      setCopying("");
+    }
   };
   const removeRef = async (id: string, name: string) => {
     await fs.remove(roots, referenceFilePath(id, name)).catch(() => undefined);
@@ -167,8 +254,23 @@ export function AgentConfigDialog() {
           {tab === "refs" ? (
             <>
               <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
-                Suelta el arte y el sonido que el agente debe copiar. Solo las categorías <b className="text-fg-2">encendidas y con archivos</b> entran en cada mensaje, como ruta dentro del proyecto. Al soltar, la categoría se enciende.
+                Puedes añadir varios a la vez, del proyecto o de fuera. Solo las categorías <b className="text-fg-2">encendidas y con archivos</b> entran en cada mensaje. Al soltar o elegir, la categoría se enciende.
               </p>
+              {fromProject ? (
+                <ProjectPicker
+                  root={root}
+                  title={REFERENCE_CATEGORIES.find((c) => c.id === fromProject)?.title ?? "Referencias"}
+                  items={assetItems.filter((a) => MEDIA.test(a.path))}
+                  loading={assetsLoading}
+                  query={assetQuery}
+                  onQuery={setAssetQuery}
+                  chosen={chosen}
+                  onToggle={(p) => setChosen((cur) => cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p])}
+                  busy={copying === fromProject}
+                  onBack={() => { setFromProject(""); setChosen([]); }}
+                  onAdd={() => void addFromProject()}
+                />
+              ) : (
               <div className="grid grid-cols-2 gap-2">
                 {REFERENCE_CATEGORIES.map((cat) => {
                   const ref = cfg.references.find((r) => r.id === cat.id) ?? { id: cat.id, enabled: false, files: [] as string[] };
@@ -190,10 +292,13 @@ export function AgentConfigDialog() {
                         })}
                         className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-dashed border-line px-2.5 py-2 text-[11.5px] text-muted"
                       >
-                        <span className="truncate">{copying === cat.id ? "Copiando…" : "Suelta archivos aquí"}</span>
-                        <button type="button" onClick={() => { pickId.current = cat.id; fileRef.current?.click(); }} className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">
-                          <Upload size={12} /> Elegir
-                        </button>
+                        <span className="truncate">{copying === cat.id ? "Copiando…" : "Suelta varios aquí"}</span>
+                        <span className="flex shrink-0 gap-1">
+                          <button type="button" onClick={() => { setFromProject(cat.id); setChosen([]); setAssetQuery(""); }} className="h-7 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">Proyecto</button>
+                          <button type="button" onClick={() => { pickId.current = cat.id; fileRef.current?.click(); }} className="flex h-7 items-center gap-1 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">
+                            <Upload size={12} /> Fuera
+                          </button>
+                        </span>
                       </div>
                       {ref.files.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -209,6 +314,7 @@ export function AgentConfigDialog() {
                   );
                 })}
               </div>
+              )}
             </>
           ) : (
           <>

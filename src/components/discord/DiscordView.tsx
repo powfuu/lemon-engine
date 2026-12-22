@@ -9,6 +9,7 @@ import type { DMessage } from "../../features/discord/discordParse";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { mediaKind, mimeFor } from "../../features/studio/media";
+import { FullscreenMedia } from "../ui/FullscreenMedia";
 import { DiscordMedia, getDataUrl } from "./DiscordMedia";
 import { DiscordSetup } from "./DiscordSetup";
 
@@ -26,6 +27,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
   const { connected, guildId, channels, messages, loading, error, exhausted, loadMessages, loadChannels, poll, botName, botAvatarUrl } = useDiscord();
   const list = messages[channelId] ?? [];
   const [files, setFiles] = useState<Upload[]>([]);
+  const [view, setView] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [sending, setSending] = useState(false);
   const attach = async (items: Transfer[]) => {
@@ -98,15 +100,18 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
           const src = kind === "file" ? "" : `data:${mimeFor(file.name)};base64,${file.base64}`;
           return (
             <div key={i} className="flex shrink-0 items-center gap-2 rounded-md bg-surface px-2 py-1 text-xs">
-              {kind === "image" && <img src={src} alt="" className="h-10 w-10 rounded object-cover" />}
-              {kind === "video" && <video src={src} muted playsInline className="h-10 w-16 rounded bg-black object-cover" />}
-              {kind === "audio" && <audio src={src} controls className="h-8 w-36" />}
+              {kind === "image" && <button type="button" title="Ver a tamaño completo" onClick={() => setView(i)}><img src={src} alt="" className="h-10 w-10 cursor-zoom-in rounded object-cover" /></button>}
+              {kind === "video" && <button type="button" title="Ver a tamaño completo" onClick={() => setView(i)}><video src={src} muted playsInline className="pointer-events-none h-10 w-16 rounded bg-black object-cover" /></button>}
+              {kind === "audio" && <button type="button" title="Abrir" onClick={() => setView(i)} className="text-muted">Audio</button>}
               <button disabled={sending} title={"Quitar " + file.name} className="flex items-center gap-1 hover:text-error" onClick={() => setFiles((prev) => prev.filter((_, n) => n !== i))}>
                 <span className="max-w-32 truncate">{file.name}</span><X size={12} />
               </button>
             </div>
           );
         })}
+        {view !== null && files[view] && mediaKind(files[view].name) !== "file" && (
+          <FullscreenMedia src={`data:${mimeFor(files[view].name)};base64,${files[view].base64}`} name={files[view].name} kind={mediaKind(files[view].name) as "image" | "video" | "audio"} onClose={() => setView(null)} />
+        )}
       </div>}
       <DiscordComposer addFiles={(files) => attach(files.map(local))} key={channelId} files={files} pending={pending} sending={sending} setSending={setSending} channelId={channelId} channel={channel} onSent={() => {
         setFiles([]);

@@ -99,8 +99,8 @@ struct Native {
     session: u32,
     #[cfg(windows)]
     hwnd: Option<isize>,
-    #[cfg(windows)]
-    started_at: std::time::Instant,
+    /// Folder Godot actually runs. The temp dir stays empty so dropping it does not delete the game.
+    project: std::path::PathBuf,
     /// macOS "Integrado": game drawn inside the webview.
     #[cfg(target_os = "macos")]
     embed: Option<super::embed_macos::Host>,
@@ -109,12 +109,39 @@ struct Native {
 #[derive(Default)]
 pub struct GodotNative(Mutex<Option<Native>>, pub Mutex<u64>);
 
+fn game_dir(game: &Native) -> &Path {
+    game.project.as_path()
+}
+
+#[cfg(windows)]
+fn stop_windows_child(n: &Native) {
+    {
+        let mut child = n.child.lock().unwrap();
+        let _ = child.kill();
+    }
+    let start = std::time::Instant::now();
+    loop {
+        let done = match n.child.lock().unwrap().try_wait() {
+            Ok(Some(_)) | Err(_) => true,
+            Ok(None) => false,
+        };
+        if done || start.elapsed() > std::time::Duration::from_millis(700) { break; }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    let still = n.child.lock().unwrap().try_wait().ok().flatten().is_none();
+    if still {
+        if let Some(pid) = n.pid {
+            let _ = crate::process::command("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
+        }
+    }
+}
+
 pub fn patch(state: &GodotNative, id: u32, patch: String) -> Result<(), String> {
     use std::io::Write;
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let guard = state.0.lock().unwrap();
     let game = guard.as_ref().filter(|n| n.session == id).ok_or("Sesión finalizada")?;
-    let dir = game.workspace.path().join(".godot/lemon-live");
+    let dir = game_dir(game).join(".godot/lemon-live");
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
     tmp.write_all(patch.as_bytes()).map_err(|e| e.to_string())?;
@@ -146,12 +173,7 @@ pub fn stop(state: &GodotNative, _ptys: &PtyManager) {
         #[cfg(not(windows))]
         let _ = _ptys.kill(n.pty_id);
         #[cfg(windows)]
-        {
-            let _ = n.child.lock().unwrap().kill();
-            if let Some(pid) = n.pid {
-                let _ = std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-            }
-        }
+        stop_windows_child(&n);
     }
 }
 
@@ -163,9 +185,14 @@ pub fn run(
     workspace: tempfile::TempDir,
     b: Bounds,
     #[allow(unused_variables)] integrated: bool,
+    project: Option<String>,
     ch: Channel<PtyEvent>,
 ) -> Result<Started, String> {
-    let root = workspace.path().to_str().ok_or("Ruta temporal no válida")?;
+    let root_owned = match project {
+        Some(path) => path,
+        None => workspace.path().to_str().ok_or("Ruta temporal no válida")?.to_string(),
+    };
+    let root = root_owned.as_str();
     stop(state, ptys);
     let port = std::net::UdpSocket::bind("127.0.0.1:0")
         .and_then(|s| s.local_addr())
@@ -175,22 +202,29 @@ pub fn run(
     #[cfg(target_os = "macos")]
     let embed = if integrated { Some(super::embed_macos::Host::start(win)?) } else { None };
     #[allow(unused_mut)]
-    let mut pre: Vec<String> = Vec::new();
+    let mut args: Vec<String> = vec!["--path".into(), root.into(), "--windowed".into()];
     #[cfg(target_os = "macos")]
     if let Some((_, p)) = &embed {
-        pre = vec!["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")];
+        args.extend(["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")]);
+    }
+    // Born as a child of Lemon Studio. Hunting the popup afterwards is what made Windows Play miss the window.
+    #[cfg(windows)]
+    if integrated {
+        if let Ok(h) = win.hwnd() {
+            args.push("--wid".into());
+            args.push((h.0 as isize).to_string());
+        }
     }
     let mut user = vec![format!("--lemon-port={port}")];
     if !integrated {
         user.push("--lemon-detached".into());
     }
-    let args: Vec<String> = vec![
-        "--path".into(), root.into(), "--windowed".into(),
-    ].into_iter().chain(pre).chain([
+    args.extend([
         "--position".into(), format!("{x},{y}"),
         "--resolution".into(), format!("{w}x{h}"),
         "--".into(),
-    ]).chain(user).collect();
+    ]);
+    args.extend(user);
     #[cfg(not(windows))]
     let (id, pid) = ptys.spawn(SpawnOptions {
         program: godot.to_string(),
@@ -213,8 +247,7 @@ pub fn run(
         session: id,
         #[cfg(windows)]
         hwnd: None,
-        #[cfg(windows)]
-        started_at: std::time::Instant::now(),
+        project: std::path::PathBuf::from(&root_owned),
         #[cfg(target_os = "macos")]
         embed: embed.map(|(h, _)| h),
     });
@@ -294,10 +327,7 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
     {
          let (x, y, w, h) = rect(win, &b, false)?;
          let parent = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
-         let attached = super::embed_windows::place(&mut n.hwnd, n.pid, parent, (x, y, w, h), b.visible)?;
-         if b.visible && !attached && n.started_at.elapsed().as_secs() >= 15 {
-             return Err("Godot no abrió una ventana para integrar. Revisa la consola de Godot.".into());
-        }
+         let _ = super::embed_windows::place(&mut n.hwnd, n.pid, parent, (x, y, w, h), b.visible)?;
         Ok(())
     }
     #[cfg(not(windows))]
