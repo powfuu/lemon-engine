@@ -233,7 +233,7 @@ export const useGodot = create<GodotState>()(
     {
       ...persistOptions,
       name: "lemon.godot",
-      version: 1,
+      version: 2,
       migrate: (saved) => ({ ...(saved as object), hotReload: false }),
       partialize: (s) => ({ mode: s.mode, webFile: s.webFile, hotReload: s.hotReload, detached: s.detached }),
     },

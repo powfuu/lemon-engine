@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
-import { Check, ChevronRight, Copy, Lock, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
-import { DEFAULT_CONFIG, PRESETS, activeCustom, newRuleId, type AgentConfig, type Preset } from "../../features/agentConfig/config";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronRight, Copy, Lock, Pencil, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { DEFAULT_CONFIG, PRESETS, REFERENCE_CATEGORIES, activeCustom, newRuleId, referenceFilePath, type AgentConfig, type Preset } from "../../features/agentConfig/config";
 import { loadAgentConfig, saveAgentConfig } from "../../features/agentConfig/store";
 import { useRuleLibrary } from "../../features/agentConfig/library";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
+import { dropZone, local, type Transfer } from "../../features/studio/transfers";
+import { fs } from "../../services/workspace";
 import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { confirmDialog } from "../ui/ConfirmDialog";
@@ -83,8 +85,13 @@ export function AgentConfigDialog() {
   const [editing, setEditing] = useState<Preset | null>(null);
   const [path, setPath] = useState("");
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<"written" | "refs">("written");
+  const [copying, setCopying] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pickId = useRef("");
   useEffect(() => {
     if (!open || !root) return;
+    setTab("written");
     void loadAgentConfig(root).then((c) => {
       setCfg(c);
       // Rule sets shared through the project join the personal library.
@@ -92,7 +99,27 @@ export function AgentConfigDialog() {
     });
   }, [open, root]);
   if (!open || !root) return null;
+  const roots = { game: root, studio: null };
   const close = () => { setEditing(null); useUi.setState({ agentConfigOpen: false }); };
+  const attach = async (id: string, items: Transfer[]) => {
+    const added: string[] = [];
+    for (const item of items) {
+      const src = await item.read();
+      const match = /^data:[^,]*,/i.exec(src);
+      if (!match) throw new Error(`No se pudo leer ${item.name}`);
+      const dest = referenceFilePath(id, item.name);
+      await fs.writeBase64(roots, dest, src.slice(match[0].length), "");
+      added.push(dest.split("/").pop()!);
+    }
+    setCfg((c) => ({
+      ...c,
+      references: c.references.map((r) => (r.id === id ? { ...r, enabled: true, files: [...new Set([...r.files, ...added])] } : r)),
+    }));
+  };
+  const removeRef = async (id: string, name: string) => {
+    await fs.remove(roots, referenceFilePath(id, name)).catch(() => undefined);
+    setCfg((c) => ({ ...c, references: c.references.map((r) => (r.id === id ? { ...r, files: r.files.filter((f) => f !== name) } : r)) }));
+  };
   const toggle = (id: string) => setCfg((c) => ({ ...c, presets: c.presets.includes(id) ? c.presets.filter((p) => p !== id) : [...c.presets, id] }));
   const addPath = () => {
     const p = path.trim().replace(/^\.?\/+/, "");
@@ -123,13 +150,70 @@ export function AgentConfigDialog() {
     }
   };
   const activeCount = cfg.presets.filter((id) => PRESETS.some((p) => p.id === id) || library.rules.some((r) => r.id === id)).length;
+  const refCount = cfg.references.filter((r) => r.enabled && r.files.length > 0).length;
 
   return (
     <Modal title={`Agente del proyecto · ${projectName(root)}`} width={900} onClose={close}>
       <div className="flex max-h-[76vh] flex-col">
+        <div role="tablist" className="flex shrink-0 gap-1 border-b border-line-soft px-6">
+          {([["written", "Escritas"], ["refs", "Referencias"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("relative h-10 px-3 text-[12.5px] font-medium transition-colors", tab === id ? "text-fg" : "text-muted hover:text-fg-2")}>
+              {label}
+              {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
+            </button>
+          ))}
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          {tab === "refs" ? (
+            <>
+              <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
+                Suelta el arte y el sonido que el agente debe copiar. Solo las categorías <b className="text-fg-2">encendidas y con archivos</b> entran en cada mensaje, como ruta dentro del proyecto. Al soltar, la categoría se enciende.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {REFERENCE_CATEGORIES.map((cat) => {
+                  const ref = cfg.references.find((r) => r.id === cat.id) ?? { id: cat.id, enabled: false, files: [] as string[] };
+                  return (
+                    <div key={cat.id} className={cn("rounded-xl p-3", ref.enabled ? "bg-accent/10" : "bg-surface")}>
+                      <div className="flex items-start gap-2.5">
+                        <button type="button" role="switch" aria-checked={ref.enabled} aria-label={`Usar referencias de ${cat.title}`} onClick={() => setCfg((c) => ({ ...c, references: c.references.map((r) => (r.id === cat.id ? { ...r, enabled: !r.enabled } : r)) }))} className={cn("relative mt-0.5 h-[18px] w-8 shrink-0 rounded-full transition-colors", ref.enabled ? "bg-accent shadow-[0_0_12px_-2px_var(--color-accent)]" : "bg-surface-2 shadow-[inset_0_0_0_1px_var(--color-line)]")}>
+                          <span className={cn("absolute top-[2px] size-[14px] rounded-full shadow-sm transition-all", ref.enabled ? "left-4 bg-[#101400]" : "left-[2px] bg-[#8d8d8d]")} />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[12.5px] font-semibold text-fg">{cat.title}</span>
+                          <span className="block text-[11.5px] leading-relaxed text-muted">{cat.hint}</span>
+                        </div>
+                      </div>
+                      <div
+                        {...dropZone(async (items) => {
+                          setCopying(cat.id);
+                          try { await attach(cat.id, items); } finally { setCopying(""); }
+                        })}
+                        className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-dashed border-line px-2.5 py-2 text-[11.5px] text-muted"
+                      >
+                        <span className="truncate">{copying === cat.id ? "Copiando…" : "Suelta archivos aquí"}</span>
+                        <button type="button" onClick={() => { pickId.current = cat.id; fileRef.current?.click(); }} className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">
+                          <Upload size={12} /> Elegir
+                        </button>
+                      </div>
+                      {ref.files.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {ref.files.map((name) => (
+                            <span key={name} className="flex max-w-full items-center gap-1 rounded-md bg-bg/60 px-2 py-1 font-mono text-[11px] text-fg-2">
+                              <span className="truncate">{name}</span>
+                              <button type="button" title="Quitar" onClick={() => void removeRef(cat.id, name)} className="text-faint hover:text-error"><X size={11} /></button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+          <>
           <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
-            Las reglas <b className="text-fg-2">marcadas</b> están activas en este proyecto y el asistente las recibe antes de <b className="text-fg-2">cada mensaje</b>, con la API y con Codex. Tus reglas propias quedan en tu biblioteca para usarlas en cualquier proyecto.
+            Las reglas <b className="text-fg-2">marcadas</b> están activas en este proyecto y el asistente las recibe antes de <b className="text-fg-2">cada mensaje</b>, con la API y con Codex. Vienen escritas en el programa. Tus reglas propias quedan en tu biblioteca para usarlas en cualquier proyecto.
           </p>
 
           <div className="mb-2 flex items-center justify-between">
@@ -196,11 +280,27 @@ export function AgentConfigDialog() {
               <button title="Añadir" onClick={addPath} className="text-faint hover:text-fg"><Plus size={12} /></button>
             </span>
           </div>
+          </>
+          )}
         </div>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const id = pickId.current;
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (!id || !files.length) return;
+            setCopying(id);
+            void attach(id, files.map(local)).catch((err) => toast({ kind: "error", title: "No se pudo adjuntar", detail: String(err) })).finally(() => setCopying(""));
+          }}
+        />
         <div className="flex items-center justify-between border-t border-line-soft px-6 py-3">
-          <span className="flex items-center gap-1.5 text-[11.5px] text-muted"><ShieldCheck size={13} className="text-success" /> {activeCount} reglas activas · {cfg.protected.length} rutas protegidas</span>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-muted"><ShieldCheck size={13} className="text-success" /> {activeCount} reglas activas · {refCount} referencias · {cfg.protected.length} rutas protegidas</span>
           <div className="flex gap-2">
-            <button onClick={() => setCfg({ ...DEFAULT_CONFIG, notes: cfg.notes })} className="h-8 rounded-lg bg-surface-2/60 px-3 text-[12px] text-fg-2 hover:bg-surface-2">Restablecer</button>
+            <button onClick={() => setCfg({ ...DEFAULT_CONFIG, notes: cfg.notes, references: cfg.references })} className="h-8 rounded-lg bg-surface-2/60 px-3 text-[12px] text-fg-2 hover:bg-surface-2">Restablecer</button>
             <button onClick={() => void save()} disabled={saving} className="btn-primary h-8 rounded-lg px-4 text-[12px] disabled:opacity-60">Guardar</button>
           </div>
         </div>

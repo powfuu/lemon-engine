@@ -686,6 +686,11 @@ mod tunnel_tests {
     #[test]
     fn tunnel_url_skips_the_service_site() {
         assert_eq!(public_url("https://abcd1234.lhr.life tunneled").as_deref(), Some("https://abcd1234.lhr.life"));
+        assert_eq!(
+            public_url("abcd.app.lhr.life tunneled with tls termination, https://abcd.app.lhr.life").as_deref(),
+            Some("https://abcd.app.lhr.life"),
+        );
+        assert!(public_url("see https://admin.localhost.run/").is_none());
         assert_eq!(public_url("https://fakqxz.a.pinggy.link").as_deref(), Some("https://fakqxz.a.pinggy.link"));
         assert!(public_url("see https://localhost.run/docs").is_none());
         assert_eq!(page_of("https://abcd1234.lhr.life", "ab"), "https://abcd1234.lhr.life/?t=ab");

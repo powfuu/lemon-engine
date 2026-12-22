@@ -53,6 +53,27 @@ function HSplit({ size, min, max, onCommit }: { size: number; min: number; max: 
   return <div role="separator" aria-orientation="horizontal" onPointerDown={down} className="group relative h-1.5 shrink-0 cursor-row-resize"><span className="absolute inset-x-3 top-1/2 h-px -translate-y-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
 }
 
+function StudioToggle({ on, label, title, disabled, onChange }: { on: boolean; label: string; title: string; disabled?: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={title}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={cn(
+        "flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[12px] font-medium transition-colors disabled:opacity-35",
+        on ? "text-fg" : "text-muted hover:text-fg-2",
+      )}
+    >
+      <span aria-hidden className={cn("relative h-[18px] w-8 shrink-0 overflow-hidden rounded-full transition-colors duration-200", on ? "bg-accent" : "bg-white/10")}>
+        <span className={cn("absolute top-[2px] left-[2px] size-[14px] rounded-full transition-transform duration-200", on ? "translate-x-[14px] bg-[#101400]" : "translate-x-0 bg-[#8d8d8d]")} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
 function Toolbar({ path }: { path: string }) {
   const g = useGodot(useShallow(({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop }) => ({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop })));
   const thread = useUi((s) => s.activeThread[path]);
@@ -77,14 +98,8 @@ function Toolbar({ path }: { path: string }) {
         <div className="mx-0.5 h-4 w-px bg-line" />
         <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
         <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
-        <label title="Aplica los cambios en el juego en marcha, sin reiniciar Godot" className="flex items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-fg-2">
-          <input type="checkbox" checked={g.hotReload} onChange={(e) => g.setHotReload(e.target.checked)} className="accent-accent" aria-label="Hot reload" />
-          Hot reload
-        </label>
-        <label title="El juego se abre en su propia ventana, para moverlo a otra pantalla" className="flex items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-fg-2">
-          <input type="checkbox" checked={g.detached} disabled={!isTauri} onChange={(e) => g.setDetached(e.target.checked)} className="accent-accent" aria-label="Ventana aparte" />
-          Ventana aparte
-        </label>
+        <StudioToggle on={g.hotReload} label="Hot reload" title="Aplica los cambios en el juego en marcha, sin reiniciar Godot" onChange={g.setHotReload} />
+        <StudioToggle on={g.detached} label="Ventana aparte" title="El juego se abre en su propia ventana, para moverlo a otra pantalla" disabled={!isTauri} onChange={g.setDetached} />
       </div>
       <div className="flex-1" />
 

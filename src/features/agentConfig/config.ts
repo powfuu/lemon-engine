@@ -15,6 +15,7 @@ export const PRESETS: Preset[] = [
       "Trabajas para un estudio que publica juegos de calidad AAA en Steam. Un error llega a miles de jugadores: prioriza la corrección sobre la velocidad.",
       "Antes de cambiar nada, lee el código y las escenas implicadas y entiende cómo se usan. No supongas nombres de nodos, señales ni rutas: compruébalos.",
       "Haz el cambio más pequeño que resuelva la petición. No refactorices, renombres ni reorganices nada que no se haya pedido.",
+      "Cuando crees arte o sonido, si esa categoría tiene referencias activas, guíate de esos archivos. No entregues un sprite o un sonido de otro estilo.",
       "Nunca dejes placeholders, TODOs, código comentado, prints de depuración ni recursos temporales en el resultado final.",
       "Tras cada cambio, ejecuta Godot (headless si es posible) y revisa que no haya errores ni avisos nuevos en la consola. Si no puedes verificarlo, dilo explícitamente.",
       "No borres ni sobrescribas archivos del usuario sin que te lo pida. Si un cambio es destructivo o irreversible, explica el riesgo y pide confirmación antes.",
@@ -31,8 +32,8 @@ export const PRESETS: Preset[] = [
     rules: [
       "El diseño existente del juego está aprobado. No cambies arte, sprites, animaciones, fondos, interfaz, tipografías, colores, paletas, proporciones ni diseño de personajes salvo que el usuario lo pida de forma explícita en ese mensaje.",
       "Si una tarea parece requerir cambiar el diseño, no lo hagas: explica por qué y pide permiso.",
-      "Todo contenido nuevo (personajes, pantallas, efectos, iconos) debe seguir exactamente el estilo, la paleta, la escala y las proporciones del contenido ya existente. Usa los assets actuales como referencia antes de crear nada.",
-      "Reutiliza los recursos, temas (Theme), fuentes, estilos y escenas de UI existentes en lugar de crear variantes nuevas.",
+      "Si hay referencias activas de esa pieza, el estilo sale de esos archivos y no se inventa otro. Ábrelos y cópialos antes de generar o describir arte, interfaz o sonido.",
+      "Todo contenido nuevo debe seguir la paleta, la escala, las proporciones y el acabado de lo que ya existe. Reutiliza temas, fuentes, estilos y escenas de interfaz antes de crear variantes.",
       "No cambies posiciones, tamaños, anclajes ni márgenes de la interfaz existente salvo petición expresa.",
       "Si generas imágenes, compáralas con las existentes y descarta las que no coincidan en estilo; nunca sustituyas un asset aprobado por uno generado.",
       "Cuando dudes de si algo es 'diseño', trátalo como diseño y pregunta.",
@@ -43,6 +44,7 @@ export const PRESETS: Preset[] = [
     title: "Estilo anime",
     description: "Dirección de arte anime de alta calidad: line art limpio, cel-shading, rasgos y proporciones consistentes.",
     rules: [
+      "Si hay referencias activas de esa pieza, el estilo sale de esos archivos y no se inventa otro, aunque esta dirección pida anime.",
       "La dirección de arte es anime de alta calidad: line art limpio y continuo, cel-shading de 2–3 tonos, brillos definidos en pelo y ojos, y siluetas claras y legibles.",
       "Mantén la consistencia de cada personaje en todas sus vistas y animaciones: rostro, color de ojos y pelo, peinado, vestuario, armas, accesorios, cicatrices y proporciones.",
       "Proporciones de anime estilizado adulto (unas 7–8 cabezas), salvo que el personaje esté definido de otra forma en sus referencias.",
@@ -63,6 +65,7 @@ export const PRESETS: Preset[] = [
       "La interfaz es sobria y elegante: tipografía con serifa, ornamentos discretos, transparencias oscuras; nunca HUD recargado ni estilo casual.",
       "Textos y diálogos en tono serio, críptico y evocador. Sin humor moderno ni anglicismos innecesarios.",
       "El combate es exigente y justo: animaciones con anticipación clara (telegraphing), ventanas de esquiva legibles y castigos coherentes.",
+      "Si hay referencias activas de esa pieza, mandan esos archivos por encima de esta ambientación genérica.",
     ],
   },
   {
@@ -78,6 +81,7 @@ export const PRESETS: Preset[] = [
       "Gestiona correctamente el ciclo de vida: desconecta señales y libera nodos (queue_free) cuando corresponda, sin fugas.",
       "Física y movimiento en _physics_process con delta; lógica de entrada en _unhandled_input con acciones del InputMap, nunca teclas fijas.",
       "Escenas pequeñas, reutilizables y con nombres claros; nada de nodos sin nombre (Node2D2, Sprite3…).",
+      "El arte y el sonido generados se guardan en el proyecto y la escena los referencia. No dejes el resultado solo en el chat.",
     ],
   },
   {
@@ -91,6 +95,7 @@ export const PRESETS: Preset[] = [
       "Si el proyecto tiene tests, ejecútalos y no rompas ninguno. Si añades lógica crítica, añade su test.",
       "Nunca afirmes que algo funciona sin haberlo comprobado. Si no pudiste verificar algo, indícalo claramente como pendiente.",
       "Cuando encuentres un bug no relacionado, no lo arregles por tu cuenta: menciónalo al final.",
+      "Si el cambio es visual o sonoro, compáralo con las referencias activas de esa categoría antes de darlo por bueno.",
     ],
   },
   {
@@ -104,6 +109,7 @@ export const PRESETS: Preset[] = [
       "Texturas con tamaños razonables y atlas cuando sea posible; nada de imágenes enormes para elementos pequeños.",
       "Reutiliza instancias (pools) para proyectiles, partículas y efectos frecuentes.",
       "Si un cambio puede afectar al rendimiento, mídelo (monitores de Godot) y menciónalo.",
+      "Las referencias de `.lemon/references/` son guía del agente: no las cargues en el juego ni las metas en el build.",
     ],
   },
   {
@@ -116,10 +122,29 @@ export const PRESETS: Preset[] = [
       "No modifiques addons/lemon_bridge ni la configuración interna de Lemon Studio.",
       "No incluyas claves, tokens ni datos personales en el código ni en los recursos.",
       "Antes de mover o renombrar archivos, comprueba todas sus referencias (escenas, scripts, recursos) y actualízalas en el mismo cambio.",
+      "No borres `.lemon/references/` ni `.lemon/agent.json` salvo que el usuario lo pida: ahí viven las reglas y las referencias del equipo.",
       "Ante cualquier duda sobre si una acción es segura, detente y pregunta.",
     ],
   },
 ];
+
+/** Fixed catalog. Ids are folder names under `.lemon/references/`. */
+export const REFERENCE_CATEGORIES: { id: string; title: string; hint: string; guide: string }[] = [
+  { id: "player", title: "Jugador", hint: "Sprite, retrato y animaciones del personaje jugable.", guide: "Al crear o retocar al jugador, copia silueta, paleta, line art y escala de estos archivos. No inventes otro protagonista." },
+  { id: "enemies", title: "Enemigos", hint: "Diseño de los enemigos.", guide: "Al crear enemigos, la silueta, la paleta, la escala y el acabado salen de estos archivos. No inventes un enemigo de otro estilo." },
+  { id: "npcs", title: "NPCs", hint: "Personajes no jugables.", guide: "Los personajes no jugables copian rostro, ropa, proporción y acabado de estos archivos." },
+  { id: "tiles", title: "Suelos y tiles", hint: "Losetas, plataformas y suelos.", guide: "Suelos, losetas y plataformas salen de estos archivos: misma escala de tile, mismo borde y la misma paleta." },
+  { id: "backgrounds", title: "Fondos", hint: "Fondos, parallax y cielos.", guide: "Fondos y parallax siguen estos archivos: perspectiva, densidad y paleta. No cambies el estilo de pintura." },
+  { id: "props", title: "Props", hint: "Objetos, botín y decorado.", guide: "Objetos, botín y decorado siguen estos archivos: escala respecto al personaje y el mismo tratamiento de borde." },
+  { id: "ui", title: "Interfaz", hint: "Marcos, iconos, botones y cursores.", guide: "Marcos, iconos, botones y cursores siguen estos archivos. No introduzcas otro sistema de interfaz." },
+  { id: "vfx", title: "VFX", hint: "Impactos, magia y partículas.", guide: "Impactos, magia, polvo y destellos siguen estos archivos: forma, color y densidad." },
+  { id: "textures", title: "Texturas", hint: "Materiales y texturas.", guide: "Texturas y materiales siguen estos archivos: tamaño del detalle y si repiten sin costura." },
+  { id: "sfx", title: "Efectos de sonido", hint: "Golpes, pasos, interfaz y ambiente.", guide: "Al pedir o describir efectos de sonido, iguala timbre, duración y mezcla de estos archivos. No inventes otro diseño sonoro." },
+  { id: "music", title: "Música", hint: "Temas y bucles.", guide: "La música sigue estos archivos: instrumentación, tempo y tono emocional." },
+  { id: "voice", title: "Voces", hint: "Voces, gritos y líneas.", guide: "Voces y gritos siguen estos archivos: edad, acento, tratamiento y nivel." },
+];
+
+export interface RuleReference { id: string; enabled: boolean; files: string[] }
 
 export interface AgentConfig {
   presets: string[];
@@ -129,16 +154,41 @@ export interface AgentConfig {
   protected: string[];
   /** Copies of the team's own rule sets that are active here (so teammates receive them). */
   custom: Preset[];
+  /** On/off and file names per reference category. The bytes live in `.lemon/references/<id>/`. */
+  references: RuleReference[];
 }
+
+const emptyReferences = (): RuleReference[] => REFERENCE_CATEGORIES.map((c) => ({ id: c.id, enabled: false, files: [] }));
 
 export const DEFAULT_CONFIG: AgentConfig = {
   presets: ["aaa-steam", "preserve-design", "godot4", "qa", "safety"],
   notes: "",
   protected: ["art/**", "assets/**", "fonts/**", "themes/**"],
   custom: [],
+  references: emptyReferences(),
 };
 
 export const CONFIG_PATH = ".lemon/agent.json";
+
+/** Basename only, so a dropped path cannot leave `.lemon/references/<id>/`. */
+export function referenceFilePath(id: string, rawName: string): string {
+  const cat = REFERENCE_CATEGORIES.some((c) => c.id === id) ? id : "props";
+  const base = rawName.replace(/\\/g, "/").split("/").pop() ?? "";
+  const clean = base.replace(/^\.+/, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  const name = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(clean) ? clean : "referencia";
+  return `.lemon/references/${cat}/${name}`;
+}
+
+function parseReferences(raw: unknown): RuleReference[] {
+  const incoming = Array.isArray(raw) ? raw : [];
+  return REFERENCE_CATEGORIES.map((cat) => {
+    const found = incoming.find((x): x is { enabled?: unknown; files?: unknown } => !!x && typeof x === "object" && (x as { id?: unknown }).id === cat.id);
+    const files = Array.isArray(found?.files)
+      ? [...new Set(found.files.filter((f): f is string => typeof f === "string").map((f) => referenceFilePath(cat.id, f).split("/").pop()!))]
+      : [];
+    return { id: cat.id, enabled: found?.enabled === true, files };
+  });
+}
 
 export function parseConfig(text: string): AgentConfig {
   try {
@@ -150,6 +200,7 @@ export function parseConfig(text: string): AgentConfig {
       presets: Array.isArray(v.presets) ? v.presets.filter((p) => known.has(p)) : DEFAULT_CONFIG.presets,
       notes: typeof v.notes === "string" ? v.notes : "",
       protected: Array.isArray(v.protected) ? v.protected.filter((p): p is string => typeof p === "string" && p.trim() !== "") : DEFAULT_CONFIG.protected,
+      references: parseReferences(v.references),
     };
   } catch {
     return DEFAULT_CONFIG;
@@ -163,6 +214,18 @@ export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): str
     parts.push(`\n## ${p.title}\n${p.rules.map((r) => `- ${r}`).join("\n")}`);
   }
   if (c.notes.trim()) parts.push(`\n## Notas del equipo para este proyecto\n${c.notes.trim()}`);
+  const refs = (c.references ?? []).filter((r) => r.enabled && r.files.length > 0);
+  if (refs.length) {
+    const blocks = refs.flatMap((r) => {
+      const cat = REFERENCE_CATEGORIES.find((x) => x.id === r.id);
+      if (!cat) return [];
+      const files = r.files.map((f) => `- \`${referenceFilePath(r.id, f)}\``).join("\n");
+      return [`### ${cat.title}\n${cat.guide}\n${files}`];
+    });
+    if (blocks.length) {
+      parts.push(`\n## Referencias del proyecto\nCuando generes o describas arte o sonido de uno de estos tipos, abre estos archivos y cópialos. El estilo sale de ellos y no se inventa otro.\n\n${blocks.join("\n\n")}`);
+    }
+  }
   if (c.protected.length) {
     parts.push(
       `\n## Archivos protegidos\nRutas: ${c.protected.map((p) => `\`${p}\``).join(", ")}.\n` +

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_CONFIG, PRESETS, activeCustom, isProtected, mergeLibrary, newRuleId, parseConfig, renderRules, violations } from "./config.ts";
+import { DEFAULT_CONFIG, PRESETS, activeCustom, isProtected, mergeLibrary, newRuleId, parseConfig, referenceFilePath, renderRules, violations } from "./config.ts";
 
 // lemon-agent-AC-1
 test("presets are complete: id, title, description and substantial rules; no duplicates", () => {
@@ -30,7 +30,7 @@ test("parseConfig tolerates missing/invalid files and unknown presets", () => {
 
 // lemon-agent-AC-2
 test("renderRules includes every chosen preset, the project notes and the protected paths", () => {
-  const r = renderRules({ presets: ["preserve-design", "anime"], notes: "Paleta: negro, granate y oro.", protected: ["art/**", "scenes/ui/**"] }, { allowDesign: false });
+  const r = renderRules({ presets: ["preserve-design", "anime"], notes: "Paleta: negro, granate y oro.", protected: ["art/**", "scenes/ui/**"], references: [] }, { allowDesign: false });
   assert.match(r, /Conservar el diseño/);
   assert.match(r, /Estilo anime/);
   assert.match(r, /Paleta: negro, granate y oro\./);
@@ -74,4 +74,52 @@ test("library merge adds teammates' rules without overwriting local edits; snaps
   assert.deepEqual(merged[0]!.rules, ["editada localmente"]);
   assert.deepEqual(activeCustom(merged, ["u-ui", "anime"]).map((m) => m.id), ["u-ui"]);
   assert.match(newRuleId("Mi Regla Ñandú!"), /^u-mi-regla-nandu-[a-z0-9]{4}$/);
+});
+
+const CATALOG = ["player", "enemies", "npcs", "tiles", "backgrounds", "props", "ui", "vfx", "textures", "sfx", "music", "voice"];
+
+// reference-rules-AC-1
+test("old agent.json without references gets every category off and keeps the written rules", () => {
+  const c = parseConfig(JSON.stringify({ presets: ["godot4", "qa"], notes: "El pueblo se llama Lumen", protected: ["scenes/ui/**"] }));
+  assert.deepEqual(c.presets, ["godot4", "qa"]);
+  assert.equal(c.notes, "El pueblo se llama Lumen");
+  assert.deepEqual(c.protected, ["scenes/ui/**"]);
+  assert.deepEqual(c.references.map((r) => r.id), CATALOG);
+  for (const r of c.references) {
+    assert.equal(r.enabled, false);
+    assert.deepEqual(r.files, []);
+  }
+});
+
+// reference-rules-AC-2
+test("renderRules names enemy files only when that category is on and has files", () => {
+  const base = parseConfig(JSON.stringify({ presets: ["anime"], notes: "", protected: [] }));
+  const withEnemies = (enabled: boolean, files: string[]) => ({
+    ...base,
+    references: base.references.map((r) => (r.id === "enemies" ? { ...r, enabled, files } : r)),
+  });
+  const on = renderRules(withEnemies(true, ["slime.png"]), { allowDesign: false });
+  assert.match(on, /\.lemon\/references\/enemies\/slime\.png/);
+  assert.match(on, /enemig/);
+  assert.doesNotMatch(renderRules(withEnemies(false, ["slime.png"]), { allowDesign: false }), /\.lemon\/references\/enemies\//);
+  assert.doesNotMatch(renderRules(withEnemies(true, []), { allowDesign: false }), /\.lemon\/references\/enemies\//);
+});
+
+// reference-rules-AC-3
+test("preset ids stay stable and visual presets follow active reference files", () => {
+  assert.deepEqual(PRESETS.map((p) => p.id), ["aaa-steam", "preserve-design", "anime", "dark-fantasy", "godot4", "qa", "performance", "safety"]);
+  for (const p of PRESETS) assert.ok(p.rules.length >= 6, p.id);
+  for (const id of ["preserve-design", "anime"]) {
+    const text = PRESETS.find((p) => p.id === id)!.rules.join("\n");
+    assert.match(text, /referencias activas/);
+    assert.match(text, /el estilo sale de esos archivos/);
+    assert.match(text, /no se inventa otro/);
+  }
+});
+
+// reference-rules-AC-4
+test("referenceFilePath drops directories and keeps a safe basename", () => {
+  assert.equal(referenceFilePath("enemies", "../a/slime.png"), ".lemon/references/enemies/slime.png");
+  assert.equal(referenceFilePath("enemies", "..\\a\\slime.png"), ".lemon/references/enemies/slime.png");
+  assert.equal(referenceFilePath("tiles", "floor.png"), ".lemon/references/tiles/floor.png");
 });

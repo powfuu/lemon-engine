@@ -273,7 +273,7 @@ export async function pumpRemote() {
   }
   const root = useLibrary.getState().current ?? "";
   const assets = useAssets.getState();
-  if (root && isTauri && (assets.root !== root || Date.now() - assetsAt > 8000)) {
+  if (root && isTauri && (assets.root !== root || Date.now() - assetsAt > 30000)) {
     assetsAt = Date.now();
     void assets.load(root);
   }
