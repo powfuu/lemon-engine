@@ -1,9 +1,24 @@
 import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useChats } from "../chat/chatStore";
+import { useSettings } from "../../stores/settingsStore";
+import { useUi } from "../../stores/uiStore";
+import { useAssets } from "../studio/assets";
+import { isTauri } from "../../lib/platform";
 import { Modal } from "../../components/ui/Modal";
 import { qrSvg } from "./qr";
 import { pumpRemote, useRemote } from "./remote";
 
-/** Keeps the phone in sync even when the QR dialog is closed. */
+/** Coalesce bursts (a streaming reply changes the chat many times a second) into one publish. */
+const PUBLISH_DELAY_MS = 30;
+/** Safety net only: changes and phone actions are pushed the moment they happen. */
+const FALLBACK_MS = 1500;
+
+/**
+ * Keeps the phone in sync even when the QR dialog is closed. Push, not poll: any change in the
+ * studio is published within ~30 ms, and an action from the phone runs as soon as it arrives
+ * (Rust emits "remote-job"), instead of waiting for a 400 ms loop on each side.
+ */
 export function RemoteHost() {
   const on = useRemote((s) => s.session !== null);
   const dialog = useRemote((s) => s.openDialog);
@@ -11,15 +26,34 @@ export function RemoteHost() {
     if (!on) return;
     let stop = false;
     let busy = false;
+    let again = false;
+    let timer = 0;
     const tick = async () => {
-      if (stop || busy) return;
+      if (stop) return;
+      if (busy) { again = true; return; } // run once more right after, with the newest state
       busy = true;
       try { await pumpRemote(); }
-      finally { busy = false; }
+      finally {
+        busy = false;
+        if (again && !stop) { again = false; void tick(); }
+      }
+    };
+    const soon = () => {
+      if (stop || timer) return;
+      timer = window.setTimeout(() => { timer = 0; void tick(); }, PUBLISH_DELAY_MS);
     };
     void tick();
-    const id = window.setInterval(() => void tick(), 400);
-    return () => { stop = true; window.clearInterval(id); };
+    const id = window.setInterval(() => void tick(), FALLBACK_MS);
+    const unsubs = [useChats.subscribe(soon), useSettings.subscribe(soon), useUi.subscribe(soon), useAssets.subscribe(soon)];
+    let unlisten: (() => void) | undefined;
+    if (isTauri) void listen("remote-job", () => void tick()).then((u) => { if (stop) u(); else unlisten = u; });
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+      window.clearTimeout(timer);
+      unsubs.forEach((u) => u());
+      unlisten?.();
+    };
   }, [on]);
   return dialog ? <RemoteDialog /> : null;
 }

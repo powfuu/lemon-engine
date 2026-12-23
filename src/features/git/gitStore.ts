@@ -11,7 +11,9 @@ interface GitState {
   refresh: (path: string) => Promise<void>;
 }
 
-const inflight = new Set<string>();
+const inflight = new Map<string, Promise<void>>();
+/** A refresh asked while one runs must still read the status again afterwards (e.g. after a fetch). */
+const again = new Set<string>();
 const fetching = new Set<string>();
 const lastFetch = new Map<string, number>();
 
@@ -20,8 +22,14 @@ export const useGit = create<GitState>()((set) => ({
   byPath: {},
   errors: {},
   async refresh(path) {
-    if (!isTauri || inflight.has(path)) return;
-    inflight.add(path);
+    if (!isTauri) return;
+    const running = inflight.get(path);
+    if (running) {
+      again.add(path);
+      return running;
+    }
+    let done!: () => void;
+    inflight.set(path, new Promise<void>((r) => (done = r)));
     try {
       const status = await gitService.status(path);
       set((s) => ({ byPath: { ...s.byPath, [path]: status }, errors: { ...s.errors, [path]: undefined } }));
@@ -33,7 +41,9 @@ export const useGit = create<GitState>()((set) => ({
       });
     } finally {
       inflight.delete(path);
+      done();
     }
+    if (again.delete(path)) await useGit.getState().refresh(path);
   },
 }));
 

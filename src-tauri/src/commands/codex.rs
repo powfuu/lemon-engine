@@ -371,7 +371,7 @@ pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
 }
 
 /// Saves data: URL images to temp files for `-i`.
-fn write_images(run_id: &str, images: &[String]) -> Vec<PathBuf> {
+pub(crate) fn write_images(run_id: &str, images: &[String]) -> Vec<PathBuf> {
     let dir = std::env::temp_dir().join("lemon-engine-codex");
     let _ = std::fs::create_dir_all(&dir);
     images

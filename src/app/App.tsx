@@ -1,4 +1,4 @@
-import { MotionConfig } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../lib/platform";
@@ -30,25 +30,28 @@ export function App() {
     const updates = window.setInterval(() => void checkForUpdates(), 30 * 60 * 1000);
     return () => window.clearInterval(updates);
   }, []);
+  // Animations always on, even with the OS "reduce motion" setting (product decision).
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion="never">
       <ErrorBoundary label={current ? "Editor" : "Biblioteca"}>
         {current ? <EditorView key={current} path={current} /> : <LibraryView onSettings={() => setSettingsOpen(true)} />}
       </ErrorBoundary>
-      {settingsOpen && (
-        <Modal title="Ajustes" width={920} onClose={() => setSettingsOpen(false)}>
-          <SettingsView />
-        </Modal>
-      )}
-      <WindowControls />
-      <DownloadsPanel />
-      <CommandPalette />
+      <AnimatePresence>
+        {settingsOpen && (
+          <Modal key="settings" title="Ajustes" width={920} onClose={() => setSettingsOpen(false)}>
+            <ErrorBoundary label="Ajustes"><SettingsView /></ErrorBoundary>
+          </Modal>
+        )}
+      </AnimatePresence>
+      <ErrorBoundary quiet label="Controles de ventana"><WindowControls /></ErrorBoundary>
+      <ErrorBoundary quiet label="Descargas"><DownloadsPanel /></ErrorBoundary>
+      <ErrorBoundary quiet label="Paleta de comandos"><CommandPalette /></ErrorBoundary>
       <ErrorBoundary label="Control móvil"><RemoteHost /></ErrorBoundary>
-      <AgentConfigDialog />
-      <Toaster />
-      <ConfirmDialog />
-      <TitleTooltips />
-      <CredentialsDialog />
+      <ErrorBoundary quiet label="Agente del proyecto"><AgentConfigDialog /></ErrorBoundary>
+      <ErrorBoundary quiet label="Avisos"><Toaster /></ErrorBoundary>
+      <ErrorBoundary quiet label="Confirmación"><ConfirmDialog /></ErrorBoundary>
+      <ErrorBoundary quiet label="Tooltips"><TitleTooltips /></ErrorBoundary>
+      <ErrorBoundary quiet label="Credenciales"><CredentialsDialog /></ErrorBoundary>
     </MotionConfig>
   );
 }

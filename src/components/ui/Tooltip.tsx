@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { ease } from "../../lib/motion";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Kbd } from "./Kbd";
@@ -70,9 +71,8 @@ export function Tooltip({ label, shortcut, side = "bottom", children, block, cla
               ref={tip}
               role="tooltip"
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12 }}
+              animate={{ opacity: 1, transition: { duration: 0.16, ease: ease.out } }}
+              exit={{ opacity: 0, transition: { duration: 0.08 } }}
               style={{ left: pos.x + shift, top: pos.y, transform }}
               className="pointer-events-none fixed z-[90] flex max-w-[calc(100vw-16px)] items-center gap-2 whitespace-nowrap rounded-md border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-2xs text-fg-2 shadow-pop"
             >

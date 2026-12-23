@@ -1,12 +1,16 @@
-import { motion } from "framer-motion";
+import { invoke } from "@tauri-apps/api/core";
+import { AnimatePresence, motion } from "framer-motion";
+import { backdrop, dialog, ease, spring } from "../../lib/motion";
+import { createPortal } from "react-dom";
+import { useOverlay } from "../../lib/useOverlay";
 import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { ProjectTerminal } from "./ProjectTerminal";
-import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X } from "lucide-react";
+import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
-import { useGodot } from "../../features/godot/godotStore";
+import { gameBounds, useGodot } from "../../features/godot/godotStore";
 import { useGit } from "../../features/git/gitStore";
 import { useDiscord } from "../../features/discord/discord";
 import { SECTIONS, SECTION_LABEL, SCOPE_LABEL, type SectionScope } from "../../features/sections/sections";
@@ -36,9 +40,20 @@ import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
-import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { modKey } from "../../lib/platform";
 import { useRemote } from "../../features/remote/remote";
+
+/**
+ * Side panels (Proyecto on the left, Asistente on the right) slide in and out from their edge with
+ * a GPU transform. Their space is reserved/freed in a single step, so the centre (and the native
+ * game window) resizes once per toggle instead of on every frame, which looked jerky.
+ */
+const sidePanel = (from: -1 | 1) => ({
+  initial: { x: from * 36, opacity: 0 },
+  animate: { x: 0, opacity: 1, transition: spring.smooth },
+  exit: { x: from * 36, opacity: 0, transition: { duration: 0.16, ease: ease.in } },
+});
 
 /** Vertical splitter between docks. The sized panel is the previous sibling when dir is 1, otherwise the next. */
 function VSplit({ size, min, max, dir, onCommit }: { size: number; min: number; max: number; dir: 1 | -1; onCommit: (n: number) => void }) {
@@ -76,6 +91,7 @@ function StudioToggle({ on, label, title, disabled, onChange }: { on: boolean; l
 function Toolbar({ path }: { path: string }) {
   const g = useGodot(useShallow(({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop }) => ({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop })));
   const leftOpen = useUi((s) => s.leftOpen);
+  const rightOpen = useUi((s) => s.rightOpen);
   const playing = g.status === "running" || g.status === "exporting";
   return (
     <header {...windowDragProps} style={windowControlsPad} className="flex h-12 shrink-0 items-center gap-1 px-2.5">
@@ -100,6 +116,11 @@ function Toolbar({ path }: { path: string }) {
       </div>
       <div className="flex-1" />
 
+      {!rightOpen && (
+        <button title={`Mostrar asistente (${modKey}${isMac ? "⌥" : "+Alt+"}B)`} onClick={() => useUi.getState().set({ rightOpen: true })} className="mr-1 flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-muted hover:bg-surface-2 hover:text-fg">
+          <PanelRightOpen size={15} /> Asistente
+        </button>
+      )}
       <RemoteButton />
       <Menu
         label="Más opciones"
@@ -298,10 +319,12 @@ function revealDiscord(e: React.DragEvent) {
   if (!internal(e) && !e.dataTransfer.types.includes("Files")) return;
   e.preventDefault();
   const ui = useUi.getState();
+  if (ui.bottomFloat) { if (ui.bottomTab !== "discord") ui.set({ bottomTab: "discord" }); return; }
   if (!ui.bottomOpen || ui.bottomTab !== "discord") ui.set({ bottomOpen: true, bottomTab: "discord" });
 }
 
-function BottomDock({ path, embedded = false }: { path: string; embedded?: boolean }) {
+/** `bodyReady=false`: header only; the (heavy) tab content mounts once the opening animation ends. */
+function BottomDock({ path, embedded = false, floating = false, bodyReady = true }: { path: string; embedded?: boolean; floating?: boolean; bodyReady?: boolean }) {
   const tab = useUi((s) => s.bottomTab);
   const set = useUi((s) => s.set);
   const [started, setStarted] = useState(false);
@@ -316,27 +339,161 @@ function BottomDock({ path, embedded = false }: { path: string; embedded?: boole
     { id: "git", label: "Git", icon: <GitBranch size={12} /> },
   ];
   return (
-    <section className="panel flex min-h-0 flex-1 flex-col">
-      <header onClick={() => { if (!embedded) set({ bottomOpen: false }); }} title={embedded ? undefined : "Ocultar panel"} className="panel-header flex h-9 shrink-0 cursor-default items-stretch px-1">
+    <section className={cn("flex min-h-0 flex-1 flex-col", !floating && "panel")}>
+      <header onClick={() => { if (!embedded && !floating) set({ bottomOpen: false }); }} title={embedded || floating ? undefined : "Ocultar panel"} className={cn("flex shrink-0 cursor-default items-stretch", floating ? "h-11 border-b border-line-soft px-2" : "panel-header h-9 px-1")}>
         <div onClick={(e) => e.stopPropagation()}>
           <DockTabs tabs={tabs} value={tab} onChange={(bottomTab) => {
-            if (!embedded && bottomTab === tab) set({ bottomOpen: false });
+            if (!embedded && !floating && bottomTab === tab) set({ bottomOpen: false });
             else set({ bottomTab });
           }} />
         </div>
         <div className="flex-1" />
-        {!embedded && <button type="button" onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="cursor-default px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>}
+        {floating ? <>
+          <button type="button" onClick={() => set({ bottomFloat: false, bottomOpen: true })} title="Volver a acoplar abajo" aria-label="Volver a acoplar abajo" className="my-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><Minimize2 size={14} /></button>
+          <button type="button" onClick={() => set({ bottomFloat: false })} title="Cerrar (Esc)" aria-label="Cerrar" className="my-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><X size={15} /></button>
+        </> : !embedded && <>
+          <button type="button" onClick={(e) => { e.stopPropagation(); void openFloatingDock(); }} title="Ampliar en ventana flotante" aria-label="Ampliar en ventana flotante" className="cursor-default px-2 text-muted hover:text-fg"><Maximize2 size={13} /></button>
+          <button type="button" onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="cursor-default px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>
+        </>}
       </header>
       <div className="relative min-h-0 flex-1">
-        <ErrorBoundary label="Panel inferior">
-          {started && <ProjectTerminal path={path} visible={tab === "terminal"} />}
-          {tab === "consola" && <ConsoleView />}
-          {tab === "discord" && <DiscordDock />}
-          {tab === "web" && <WebPanel root={path} />}
-          {tab === "git" && <div data-resize-hold className="absolute inset-0 overflow-auto"><GitPanel path={path} full /></div>}
-        </ErrorBoundary>
+        {bodyReady && (
+          <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.18, ease: ease.out } }}>
+            <ErrorBoundary label="Panel inferior">
+              {started && <ProjectTerminal path={path} visible={tab === "terminal"} />}
+              {tab === "consola" && <ConsoleView />}
+              {tab === "discord" && <DiscordDock />}
+              {tab === "web" && <WebPanel root={path} />}
+              {tab === "git" && <div data-resize-hold className="absolute inset-0 overflow-auto"><GitPanel path={path} full /></div>}
+            </ErrorBoundary>
+          </motion.div>
+        )}
       </div>
     </section>
+  );
+}
+
+type FrozenFrame = { url: string; x: number; y: number; w: number; h: number };
+
+/**
+ * The game frame, blurred once into a tiny JPEG. Decoding happens off the main thread
+ * (createImageBitmap) and the blur runs on a 320 px canvas, so opening the panel never decodes
+ * a multi-megabyte PNG or runs a large CSS blur while it animates.
+ */
+async function blurredThumb(pngDataUrl: string): Promise<string> {
+  const blob = await (await fetch(pngDataUrl)).blob();
+  const bmp = await createImageBitmap(blob);
+  const w = 320;
+  const h = Math.max(1, Math.round((bmp.height / bmp.width) * w));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("no 2d context");
+  ctx.filter = "blur(6px) saturate(1.1)";
+  // Draw a bit larger so the blur does not fade the edges to transparent.
+  ctx.drawImage(bmp, -12, -12, w + 24, h + 24);
+  bmp.close();
+  return c.toDataURL("image/jpeg", 0.82);
+}
+let frozenFrame: FrozenFrame | null = null;
+let opening = false;
+
+/**
+ * Opens the floating bottom panel. The native game is an OS window above the page, so CSS
+ * cannot blur it: first grab a small thumbnail of its frame (a few ms, never more than 0.35 s), then open the
+ * panel with that frame blurred in its place while the real window is hidden.
+ */
+async function openFloatingDock() {
+  if (opening || useUi.getState().bottomFloat) return;
+  opening = true;
+  frozenFrame = null;
+  try {
+    const g = useGodot.getState();
+    const b = gameBounds();
+    if (isTauri && b?.visible && g.mode !== "web" && !g.detached && g.status === "running") {
+      const url = await Promise.race([
+        invoke<string>("godot_frame").catch(() => null),
+        new Promise<null>((r) => window.setTimeout(() => r(null), 350)),
+      ]);
+      const small = url ? await blurredThumb(url).catch(() => null) : null;
+      if (small) frozenFrame = { url: small, x: b.x, y: b.y, w: b.width, h: b.height };
+    }
+  } finally {
+    opening = false;
+    useUi.getState().set({ bottomFloat: true });
+  }
+}
+
+/**
+ * Bottom panel as a large, centered floating window. Esc, the backdrop or the X close it; the
+ * minimize button docks it back. Dragging something out of it (a Discord image, a file) lets the
+ * drag pass through to the editor behind: the backdrop steps aside and the window fades until the drop.
+ */
+function FloatingDock({ path }: { path: string }) {
+  const set = useUi((s) => s.set);
+  const panel = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  // The game's frame was captured before opening (openFloatingDock); the real window steps
+  // aside from the very first paint, so it never shows on top of the panel.
+  const [frame] = useState(() => frozenFrame);
+  // Mount the tab content only after the window has landed: a heavy first frame was the stutter.
+  const [entered, setEntered] = useState(false);
+  useOverlay(true);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Esc inside the terminal belongs to the terminal.
+      if ((e.target as HTMLElement).closest?.(".xterm")) return;
+      e.preventDefault();
+      set({ bottomFloat: false });
+    };
+    const start = (e: DragEvent) => { if (panel.current?.contains(e.target as Node)) setDragging(true); };
+    const end = () => setDragging(false);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("dragstart", start, true);
+    document.addEventListener("dragend", end, true);
+    document.addEventListener("drop", end, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("dragstart", start, true);
+      document.removeEventListener("dragend", end, true);
+      document.removeEventListener("drop", end, true);
+    };
+  }, [set]);
+  return createPortal(
+    <motion.div
+      {...backdrop}
+      className={cn("fixed inset-0 z-40 grid place-items-center p-8", dragging && "pointer-events-none")}
+      onMouseDown={(e) => e.target === e.currentTarget && set({ bottomFloat: false })}
+    >
+      {/* Frozen, blurred game frame where the native game was (it is hidden meanwhile). */}
+      {frame && (
+        <div className="pointer-events-none absolute overflow-hidden" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }}>
+          {/* Already blurred and tiny: stretching it costs nothing per frame (no CSS filter). */}
+          <img src={frame.url} alt="" decoding="sync" className="size-full scale-105 object-cover" />
+        </div>
+      )}
+      {/* Dim + blur everything behind; clears while dragging so you can see where to drop. */}
+      {/* Plain dim, no backdrop-filter: a full-screen blur re-rendered every frame was the opening lag. */}
+      <div className={cn("pointer-events-none absolute inset-0 bg-black/55 transition-[opacity] duration-200 ease-[var(--ease-out)]", dragging && "opacity-0")} />
+      {/* While dragging out of it the window gets out of the way entirely; it comes back on drop. */}
+      <div className={cn("relative transition-[opacity,transform] duration-200 ease-[var(--ease-out)]", dragging && "pointer-events-none scale-[0.96] opacity-0")}>
+        <motion.div
+          ref={panel}
+          role="dialog"
+          aria-label="Panel inferior ampliado"
+          {...dialog}
+          onAnimationComplete={() => setEntered(true)}
+          style={{ width: "min(1240px, 90vw)", height: "min(860px, 84vh)" }}
+          // Own compositor layer: the spring moves a texture instead of repainting the panel.
+          className="panel flex flex-col overflow-hidden shadow-pop [will-change:transform,opacity]"
+        >
+          <BottomDock path={path} floating bodyReady={entered} />
+        </motion.div>
+      </div>
+    </motion.div>,
+    document.body,
   );
 }
 
@@ -360,17 +517,23 @@ function StatusBar({ path }: { path: string }) {
 
 /** Engine-style editor: toolbar, Project dock (left), Viewport (center), assistant (right), tabs (bottom). */
 export function EditorView({ path }: { path: string }) {
-  const { leftWidth, rightWidth, bottomHeight, bottomOpen, leftOpen, viewportMax, detachedFill, activeDoc, set } = useUi();
+  const { leftWidth, rightWidth, bottomHeight, bottomOpen: dockOpen, bottomFloat, leftOpen, rightOpen, viewportMax, detachedFill, activeDoc, set } = useUi();
+  // While it floats, the docked shelf stays folded: one terminal, one Discord view.
+  const bottomOpen = dockOpen && !bottomFloat;
   const detached = useGodot((s) => s.detached);
   const centerTakes = detached && activeDoc === "game" && !viewportMax;
   const centerTakesChat = centerTakes && detachedFill === "chat";
   const centerTakesBottom = centerTakes && detachedFill === "dock";
-  // ⌘B / Ctrl+B toggles the Project sidebar.
+  // ⌘B / Ctrl+B toggles the Project sidebar; with Alt, the assistant dock.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b" && !(e.target as HTMLElement).closest?.("input, textarea")) {
+      // e.code: with Alt (⌥ on macOS) e.key is not "b".
+      if ((e.metaKey || e.ctrlKey) && e.code === "KeyB" && !(e.target as HTMLElement).closest?.("input, textarea")) {
         e.preventDefault();
-        useUi.getState().set({ leftOpen: !useUi.getState().leftOpen });
+        const ui = useUi.getState();
+        // ⌘⌥B / Ctrl+Alt+B toggles the assistant dock.
+        if (e.altKey) ui.set({ rightOpen: !ui.rightOpen });
+        else ui.set({ leftOpen: !ui.leftOpen });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -378,6 +541,11 @@ export function EditorView({ path }: { path: string }) {
   }, []);
   useEffect(() => { void useGodot.getState().open(path); }, [path]);
   const [shelfClosed, setShelfClosed] = useState(!bottomOpen);
+  // Content mounts after the slide-in (already open at launch: right away).
+  const [shelfReady, setShelfReady] = useState(bottomOpen);
+  // No entrance animation on the first paint, only on user toggles.
+  const shelfMounted = useRef(false);
+  useEffect(() => { shelfMounted.current = true; }, []);
   useEffect(() => { if (bottomOpen) setShelfClosed(false); }, [bottomOpen]);
   const hasFiles = (e: { dataTransfer: DataTransfer }) => Array.from(e.dataTransfer.types).includes("Files");
   return (
@@ -403,29 +571,39 @@ export function EditorView({ path }: { path: string }) {
       {/* Full view: drag strip under the macOS traffic lights so they never sit on the tabs. */}
       {viewportMax && isMac && isTauri && <div {...windowDragProps} className="h-7 shrink-0" />}
       <div className={cn("flex min-h-0 flex-1", !viewportMax && "px-1.5")}>
-        {!viewportMax && leftOpen && <>
+        <AnimatePresence initial={false}>
+        {!viewportMax && leftOpen && (
+        <motion.div key="left-side" {...sidePanel(-1)} className="flex shrink-0 [will-change:transform,opacity]">
         <div style={{ width: leftWidth }} className="flex shrink-0">
           <Dock title="Proyecto" icon={<Folder size={13} />} className="flex-1" actions={<button title={`Ocultar barra lateral (${modKey}B)`} onClick={() => set({ leftOpen: false })} className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg"><PanelLeftClose size={14} /></button>}>
             <ProjectDock path={path} />
           </Dock>
         </div>
         <VSplit size={leftWidth} min={180} max={420} dir={1} onCommit={(leftWidth) => set({ leftWidth })} />
-        </>}
+        </motion.div>
+        )}
+        </AnimatePresence>
         <div className="relative flex min-w-0 flex-1 flex-col">
           <ErrorBoundary label="Viewport"><CenterDock /></ErrorBoundary>
           {bottomOpen && !viewportMax && !centerTakesBottom && <HSplit size={bottomHeight} min={120} max={520} onCommit={(bottomHeight) => set({ bottomHeight })} />}
           {!viewportMax && !centerTakesBottom && (
-            <motion.div
-              initial={false}
-              animate={{ height: bottomOpen ? bottomHeight : 36 }}
-              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-              onAnimationComplete={() => { if (!bottomOpen) setShelfClosed(true); }}
-              className="mt-1.5 flex shrink-0 flex-col overflow-hidden"
-            >
+            // The space is reserved in one step (one layout pass, one resize of the native game);
+            // only the panel moves, with a GPU transform. Animating height re-laid out the editor
+            // and resized the game window on every frame.
+            <div style={{ height: bottomOpen || !shelfClosed ? bottomHeight : 36 }} className="mt-1.5 flex shrink-0 flex-col overflow-hidden">
               {bottomOpen || !shelfClosed ? (
-                <div style={{ height: bottomHeight }} className="flex min-h-0 flex-col"><BottomDock path={path} /></div>
+                <motion.div
+                  key="shelf-open"
+                  initial={shelfMounted.current ? { y: 28, opacity: 0 } : false}
+                  animate={bottomOpen ? { y: 0, opacity: 1, transition: spring.smooth } : { y: 28, opacity: 0, transition: { duration: 0.16, ease: ease.in } }}
+                  onAnimationComplete={() => { if (!bottomOpen) { setShelfClosed(true); setShelfReady(false); } else setShelfReady(true); }}
+                  style={{ height: bottomHeight }}
+                  className="flex min-h-0 flex-col [will-change:transform,opacity]"
+                >
+                  <BottomDock path={path} bodyReady={shelfReady} />
+                </motion.div>
               ) : (
-                <div onClick={() => set({ bottomOpen: true })} className="panel flex h-9 shrink-0 cursor-default items-center gap-0.5 px-1">
+                <motion.div key="shelf-strip" initial={shelfMounted.current ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: ease.out } }} onClick={() => set({ bottomOpen: true })} className="panel flex h-9 shrink-0 cursor-default items-center gap-0.5 px-1">
                   {([
                     ["consola", "Consola", <Terminal key="c" size={12} />],
                     ["terminal", "Terminal", <Terminal key="t" size={12} />],
@@ -438,20 +616,26 @@ export function EditorView({ path }: { path: string }) {
                     </button>
                   ))}
                   <span className="flex-1 self-stretch" />
+                  <button type="button" onClick={(e) => { e.stopPropagation(); void openFloatingDock(); }} title="Ampliar en ventana flotante" aria-label="Ampliar en ventana flotante" className="grid h-7 w-7 cursor-default place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><Maximize2 size={13} /></button>
                   <span className="grid h-7 w-7 place-items-center text-muted"><ChevronUp size={14} /></span>
-                </div>
+                </motion.div>
               )}
-            </motion.div>
+            </div>
           )}
         </div>
-        {!viewportMax && !centerTakesChat && <>
+        <AnimatePresence initial={false}>
+        {!viewportMax && !centerTakesChat && rightOpen && (
+        <motion.div key="right-side" {...sidePanel(1)} className="flex shrink-0 [will-change:transform,opacity]">
         <VSplit size={rightWidth} min={320} max={720} dir={-1} onCommit={(rightWidth) => set({ rightWidth })} />
         <div style={{ width: rightWidth }} className="panel shrink-0">
           <ErrorBoundary label="Asistente"><AssistantDock path={path} /></ErrorBoundary>
         </div>
-        </>}
+        </motion.div>
+        )}
+        </AnimatePresence>
       </div>
       {!viewportMax && <StatusBar path={path} />}
+      <AnimatePresence>{bottomFloat && !viewportMax && <FloatingDock key="float" path={path} />}</AnimatePresence>
     </div>
   );
 }

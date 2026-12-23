@@ -1,11 +1,17 @@
 import type { ChatMessage, ChatThread } from "../chat/chatStore";
 import { parseMediaUrl } from "../studio/media.ts";
 
+/** Previews in lists (one line). */
 const CLIP = 480;
+/** Chat text keeps its line breaks (Markdown on the phone); long replies are cut, not dropped. */
+const ASSISTANT_MAX = 6000;
+const USER_MAX = 2000;
 
 export interface PhoneFile { kind: string; name: string; path?: string }
 export interface PhoneChoice { model: string; effort: string; fast: boolean }
-export interface PhoneMessage { role: string; text: string; files?: PhoneFile[]; choice?: PhoneChoice }
+/** A tool step, ready to draw as a compact animated row: "Editó · scenes/main.gd". */
+export interface PhoneTool { verb: string; target: string; status: string }
+export interface PhoneMessage { id?: string; role: string; text: string; files?: PhoneFile[]; choice?: PhoneChoice; tool?: PhoneTool }
 export interface PhoneChat {
   id: string;
   title: string;
@@ -76,19 +82,48 @@ export function phoneMessages(messages: ChatMessage[] | undefined): PhoneMessage
   return out.slice(-40);
 }
 
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const unwrapShell = (c: string) => c.replace(/^\S*(?:zsh|bash|sh)\s+-l?c\s+(['"]?)([\s\S]*)\1$/, "$2");
+
+/** Same wording as the desktop tool cards (ToolCard), kept dependency-free for the phone. */
+export function toolLine(name: string, args: Record<string, unknown>, status: string): PhoneTool {
+  const run = status === "running";
+  const path = str(args.path);
+  const pick = (going: string, done: string, target: string): PhoneTool => ({ verb: run ? going : done, target, status });
+  switch (name) {
+    case "list_files": return pick("Listando", "Listó", path || "/");
+    case "read_file": return pick("Leyendo", "Leyó", path);
+    case "search_files": return pick("Buscando", "Buscó", `${str(args.query)}${path ? ` en ${path}` : ""}`);
+    case "write_file": return pick("Escribiendo", "Escribió", path);
+    case "edit_file": return pick("Editando", "Editó", path);
+    case "delete_file": return pick("Borrando", "Borró", path);
+    case "git": return pick("Git", "Git", `${str(args.action)}`.trim());
+    case "generate_image": return pick("Generando imagen", "Generó imagen", str(args.prompt).slice(0, 80));
+    case "run_command": return pick("Ejecutando", "Ejecutó", unwrapShell(str(args.command)).split("\n")[0] ?? "");
+    default: return pick(name, name, path);
+  }
+}
+
 function one(m: ChatMessage): PhoneMessage | null {
   if (m.kind === "tool") {
-    const path = typeof m.args.path === "string" ? m.args.path.split("/").pop() : "";
-    const text = clip(`${m.name}${path ? ` ${path}` : ""} · ${m.status}`);
-    return text ? { role: "tool", text } : null;
+    const tool = toolLine(m.name, m.args, m.status);
+    tool.target = tool.target.slice(0, 160);
+    return { id: m.id, role: "tool", text: `${tool.verb} ${tool.target}`.trim(), tool };
   }
-  const text = clip(m.text);
+  const text = body(m.text, m.kind === "assistant" ? ASSISTANT_MAX : USER_MAX);
   const files = m.kind === "user" ? phoneFiles(m.images) : [];
   if (!text && !files.length) return null;
-  const msg: PhoneMessage = { role: m.kind === "error" ? "note" : m.kind, text };
+  const msg: PhoneMessage = { id: m.id, role: m.kind === "error" ? "note" : m.kind, text };
   if (files.length) msg.files = files;
   if (m.kind === "user" && m.choice) msg.choice = { model: m.choice.model || "", effort: m.choice.effort ?? "", fast: !!m.choice.fast };
   return msg;
+}
+
+/** Message text for the chat: line breaks kept (Markdown), only cut when very long. */
+function body(s: string, max: number): string {
+  const t = s.replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!t || t.startsWith("data:")) return "";
+  return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
 function clip(s: string): string {

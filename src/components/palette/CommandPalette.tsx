@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { backdrop, popover } from "../../lib/motion";
 import {
   AppWindow, BookOpen, Camera, CornerDownLeft, FileCode2, Folder, Gamepad2, GitBranch, Globe, Hash, Image as ImageIcon, KeyRound, LibraryBig,
-  Maximize2, MessageSquare, Palette, PanelLeft, Plus, RotateCw, ShieldCheck, Smartphone, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
+  Maximize2, MessageSquare, Palette, PanelLeft, PanelRight, Plus, RotateCw, ShieldCheck, Smartphone, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -17,7 +18,7 @@ import { command as godotCommand } from "../../features/godot/viewport";
 import { parseQuery, rank, type Scope } from "../../features/palette/match";
 import { screenshot } from "../../features/godot/capture";
 import { useOverlay } from "../../lib/useOverlay";
-import { modKey } from "../../lib/platform";
+import { isMac, modKey } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { THEMES } from "../../features/theme/themes";
 import { SECTIONS, SECTION_LABEL } from "../../features/sections/sections";
@@ -47,6 +48,7 @@ function actions(close: () => void): Item[] {
       { id: "m-int", group: "Acciones", icon: <PanelsTopLeft size={14} />, label: "Modo Integrado", run: run(() => g.setMode("integrated")) },
       { id: "game", group: "Acciones", icon: <Gamepad2 size={14} />, label: "Ir al juego", run: run(() => ui.openDoc({ kind: "game" })) },
       { id: "assets", group: "Acciones", icon: <ImageIcon size={14} />, label: "Abrir assets y animaciones", run: run(() => ui.openDoc({ kind: "assets" })) },
+      { id: "right", group: "Acciones", icon: <PanelRight size={14} />, label: "Mostrar / ocultar asistente", keys: `${modKey}${isMac ? "⌥" : "+Alt+"}B`, run: run(() => ui.set({ rightOpen: !useUi.getState().rightOpen })) },
       { id: "left", group: "Acciones", icon: <PanelLeft size={14} />, label: "Mostrar / ocultar barra lateral", keys: `${modKey}B`, run: run(() => ui.set({ leftOpen: !useUi.getState().leftOpen })) },
       { id: "panel", group: "Acciones", icon: <PanelBottom size={14} />, label: "Mostrar / ocultar panel inferior", run: run(() => ui.set({ bottomOpen: !useUi.getState().bottomOpen })) },
       { id: "console", group: "Acciones", icon: <Terminal size={14} />, label: "Consola", run: run(() => ui.set({ bottomOpen: true, bottomTab: "consola" })) },
@@ -157,14 +159,11 @@ export function CommandPalette() {
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[14vh] backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+        <motion.div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[14vh] backdrop-blur-[2px]" {...backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <motion.div
             role="dialog"
             aria-label="Paleta de comandos"
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: 0.08 } }}
-            transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+            {...popover("top")}
             className="flex max-h-[60vh] w-[620px] max-w-[92vw] flex-col overflow-hidden rounded-2xl bg-surface/90 shadow-pop backdrop-blur-2xl"
           >
             <label className="flex h-12 shrink-0 items-center gap-3 border-b border-line-soft px-4">

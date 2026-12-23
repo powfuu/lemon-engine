@@ -1,13 +1,14 @@
 import { dropZone, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { rise } from "../../lib/motion";
 import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { explainError } from "../../features/chat/errors";
 import { useUi } from "../../stores/uiStore";
 import { cn } from "../../lib/cn";
 import { projectName } from "../../features/library/libraryStore";
-import { memo, Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { findAgent } from "../../features/agents/seed";
 import { useChats, type ChatMessage, type Turn } from "../../features/chat/chatStore";
 import { turnProgress } from "../../features/chat/progress";
@@ -16,7 +17,11 @@ import type { ID } from "../../types";
 import { Composer } from "./Composer";
 import { ToolCard, ToolGroup } from "./ToolCard";
 
-const enter = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.18, ease: [0.2, 0, 0, 1] as const } };
+/** New content rises in with a soft spring. */
+const enter = { initial: rise().initial, animate: rise().animate };
+/** Messages already in the chat when it opened appear at once; only new ones animate in. */
+const InitialIds = createContext<ReadonlySet<string>>(new Set());
+const enterFor = (fresh: boolean) => (fresh ? enter : { initial: false as const, animate: rise().animate });
 
 /** Inline markdown: **bold**, `code`, *italic*. */
 function inline(text: string, key: string) {
@@ -150,10 +155,11 @@ const StableFooter = memo(TurnFooter);
 const StableTools = memo(ToolGroup, (a, b) => a.items.length === b.items.length && a.items.every((item, i) => item === b.items[i]));
 
 function Message({ m, root }: { m: ChatMessage; root: string }) {
+  const motionProps = enterFor(!useContext(InitialIds).has(m.id));
   switch (m.kind) {
     case "user":
       return (
-        <motion.div {...enter} className="ml-auto max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 text-[13.5px] leading-relaxed text-fg">
+        <motion.div {...motionProps} className="ml-auto max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 text-[13.5px] leading-relaxed text-fg">
           {m.images.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {m.images.map((u, i) => <AttachmentPreview key={i} src={u} root={root} className={u.startsWith("media:video") || u.startsWith("media:audio") || u.startsWith("media:file") ? "" : "h-20 rounded-lg object-cover"} />)}
@@ -164,14 +170,14 @@ function Message({ m, root }: { m: ChatMessage; root: string }) {
         </motion.div>
       );
     case "assistant":
-      return <motion.div {...enter} className="text-[13.5px] leading-[1.7] text-fg/90"><Rich text={m.text} /></motion.div>;
+      return <motion.div {...motionProps} className="text-[13.5px] leading-[1.7] text-fg/90"><Rich text={m.text} /></motion.div>;
     case "tool":
       return <ToolCard m={m} />;
     case "error":
       return <ErrorCard text={m.text} />;
     case "note":
       return (
-        <motion.div {...enter} className="flex items-center gap-1.5 text-[11.5px] text-faint">
+        <motion.div {...motionProps} className="flex items-center gap-1.5 text-[11.5px] text-faint">
           <Info size={12} /> {m.text === "Sin git: no se podrá deshacer" ? "Proyecto sin git: los cambios de esta respuesta no se podrán deshacer" : m.text}
         </motion.div>
       );
@@ -185,7 +191,7 @@ function Thinking({ since, step, label, onStop }: { since: number; step: number;
   const s = Math.max(0, Math.round((now - since) / 1000));
   const clock = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
   return (
-    <motion.div {...enter} className="flex items-center">
+    <motion.div {...enter} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} className="flex items-center">
       <div className="flex min-w-0 items-center gap-2 text-[12.5px] text-muted">
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" />
         <span className="min-w-0 truncate">Paso {step} · {label}</span>
@@ -202,6 +208,8 @@ export function ChatView({ id }: { id: ID }) {
   const stick = useRef(true);
   const busy = !!thread?.busy;
   const progress = turnProgress(thread);
+  // Snapshot per chat: what was already there when it opened does not animate in.
+  const initialIds = useMemo(() => new Set((thread?.messages ?? []).map((m) => m.id)), [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = scroller.current;
@@ -243,6 +251,7 @@ export function ChatView({ id }: { id: ID }) {
         data-resize-hold
         className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       >
+        <InitialIds.Provider value={initialIds}>
         <div className="mx-auto flex max-w-3xl flex-col gap-3.5">
           {thread.messages.length === 0 && (
             <div className="flex flex-col items-center gap-5 px-2 pt-12 text-center">
@@ -263,17 +272,20 @@ export function ChatView({ id }: { id: ID }) {
           )}
           {blocks(thread.messages).map((b) => {
             const lastId = b.kind === "tools" ? b.items.at(-1)!.id : b.m.id;
+            // Stable key: a tool group keeps its first id, so new tools extend it instead of remounting it.
+            const key = b.kind === "tools" ? b.items[0]!.id : b.m.id;
             const tid = b.kind === "tools" ? b.items[0]!.turnId : b.m.kind === "assistant" ? b.m.turnId : undefined;
             const turn = tid && lastOfTurn.get(tid) === lastId ? turnById.get(tid) : undefined;
             return (
-              <Fragment key={lastId}>
+              <Fragment key={key}>
                 {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} root={thread.projectId} />}
                 {turn && <StableFooter threadId={id} turn={turn} />}
               </Fragment>
             );
           })}
-          {busy && <Thinking since={thread.turns.at(-1)?.startedAt ?? Date.now()} step={progress?.step ?? 1} label={progress?.label ?? "empezando"} onStop={() => useChats.getState().stop(id)} />}
+          <AnimatePresence>{busy && <Thinking key="thinking" since={thread.turns.at(-1)?.startedAt ?? Date.now()} step={progress?.step ?? 1} label={progress?.label ?? "empezando"} onStop={() => useChats.getState().stop(id)} />}</AnimatePresence>
         </div>
+        </InitialIds.Provider>
       </div>
       <div className="w-full">
         <Composer threadId={id} />

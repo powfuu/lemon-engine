@@ -30,9 +30,14 @@ const GENERATED = /(\.import|\.uid|(^|[\\/])export_presets\.cfg)$/;
 /** A running game stays up when hot reload is on. Cold reload, or a game that is not running, starts Godot. */
 export const restartsEngine = (hot: boolean, running: boolean, force = false) => force || !hot || !running;
 
-/** Amber "Reinicio pendiente" is the manual-restart hint. Hot reload never asks for one. */
+/**
+ * Amber "Reinicio pendiente": only without hot reload, where every change waits for a manual
+ * restart. With hot reload everything is applied live and the label never shows (what only
+ * appears after a restart is a quiet console note). The game never restarts on its own.
+ */
 export const showsRestartPending = (hot: boolean, pending: string | undefined, status: string) =>
   !hot && !!pending && status === "running";
+
 
 /** project.godot and native extensions are read when the process starts. Everything else is patched live. */
 export const needsProcessRestart = (path: string) =>

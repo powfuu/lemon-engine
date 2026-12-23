@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { popover } from "../../lib/motion";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
@@ -43,10 +44,7 @@ export function ContextMenu({ items, children, onOpenChange }: { items: MenuItem
         {pos && (
           <motion.div
             role="menu"
-            initial={{ opacity: 0, scale: 0.97, y: -2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, transition: { duration: 0.08 } }}
-            transition={{ duration: 0.12, ease: "easeOut" }}
+            {...popover("top")}
             style={{ left: Math.min(pos.x, innerWidth - 220), top: Math.min(pos.y, innerHeight - items.length * 34 - 16) }}
             className="fixed z-50 min-w-44 origin-top-left rounded-lg bg-surface p-1 shadow-pop"
             onPointerDown={(e) => e.stopPropagation()}

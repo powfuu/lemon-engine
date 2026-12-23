@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
+use tauri::Emitter;
 
 const PAGE: &str = include_str!("../../resources/remote.html");
 const MAX_FILE: u64 = 8 * 1024 * 1024;
@@ -35,6 +36,19 @@ struct Inner {
     public_url: Mutex<String>,
     /// "pending" while the public link is opening, then "public" or "lan".
     reach: Mutex<String>,
+    /// Bumped whenever what the phone sees changes; live phones (SSE) wait on `changed`.
+    version: Mutex<u64>,
+    changed: Condvar,
+    /// Wakes the desktop as soon as the phone asks for something (no polling delay).
+    app: Option<tauri::AppHandle>,
+}
+
+impl Inner {
+    /// Tell every live phone that the state changed.
+    fn bump(&self) {
+        *self.version.lock().unwrap() += 1;
+        self.changed.notify_all();
+    }
 }
 
 pub struct Remote {
@@ -123,7 +137,7 @@ fn header<'a>(headers: &'a str, name: &str) -> Option<&'a str> {
 }
 
 #[tauri::command]
-pub fn remote_start(state: tauri::State<Remote>) -> Result<RemoteInfo, String> {
+pub fn remote_start(app: tauri::AppHandle, state: tauri::State<Remote>) -> Result<RemoteInfo, String> {
     {
         let guard = state.inner.lock().unwrap();
         if let Some(inner) = guard.as_ref() {
@@ -152,6 +166,9 @@ pub fn remote_start(state: tauri::State<Remote>) -> Result<RemoteInfo, String> {
         ips: Mutex::new(lan_ips()),
         public_url: Mutex::new(String::new()),
         reach: Mutex::new("pending".into()),
+        version: Mutex::new(0),
+        changed: Condvar::new(),
+        app: Some(app),
     });
     *state.inner.lock().unwrap() = Some(inner.clone());
     let published = inner.clone();
@@ -196,6 +213,7 @@ pub fn remote_link(state: tauri::State<Remote>) -> Result<RemoteInfo, String> {
 pub fn remote_stop(state: tauri::State<Remote>) -> Result<(), String> {
     if let Some(inner) = state.inner.lock().unwrap().take() {
         inner.alive.store(false, Ordering::SeqCst);
+        inner.bump(); // live phones' event streams end
         let _ = TcpStream::connect(("127.0.0.1", inner.port));
     }
     drop_tunnel(&state.tunnel);
@@ -207,8 +225,13 @@ pub fn remote_publish(state: tauri::State<Remote>, snapshot: String, root: Strin
     let guard = state.inner.lock().unwrap();
     let Some(inner) = guard.as_ref() else { return Ok(()) };
     if snapshot.len() > 512 * 1024 { return Err("Estado demasiado grande".into()); }
-    *inner.snapshot.lock().unwrap() = snapshot;
     *inner.root.lock().unwrap() = root;
+    let mut cur = inner.snapshot.lock().unwrap();
+    if *cur != snapshot {
+        *cur = snapshot;
+        drop(cur);
+        inner.bump(); // pushed to live phones right away
+    }
     Ok(())
 }
 
@@ -400,6 +423,7 @@ fn handle(mut sock: TcpStream, inner: &Inner) -> std::io::Result<()> {
             let body = attach_public(&snap, &public);
             respond(&mut sock, 200, "application/json", body.as_bytes());
         }
+        ("GET", "/api/events") => events(&mut sock, inner),
         ("GET", "/api/file") => serve_file(&mut sock, inner, &target),
         ("POST", "/api/upload") => save_upload(&mut sock, inner, &target, &body),
         ("POST", "/api/act") => act(&mut sock, inner, &target, &body),
@@ -427,6 +451,10 @@ fn act(sock: &mut TcpStream, inner: &Inner, target: &str, body: &[u8]) {
     let (tx, rx) = mpsc::channel();
     inner.waiters.lock().unwrap().insert(id, tx);
     inner.queue.lock().unwrap().push(Job { id, kind, text, extra });
+    // Run it now instead of at the desktop's next pump.
+    if let Some(app) = &inner.app {
+        let _ = app.emit("remote-job", ());
+    }
     match rx.recv_timeout(Duration::from_secs(12)) {
         Ok(body) => respond(sock, 200, "application/json", body.as_bytes()),
         Err(_) => {
@@ -586,6 +614,43 @@ fn respond(sock: &mut TcpStream, code: u16, ctype: &str, body: &[u8]) {
     let _ = sock.flush();
 }
 
+/** One Server-Sent Events message; every line of the payload gets its own `data:` prefix. */
+fn sse_frame(payload: &str) -> String {
+    let mut out = String::with_capacity(payload.len() + 16);
+    for line in payload.split('\n') {
+        out.push_str("data: ");
+        out.push_str(line.trim_end_matches('\r'));
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
+/// Live state stream for the phone: the current snapshot at once, then every change the moment
+/// the desktop publishes it, plus a keep-alive comment so tunnels don't drop the idle stream.
+fn events(sock: &mut TcpStream, inner: &Inner) {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nX-Accel-Buffering: no\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+    if sock.write_all(head.as_bytes()).is_err() { return; }
+    let _ = sock.set_nodelay(true);
+    // Ask the browser to come back quickly if the stream drops.
+    if sock.write_all(b"retry: 1000\n\n").is_err() { return; }
+    let mut seen = u64::MAX;
+    while inner.alive.load(Ordering::SeqCst) {
+        let current = *inner.version.lock().unwrap();
+        if current != seen {
+            seen = current;
+            let snap = inner.snapshot.lock().unwrap().clone();
+            let public = inner.public_url.lock().unwrap().clone();
+            if sock.write_all(sse_frame(&attach_public(&snap, &public)).as_bytes()).is_err() || sock.flush().is_err() { return; }
+            continue;
+        }
+        let guard = inner.version.lock().unwrap();
+        let (guard, timeout) = inner.changed.wait_timeout_while(guard, Duration::from_secs(15), |v| *v == seen).unwrap();
+        drop(guard);
+        if timeout.timed_out() && (sock.write_all(b"event: ping\ndata: 1\n\n").is_err() || sock.flush().is_err()) { return; }
+    }
+}
+
 fn attach_public(snapshot: &str, public: &str) -> String {
     if public.is_empty() { return snapshot.to_string(); }
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(snapshot) else { return snapshot.to_string(); };
@@ -669,6 +734,7 @@ fn start_tunnel(port: u16, token: String, inner: Arc<Inner>, slot: Arc<Mutex<Opt
             if let Some(url) = found {
                 *inner.public_url.lock().unwrap() = page_of(&url, &token);
                 *inner.reach.lock().unwrap() = "public".into();
+                inner.bump(); // phones learn the public address at once
                 return;
             }
             drop_tunnel(&slot);
@@ -681,7 +747,7 @@ fn start_tunnel(port: u16, token: String, inner: Arc<Inner>, slot: Arc<Mutex<Opt
 
 #[cfg(test)]
 mod tunnel_tests {
-    use super::{attach_public, page_of, public_url, safe_upload_name};
+    use super::{attach_public, page_of, public_url, safe_upload_name, sse_frame};
 
     #[test]
     fn tunnel_url_skips_the_service_site() {
@@ -705,6 +771,12 @@ mod tunnel_tests {
     }
 
     #[test]
+    fn sse_frames_each_line() {
+        assert_eq!(sse_frame("{\"a\":1}"), "data: {\"a\":1}\n\n");
+        assert_eq!(sse_frame("a\r\nb"), "data: a\ndata: b\n\n");
+    }
+
+    #[test]
     fn upload_name_strips_a_path() {
         assert_eq!(safe_upload_name("../a/foto.png"), "foto.png");
         assert_eq!(safe_upload_name(".."), "archivo.bin");
@@ -715,7 +787,7 @@ mod tunnel_tests {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::{AtomicBool, AtomicU64};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
     use super::{file_rel, handle, Inner};
 
@@ -749,6 +821,9 @@ mod tunnel_tests {
             ips: Mutex::new(Vec::new()),
             public_url: Mutex::new(String::new()),
             reach: Mutex::new("lan".into()),
+            version: Mutex::new(0),
+            changed: Condvar::new(),
+            app: None,
         })
     }
 

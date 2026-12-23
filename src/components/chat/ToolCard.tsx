@@ -1,5 +1,6 @@
 import { ChevronRight, Layers, Loader2, FileText, GitBranch, Image as ImageIcon, Pencil, Search, Terminal, Trash2, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { Collapse } from "../ui/Collapse";
 import { cn } from "../../lib/cn";
 import { lineDiff } from "../../lib/lineDiff";
 import { extOf, highlight } from "../../lib/syntax";
@@ -62,16 +63,16 @@ export function ToolCard({ m }: { m: ToolMsg }) {
         <code className={cn("min-w-0 truncate font-mono text-[11.5px]", m.status === "error" ? "text-error/90" : "text-fg-2")}>{target}</code>
         {meta(m) && <span className="shrink-0 text-[11px] text-faint">{meta(m)}</span>}
         {m.status === "cancelled" && <span className="shrink-0 text-[11px] text-faint">cancelado</span>}
-        {expandable && <ChevronRight size={12} className={cn("shrink-0 text-faint opacity-0 transition group-hover/tool:opacity-100", open && "rotate-90 opacity-100")} />}
+        {expandable && <ChevronRight size={12} className={cn("shrink-0 text-faint opacity-0 transition duration-200 ease-[var(--ease-out)] group-hover/tool:opacity-100", open && "rotate-90 opacity-100")} />}
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="mb-1 ml-5 mt-1 rounded-lg bg-bg/60 p-2.5">
           {m.name === "run_command" && <pre className="selectable mb-1.5 whitespace-pre-wrap break-words font-mono text-[11px] text-fg-2">$ {unwrapShell(str(m.args.command))}</pre>}
           {m.name === "edit_file" && <EditDiff path={str(m.args.path)} old={str(m.args.old)} neu={str(m.args.new)} />}
           {body.trim() && <pre className="selectable max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted">{body}</pre>}
           {m.image && <img src={m.image} alt="Imagen generada" className="mt-2 max-h-64 rounded-md bg-surface-2/60" />}
         </div>
-      )}
+      </Collapse>
       {!open && m.image && <img src={m.image} alt="Imagen generada" className="ml-5 mt-1 max-h-40 rounded-md bg-surface-2/60" />}
     </div>
   );
@@ -98,13 +99,12 @@ export function ToolGroup({ items }: { items: ToolMsg[] }) {
         {running ? <Loader2 size={13} className="animate-spin text-accent" /> : <Layers size={13} strokeWidth={1.75} className="text-faint" />}
         <span>{running ? "Trabajando" : "Ejecutó"} {label}</span>
         {errors > 0 && <span className="text-[11px] text-error/90">{errors} con error</span>}
-        <ChevronRight size={12} className={cn("text-faint transition", open && "rotate-90")} />
+        <ChevronRight size={12} className={cn("text-faint transition duration-200 ease-[var(--ease-out)]", open && "rotate-90")} />
       </button>
-      {open ? (
+      <Collapse open={open}>
         <div className="ml-1.5 flex flex-col border-l border-line-soft pl-3">{items.map((m) => <ToolCard key={m.id} m={m} />)}</div>
-      ) : running ? (
-        <div className="ml-1.5 border-l border-line-soft pl-3"><ToolCard m={last} /></div>
-      ) : null}
+      </Collapse>
+      {!open && running && <div className="ml-1.5 border-l border-line-soft pl-3"><ToolCard m={last} /></div>}
     </div>
   );
 }

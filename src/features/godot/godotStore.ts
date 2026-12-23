@@ -10,7 +10,7 @@ import { ensureGodot } from "../installer/installer";
 import { onProjectChange } from "../../services/projectChanges";
 import { invalidateImages } from "../studio/assets";
 import { useStudio } from "../studio/studio";
-import { reloadsGame, liveChange, needsProcessRestart, patchEncoding, restartsEngine, viewportReady, webBase } from "./urls";
+import { reloadsGame, liveChange, patchEncoding, restartsEngine, viewportReady, webBase } from "./urls";
 
 export interface NativeBounds { x: number; y: number; width: number; height: number; visible: boolean; top: boolean }
 type NativeEvent = { event: "output"; data: string } | { event: "exit"; data: { code: number | null } };
@@ -27,6 +27,9 @@ export interface GodotState {
   status: "idle" | "exporting" | "running" | "error";
   message?: string;
   pendingChange?: string;
+  /** Hot reload restart in progress: the last frame stays on screen (game window hidden) until
+   *  the restarted game reports it is back where it was. */
+  restoring?: { frame?: string };
   webUrl?: string;
   ptyId?: number;
   /** Bumped after each successful export: remounts the game iframe. */
@@ -56,6 +59,9 @@ let lastBounds: NativeBounds | null = null;
 let nativeRun = 0;
 /** Project waiting to launch until the viewport is actually on screen. */
 let pendingNative: string | null = null;
+
+/** Where the native game is drawn right now (CSS px), or null. */
+export const gameBounds = () => lastBounds;
 
 /** Called by the panel on every bounds sync; used for (re)starts. */
 export const rememberBounds = (b: NativeBounds) => {
@@ -115,9 +121,9 @@ export const useGodot = create<GodotState>()(
         const root = get().gameRoot;
         set(hotReload ? { hotReload, pendingChange: undefined } : { hotReload });
         if (!hotReload || !pending || !root) return;
-        const file = root.replace(/[\\/]+$/, "") + "/" + pending.replace(/^res:\/\//, "");
-        const change = liveChange(root, file);
-        if (change) void applyLive(root, change);
+        // Turning hot reload on with a change waiting: restart now to show it.
+        const s = get();
+        if (s.status === "running" || s.status === "exporting") void s.reload(true);
       },
       setDetached: (detached) => {
         set({ detached });
@@ -173,7 +179,9 @@ export const useGodot = create<GodotState>()(
         const detached = get().detached;
         // A launch before the panel is laid out uses a hidden 0×0 window and stays black.
         // A detached window does not need the panel: it is a normal OS window.
-        if (!detached && !viewportReady(lastBounds)) {
+        // A hot reload restart launches into a hidden panel (the last frame covers it): only its size matters.
+        const sized = !!lastBounds && lastBounds.width >= 8 && lastBounds.height >= 8;
+        if (!detached && !viewportReady(lastBounds) && !(get().restoring && sized)) {
           pendingNative = gameRoot;
           if (get().status === "idle" || get().status === "error") set({ status: "exporting", message: "Iniciando Godot…" });
           return;
@@ -196,7 +204,9 @@ export const useGodot = create<GodotState>()(
             if (e.event === "output") {
               pushLog(e.data.split(/\r?\n/).filter(Boolean));
               if (e.data.includes("[LemonPending]")) noteLiveResult(false, e.data.split("[LemonPending]")[1]);
+              else if (e.data.includes("[LemonSetup]")) noteSetupPending(e.data.split("[LemonSetup]")[1]);
               else if (e.data.includes("[LemonLive]")) noteLiveResult(true);
+              if (e.data.includes("[LemonRestored]")) endRestoring();
               if (/Failed to load script|Failed loading scene/.test(e.data) && !e.data.includes("[LemonPending]")) {
                 flushLog();
                 // Godot keeps running. Marking the session as error hid the picture on both
@@ -206,6 +216,7 @@ export const useGodot = create<GodotState>()(
             }
             else {
               exited = true;
+              endRestoring();
               pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
               flushLog();
               const failed = e.data.code !== 0;
@@ -215,11 +226,14 @@ export const useGodot = create<GodotState>()(
           const b = get().detached
             ? { x: 120, y: 80, width: 1280, height: 720, visible: true, top: false }
             : (lastBounds ?? { x: 0, y: 0, width: 640, height: 480, visible: true, top: true });
-          const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", onEvent: ch });
+          const scene = startScene;
+          startScene = null;
+          const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", scene, hidden: !!get().restoring, onEvent: ch });
           if (stale()) return;
           if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id });
         } catch (e) {
           if (run !== nativeRun) return;
+          endRestoring();
           const msg = String(e);
           set((s) => ({ status: "error", message: msg, log: [...s.log, ...msg.split("\n")].slice(-500) }));
         }
@@ -310,7 +324,40 @@ export function flushDetachedPatches(clear: boolean) {
   }
 }
 
+let restartTimer: ReturnType<typeof setTimeout> | undefined;
+/** Scene the next native start opens straight into (hot reload restart), then cleared. */
+let startScene: string | null = null;
+let restoringTimer: ReturnType<typeof setTimeout> | undefined;
+function endRestoring() {
+  clearTimeout(restoringTimer);
+  if (useGodot.getState().restoring) useGodot.setState({ restoring: undefined });
+}
+/** Restart with the latest files once changes stop for a moment, never in the middle of an
+ * assistant turn on this project: a burst of edits becomes a single restart. */
+function scheduleRestart(root: string) {
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(async () => {
+    const s = useGodot.getState();
+    if (!s.hotReload || s.gameRoot !== root || (s.status !== "running" && s.status !== "exporting")) return;
+    // Lazy import: the chat store must not load together with the Godot store.
+    const { useChats } = await import("../chat/chatStore");
+    if (Object.values(useChats.getState().threads).some((t) => t.busy && t.projectId === root)) { scheduleRestart(root); return; }
+    if (useGodot.getState().gameRoot !== root || !useGodot.getState().hotReload) return;
+    // Keep the current picture on screen while Godot restarts (no loading screen, no black).
+    const frame = await invoke<string>("godot_frame", { width: 1280 }).catch(() => undefined);
+    useGodot.setState({ restoring: { frame } });
+    clearTimeout(restoringTimer);
+    restoringTimer = setTimeout(endRestoring, 12000); // never stay frozen if something goes wrong
+    // Snapshot: the restarted game opens straight into this scene, exactly as it was.
+    startScene = await invoke<string | null>("godot_save_state").catch(() => null);
+    if (useGodot.getState().gameRoot !== root || !useGodot.getState().hotReload) { endRestoring(); return; }
+    void useGodot.getState().reload(true);
+  }, 250);
+}
+
 const revisions = new Map<string, number>();
+/** Last content sent per file: an identical change (a rewrite with the same bytes) is not sent again. */
+const lastSent = new Map<string, string>();
 async function applyLive(root: string, change: NonNullable<ReturnType<typeof liveChange>>) {
   const state = useGodot.getState();
   if (state.status !== "running" && state.status !== "exporting") return;
@@ -324,18 +371,23 @@ async function applyLive(root: string, change: NonNullable<ReturnType<typeof liv
       run === (state.mode === "web" ? webRun : nativeRun);
   };
   try {
-    // Hot reload patches the running process. The amber label is only for a manual restart.
+    // Without hot reload the change waits for a manual restart (amber "Reinicio pendiente").
     if (!state.hotReload) {
       useGodot.setState({ pendingChange: path });
-      return;
-    }
-    if (needsProcessRestart(path)) {
-      useGodot.setState({ pendingChange: undefined });
       return;
     }
     const roots = { game: root, studio: null };
     const source = patchEncoding(path) === "base64" ? await fs.readBase64(roots, path) : (await fs.read(roots, path)).text;
     if (!current()) return;
+    // Same bytes as before: the file was rewritten but nothing changed.
+    if (lastSent.get(path) === source) return;
+    lastSent.set(path, source);
+    // With hot reload every change restarts the game on its own (the user's choice), once the
+    // edits settle and the assistant has finished its turn.
+    if (state.mode !== "web") {
+      scheduleRestart(root);
+      return;
+    }
     const patch: Patch = { type: "lemon-patch", path: "res://" + path, source };
     if (state.mode === "web") {
       if (state.detached) {
@@ -358,6 +410,14 @@ async function applyLive(root: string, change: NonNullable<ReturnType<typeof liv
   }
 }
 
+/** Hot reload applied the change, but part of it (setup code, a node type) only shows after a restart. */
+export function noteSetupPending(raw?: string) {
+  const rel = raw?.trim().split(/\r?\n/, 1)[0]?.trim().replace(/^res:\/\//, "");
+  if (!rel) return;
+  // Quiet note only: with hot reload nothing asks for a restart.
+  pushLog([rel + ": aplicado en caliente; lo que se construye al iniciar (_ready) se actualiza al reiniciar"]);
+}
+
 /** Bridge result. With hot reload on, a miss does not ask the user to restart the engine. */
 export function noteLiveResult(ok: boolean, raw?: string) {
   const rel = raw?.trim().split(/\r?\n/, 1)[0]?.trim().replace(/^res:\/\//, "");
@@ -375,6 +435,7 @@ useGodot.subscribe((state, prev) => {
       (state.status === "exporting" && prev.status !== "exporting")) {
     waiting.clear();
     revisions.clear();
+    lastSent.clear();
     webFrame = null;
   }
   if (state.mode !== "web" && state.status === "running" && state.ptyId !== undefined && prev.status !== "running") {

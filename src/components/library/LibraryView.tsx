@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { rise } from "../../lib/motion";
 import { ArrowDownUp, ArrowRight, Folder, FolderOpen, FolderPlus, Gamepad2, GitBranch, Plus, RefreshCw, Search, Settings, Smartphone, X } from "lucide-react";
 import { useState } from "react";
 import { useLibrary, useSortedLibrary } from "../../features/library/libraryStore";
@@ -14,13 +16,13 @@ import "./library.css";
 const formatDate = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" });
 const displayPath = (path: string) => path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\/, "");
 
-function ProjectCard({ item, copies, onOpen }: { item: LibraryItem; copies: number; onOpen: () => void }) {
+function ProjectCard({ item, copies, onOpen, index }: { item: LibraryItem; copies: number; onOpen: () => void; index: number }) {
   const initials = item.name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join("").toUpperCase();
   const palette = ["citrus", "violet", "lagoon", "ember"];
   const tone = palette[[...item.name].reduce((n, ch) => n + (ch.codePointAt(0) ?? 0), 0) % palette.length];
   const [iconFailed, setIconFailed] = useState(false);
   return (
-    <button type="button" className="library-project group" onClick={onOpen} title={displayPath(item.path)} aria-label={`Abrir ${item.name}`}>
+    <motion.button {...rise(index)} type="button" className="library-project group" onClick={onOpen} title={displayPath(item.path)} aria-label={`Abrir ${item.name}`}>
       <div className={`library-project-art ${tone}`} aria-hidden="true">
         {item.icon && !iconFailed
           ? <img src={item.icon} loading="lazy" decoding="async" alt="" onError={() => setIconFailed(true)} />
@@ -39,7 +41,7 @@ function ProjectCard({ item, copies, onOpen }: { item: LibraryItem; copies: numb
         </div>
       </div>
       <span className="library-project-arrow" aria-hidden="true"><ArrowRight size={17} /></span>
-    </button>
+    </motion.button>
   );
 }
 
@@ -119,7 +121,7 @@ export function LibraryView({ onSettings }: { onSettings: () => void }) {
 
               {visible.length ? (
                 <div className="library-project-grid">
-                  {visible.map(({ item, copies }) => <ProjectCard key={item.path} item={item} copies={copies} onOpen={() => open(item.path)} />)}
+                  {visible.map(({ item, copies }, i) => <ProjectCard key={item.path} index={i} item={item} copies={copies} onOpen={() => open(item.path)} />)}
                 </div>
               ) : (
                 <div className="library-empty" role="status">
@@ -134,7 +136,7 @@ export function LibraryView({ onSettings }: { onSettings: () => void }) {
           </div>
         </main>
       </div>
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} />}
+      <AnimatePresence>{creating && <NewProjectDialog key="new" onClose={() => setCreating(false)} />}</AnimatePresence>
     </div>
   );
 }

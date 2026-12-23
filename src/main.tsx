@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { useSettings } from "./stores/settingsStore";
 import { useUi } from "./stores/uiStore";
 import { useLibrary } from "./features/library/libraryStore";
@@ -68,7 +69,9 @@ document.addEventListener(
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary label="Lemon Studio">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );
 

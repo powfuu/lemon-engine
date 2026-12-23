@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { motion } from "framer-motion";
+import { spring } from "../../lib/motion";
+import { useId, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 /** Docked panel with an engine-style title bar (Unity/Unreal). */
@@ -18,6 +20,7 @@ export function Dock({ title, icon, actions, children, className }: { title: Rea
 
 /** Tabs used in dock title bars. */
 export function DockTabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon?: ReactNode; onDragEnter?: React.DragEventHandler }[]; value: T; onChange: (v: T) => void }) {
+  const group = useId(); // one sliding highlight per tab bar
   return (
     <div role="tablist" className="flex h-full items-stretch">
       {tabs.map((t) => (
@@ -29,11 +32,11 @@ export function DockTabs<T extends string>({ tabs, value, onChange }: { tabs: { 
           onClick={() => onChange(t.id)}
           className={cn(
             "relative my-1 flex items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors",
-            value === t.id ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2",
+            value === t.id ? "text-fg" : "text-muted hover:bg-surface hover:text-fg-2",
           )}
         >
-          {t.icon}
-          {t.label}
+          {value === t.id && <motion.span layoutId={`dock-tab-${group}`} transition={spring.snappy} className="absolute inset-0 rounded-md bg-surface-2" />}
+          <span className="relative flex items-center gap-1.5">{t.icon}{t.label}</span>
         </button>
       ))}
     </div>

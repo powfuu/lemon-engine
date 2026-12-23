@@ -10,7 +10,8 @@ const INTERACTIVE = "button, a, input, textarea, select, [role=tab], [role=menui
 export const windowDragProps = {
   onMouseDown(e: React.MouseEvent) {
     if (!isTauri || e.button !== 0 || (e.target as HTMLElement).closest(INTERACTIVE)) return;
-    if (e.detail === 2) void getCurrentWindow().toggleMaximize();
-    else void getCurrentWindow().startDragging();
+    const w = getCurrentWindow();
+    const run = e.detail === 2 ? w.toggleMaximize() : w.startDragging();
+    run.catch((err) => console.error("[window-drag]", w.label, err));
   },
 };

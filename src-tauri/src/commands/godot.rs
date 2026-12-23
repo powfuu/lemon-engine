@@ -77,6 +77,8 @@ pub async fn godot_run_native(
     root: String,
     bounds: Bounds,
     integrated: Option<bool>,
+    scene: Option<String>,
+    hidden: Option<bool>,
     on_event: Channel<PtyEvent>,
 ) -> Result<Started, String> {
     let ticket = {
@@ -92,7 +94,7 @@ pub async fn godot_run_native(
     let generation = state.1.lock().unwrap();
     if *generation != ticket { return Err("Inicio cancelado".into()); }
     let keep = tempfile::tempdir().map_err(|e| e.to_string())?;
-    native::run(&state, &ptys, &window, &godot, keep, bounds, integrated, Some(root), on_event)
+    native::run(&state, &ptys, &window, &godot, keep, bounds, integrated, Some(root), scene, hidden.unwrap_or(false), on_event)
 }
 
 #[tauri::command]
@@ -209,6 +211,59 @@ pub async fn godot_screenshot_clipboard(state: State<'_, GodotNative>) -> Result
         let r = copy_image(&path);
         let _ = std::fs::remove_file(&path);
         r
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Asks the running game for a snapshot of its state (scene, variables, positions, UI) so the
+/// next start restores it. Waits until the bridge has written it, at most 1.5 s. False when no
+/// game is running or it did not answer (then the restart simply starts fresh). Returns the
+/// saved scene, so the restart can open straight into it.
+#[tauri::command]
+pub async fn godot_save_state(state: State<'_, GodotNative>) -> Result<Option<String>, String> {
+    let Some(dir) = native::project_dir(&state) else { return Ok(None) };
+    let file = dir.join(".godot").join("lemon-state.json");
+    let _ = std::fs::remove_file(&file);
+    native::send(&state, &serde_json::json!({ "cmd": "save_state" }))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        while !file.is_file() {
+            if std::time::Instant::now() > deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // var_to_str text: …"scene": "res://scenes/Vigilia.tscn"…
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        Ok(text.split("\"scene\": \"").nth(1).and_then(|r| r.split('"').next()).map(String::from))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The game's current frame as a PNG data URL (for a blurred stand-in while a panel floats over it).
+#[tauri::command]
+pub async fn godot_frame(state: State<'_, GodotNative>, width: Option<u32>) -> Result<String, String> {
+    use base64::Engine;
+    let path = std::env::temp_dir().join(format!("lemon-frame-{}.png", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    // "thumb": the bridge saves a 320 px JPEG in a few ms (older bridges ignore it and send a PNG).
+    native::send(&state, &serde_json::json!({ "cmd": "screenshot", "tmp": path.to_string_lossy(), "thumb": width.unwrap_or(320).clamp(64, 1920) }))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        while std::fs::metadata(&path).map(|m| m.len() == 0).unwrap_or(true) {
+            if std::time::Instant::now() > deadline {
+                return Err("El juego no respondió a la captura".to_string());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // The bridge writes to a temp name and renames, so the file is complete once it exists.
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&path);
+        let bytes = bytes?;
+        let mime = if bytes.starts_with(&[0xFF, 0xD8]) { "image/jpeg" } else { "image/png" };
+        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
     })
     .await
     .map_err(|e| e.to_string())?

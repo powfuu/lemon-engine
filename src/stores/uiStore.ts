@@ -15,6 +15,10 @@ interface UiState {
   bottomOpen: boolean;
   /** Left Project dock shown. */
   leftOpen: boolean;
+  /** Assistant dock (right) shown. */
+  rightOpen: boolean;
+  /** Bottom panel (consola, terminal, Discord, web, Git) shown as a large floating window. */
+  bottomFloat: boolean;
   bottomTab: BottomTab;
   docs: CenterDoc[];
   activeDoc: string;
@@ -40,7 +44,7 @@ interface UiState {
   sheetSeed: string | null;
   setSheetSeed: (p: string | null) => void;
   setSettingsOpen: (open: boolean) => void;
-  set: (p: Partial<Pick<UiState, "leftWidth" | "rightWidth" | "bottomHeight" | "bottomOpen" | "leftOpen" | "bottomTab" | "discordChannel" | "gameRes" | "gameScale" | "viewportMax" | "detachedFill">>) => void;
+  set: (p: Partial<Pick<UiState, "leftWidth" | "rightWidth" | "bottomHeight" | "bottomOpen" | "leftOpen" | "rightOpen" | "bottomFloat" | "bottomTab" | "discordChannel" | "gameRes" | "gameScale" | "viewportMax" | "detachedFill">>) => void;
   openDoc: (d: CenterDoc) => void;
   closeDoc: (key: string) => void;
   setActiveDoc: (key: string) => void;
@@ -58,6 +62,8 @@ export const useUi = create<UiState>()(
       bottomHeight: 220,
       bottomOpen: true,
       leftOpen: true,
+      rightOpen: true,
+      bottomFloat: false,
       bottomTab: "consola",
       docs: [GAME],
       activeDoc: "game",

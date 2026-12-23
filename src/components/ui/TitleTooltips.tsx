@@ -59,11 +59,15 @@ export function TitleTooltips() {
   // The box is as wide as its text. If that hangs off the window, slide it back in.
   useLayoutEffect(() => {
     const r = box.current?.getBoundingClientRect();
-    if (!r) return;
-    let dx = 0;
-    if (r.left < M) dx = M - r.left;
-    if (r.right + dx > innerWidth - M) dx = innerWidth - M - r.right;
-    if (Math.abs(dx) > 0.5) setShift((s) => s + dx);
+    if (!r || !tip) return;
+    // Work from the unshifted box so the result is the same on every pass (no feedback loop:
+    // accumulating corrections used to ping-pong forever and crash the whole app to black).
+    const left = r.left - shift;
+    const right = r.right - shift;
+    let target = 0;
+    if (right > innerWidth - M) target = innerWidth - M - right;
+    if (left + target < M) target = M - left; // left edge wins when it cannot fit either way
+    if (Math.abs(target - shift) > 0.5) setShift(target);
   }, [tip, shift]);
 
   return (

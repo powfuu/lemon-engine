@@ -31,6 +31,22 @@ unsafe extern "system" fn each(h: HWND, data: LPARAM) -> BOOL {
     BOOL(1)
 }
 
+unsafe extern "system" fn hide_each(h: HWND, data: LPARAM) -> BOOL {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(h, Some(&mut pid));
+    if pid == data.0 as u32 && IsWindowVisible(h).as_bool() {
+        let _ = ShowWindow(h, SW_HIDE);
+    }
+    BOOL(1)
+}
+
+/// Hides every visible top-level window of the process (Godot's boot frame, as soon as it shows).
+pub fn hide_visible_of(pid: u32) {
+    unsafe {
+        let _ = EnumWindows(Some(hide_each), LPARAM(pid as isize));
+    }
+}
+
 fn find_window(pid: u32, parent: isize) -> Option<isize> {
     let mut search = Search { pid, found: None, fallback: None };
     unsafe {
@@ -42,6 +58,29 @@ fn find_window(pid: u32, parent: isize) -> Option<isize> {
         }
     }
     search.found.or(search.fallback)
+}
+
+/// Last placement applied (window, rect, visible). Re-applying an identical placement every
+/// second (styles + HWND_TOP + SWP_FRAMECHANGED) repainted the game and fought other windows
+/// for z-order, which showed as constant flicker whenever something sat in front of it.
+type Rect = (i32, i32, i32, i32);
+static LAST: std::sync::Mutex<Option<(isize, Rect, bool, Vec<Rect>)>> = std::sync::Mutex::new(None);
+
+/// Cuts `holes` (client px, relative to the window) out of the game window, or clears the cut.
+unsafe fn set_holes(h: HWND, size: (i32, i32), holes: &[Rect]) {
+    use windows::Win32::Graphics::Gdi::*;
+    if holes.is_empty() {
+        let _ = SetWindowRgn(h, None, true);
+        return;
+    }
+    let rgn = CreateRectRgn(0, 0, size.0, size.1);
+    for r in holes {
+        let hole = CreateRectRgn(r.0, r.1, r.0 + r.2, r.1 + r.3);
+        let _ = CombineRgn(Some(rgn), Some(rgn), Some(hole), RGN_DIFF);
+        let _ = DeleteObject(hole.into());
+    }
+    // The window owns the region from here on (do not delete it).
+    let _ = SetWindowRgn(h, Some(rgn), true);
 }
 
 fn hwnd(h: isize) -> HWND {
@@ -62,7 +101,7 @@ fn overlay(child: HWND, owner: HWND) {
 }
 
 /// Non-blocking: called on every bounds update; looks the window up lazily until Godot has shown it.
-pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: (i32, i32, i32, i32), visible: bool) -> Result<bool, String> {
+pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: Rect, visible: bool, holes: &[Rect]) -> Result<bool, String> {
     unsafe {
         if let Some(h) = *cache {
             let mut owner = 0;
@@ -75,14 +114,32 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: (i32
             let Some(h) = pid.and_then(|pid| find_window(pid, parent)) else { return Ok(false) };
             *cache = Some(h);
         }
-        let h = hwnd(cache.unwrap());
-        overlay(h, hwnd(parent));
-        if !visible {
-            let _ = ShowWindow(h, SW_HIDE);
+        let raw = cache.unwrap();
+        let h = hwnd(raw);
+        let mut last = LAST.lock().unwrap();
+        let first = last.as_ref().map_or(true, |(w, ..)| *w != raw);
+        let state = (raw, r, visible, holes.to_vec());
+        // Same window, same place, same visibility (and Windows agrees): nothing to do.
+        if !first && last.as_ref() == Some(&state) && IsWindowVisible(h).as_bool() == visible {
             return Ok(true);
         }
-        SetWindowPos(h, Some(HWND_TOP), r.0, r.1, r.2.max(1), r.3.max(1), SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED)
+        let holes_changed = first || last.as_ref().map_or(true, |l| l.3 != holes || l.1.2 != r.2 || l.1.3 != r.3);
+        if first {
+            overlay(h, hwnd(parent));
+        }
+        if !visible {
+            let _ = ShowWindow(h, SW_HIDE);
+            *last = Some(state);
+            return Ok(true);
+        }
+        // An owned popup always stays above its owner: only raise it / refresh its frame the first time.
+        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | if first { SWP_FRAMECHANGED } else { SWP_NOZORDER };
+        SetWindowPos(h, Some(HWND_TOP), r.0, r.1, r.2.max(1), r.3.max(1), flags)
             .map_err(|e| e.to_string())?;
+        if holes_changed {
+            set_holes(h, (r.2.max(1), r.3.max(1)), holes);
+        }
+        *last = Some(state);
         Ok(true)
     }
 }
@@ -101,7 +158,7 @@ mod tests {
             let host = make();
             let game = make();
             let mut cache = Some(game.0 as isize);
-            let mut sync = |r| place(&mut cache, Some(std::process::id()), host.0 as isize, r, true).unwrap();
+            let mut sync = |r| place(&mut cache, Some(std::process::id()), host.0 as isize, r, true, &[]).unwrap();
             assert!(sync((20, 30, 320, 180)));
             assert!(sync((25, 45, 480, 270)));
             let mut rect = RECT::default();

@@ -1,4 +1,6 @@
-import { effortOptions, type RunChoice } from "./effort";
+import { effortOptions, type Engine, type RunChoice } from "./effort";
+import { engineHandoff, engineModel, isClaude } from "./engine";
+import { usableEngine } from "./engines";
 import { useCodexStatus } from "./codexStatus";
 import { gifSheet } from "../studio/gif";
 import { isModelImage, mimeFor } from "../studio/media";
@@ -22,6 +24,8 @@ import { buildInstructions } from "../sections/instructions";
 import { TOOL_DEFS, runTool, type ToolName } from "./tools";
 import { codex } from "../../services/codex";
 import { claude } from "../../services/claude";
+import { claudeParser } from "./claudeEvents";
+import { useClaudeLimits } from "./claudeLimits";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
 import { sessionsOf, sessionsPrompt } from "./sessions";
@@ -99,6 +103,10 @@ export interface ChatThread {
   updatedAt?: number;
   /** Codex thread id when this conversation runs on the ChatGPT plan (resumed every turn). */
   codexSession?: string;
+  /** Engine this chat uses; absent = the default from Ajustes. */
+  engine?: Engine;
+  /** Claude Code session id, continued with `--resume` on the next turn. */
+  claudeSession?: string;
   /** Chat this session belongs to (parallel sessions share it); absent = its own chat. */
   group?: string;
   /** What this session is in charge of (told to it and to its sibling sessions). */
@@ -125,6 +133,8 @@ interface ChatState {
   setFocus: (threadId: string, focus: string) => void;
   setEffort: (id: string, key: string, value: string) => void;
   setAgent: (threadId: string, agentId: string) => void;
+  /** This chat's engine (the default for new chats is in Ajustes). */
+  setEngine: (threadId: string, engine: Engine) => void;
   setDraft: (threadId: string, draft: Draft) => void;
   addToComposer: (threadId: string, text: string, images?: string[]) => void;
   send: (threadId: string, text: string, images: string[], choice?: RunChoice) => Promise<void>;
@@ -245,25 +255,55 @@ export const useChats = create<ChatState>()(
         return failed ? "error" : "done";
       }
 
-      /**
-       * Runs one turn on Claude Code (Anthropic account). Scaffold: a single non-interactive text
-       * reply scoped to the project. Streaming deltas and tool-call mapping are left to tune later.
-       */
-      async function runClaudeTurn(threadId: string, turnId: string, text: string, choice: RunChoice): Promise<Turn["status"]> {
+      /** Runs one turn on Claude Code (Anthropic account), streamed into the thread exactly like Codex. */
+      async function runClaudeTurn(threadId: string, turnId: string, text: string, images: string[], choice: RunChoice): Promise<Turn["status"]> {
         const th = () => get().threads[threadId]!;
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
         const rules = [renderRules(rt(threadId).cfg), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
-        const prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
-        try {
-          const reply = await claude.run(prompt, choice.model || null, roots.game);
-          if (rt(threadId).stopped) return "stopped";
-          if (reply) addMsg(threadId, { id: uid(), kind: "assistant", text: reply, model: `claude:${choice.model || "predeterminado"}`, at: Date.now(), turnId });
-          return "done";
-        } catch (e) {
-          addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
-          return "error";
+        let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
+        if (!th().claudeSession) {
+          // First turn: the same project context the other engines get.
+          const agent = findAgent(th().agentId);
+          const game = await currentGame(roots.game).catch(() => null);
+          const instructions = await buildInstructions(agent, roots, game?.slug, { gameName: projectName(roots.game), gameSlug: game?.slug, studio: !!roots.studio });
+          prompt = `<contexto_lemon_engine>\n${instructions}\n</contexto_lemon_engine>\n\n${prompt}`;
         }
+        const runId = uid();
+        set((s) => ({ runIds: { ...s.runIds, [threadId]: runId } }));
+        const cards = new Map<string, string>();
+        const model = choice.model || null;
+        const parse = claudeParser(roots.game);
+        let failed = false;
+        const exit = await claude.run(
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi" },
+          (line) => {
+            for (const op of parse(line)) {
+              if (op.op === "session") patchThread(threadId, (x) => ({ ...x, claudeSession: op.id }));
+              else if (op.op === "limits") useClaudeLimits.getState().set(op.limits);
+              else if (op.op === "assistant") addMsg(threadId, { id: uid(), kind: "assistant", text: op.text, model: `claude:${model ?? "predeterminado"}`, at: Date.now(), turnId });
+              else if (op.op === "error") { failed = true; addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: op.text }); }
+              else {
+                const existing = cards.get(op.key);
+                const status = op.status;
+                if (existing) patchMsg(threadId, existing, (m) => (m.kind === "tool" ? { ...m, status, output: op.output ?? m.output, endedAt: status === "running" ? undefined : Date.now() } : m));
+                else {
+                  const id = uid();
+                  cards.set(op.key, id);
+                  addMsg(threadId, { id, kind: "tool", turnId, callId: op.key, name: op.name, args: op.args, status, output: op.output, startedAt: Date.now(), endedAt: status === "running" ? undefined : Date.now() });
+                }
+              }
+            }
+          },
+        );
+        if (exit.killed || rt(threadId).stopped) return "stopped";
+        if (exit.code !== 0 && !failed) {
+          // A resumed session that no longer exists: start a fresh one next time.
+          if (/No conversation found|session/i.test(exit.stderr)) patchThread(threadId, (x) => ({ ...x, claudeSession: undefined }));
+          addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: exit.stderr.trim().split("\n").filter((l) => !/^Warning: this sign-in/.test(l)).slice(-4).join("\n") || `Claude terminó con código ${exit.code}` });
+          failed = true;
+        }
+        return failed ? "error" : "done";
       }
 
       async function runTurn(threadId: string, turnId: string, firstInput: unknown[], choice: RunChoice) {
@@ -383,6 +423,7 @@ export const useChats = create<ChatState>()(
         rename: (id, title) => patchThread(id, (t) => ({ ...t, title: title.trim() || t.title })),
         setEffort: (id, key, value) => patchThread(id, (t) => ({ ...t, efforts: { ...t.efforts, [key]: value } })),
         setAgent: (id, agentId) => patchThread(id, (t) => ({ ...t, agentId, lastResponseId: undefined })),
+        setEngine: (id, engine) => patchThread(id, (t) => ({ ...t, engine })),
         setDraft: (id, draft) => set((s) => ({ drafts: { ...s.drafts, [id]: draft } })),
         unqueue: (threadId, id, toDraft) =>
           set((s) => {
@@ -401,8 +442,9 @@ export const useChats = create<ChatState>()(
           const t = get().threads[threadId];
           if (!t || (!text.trim() && images.length === 0)) return;
           const settings = useSettings.getState();
-          const model = settings.engine === "codex" ? settings.codexModel : settings.engine === "claude" ? settings.claudeModel : resolveModel(findAgent(t.agentId), settings.models);
-          const choice = queued ?? effortOptions(settings.engine, model, t.agentId, useCodexStatus.getState().status, t.efforts).choice;
+          const engine = usableEngine(t.engine, settings.engine);
+          const model = engineModel(engine, findAgent(t.agentId), settings);
+          const choice = queued ?? effortOptions(engine, model, t.agentId, useCodexStatus.getState().status, t.efforts).choice;
           if (t.busy) {
             set((s) => ({
               queues: { ...s.queues, [threadId]: [...(s.queues[threadId] ?? []), { id: uid(), text, images, choice }] },
@@ -412,6 +454,9 @@ export const useChats = create<ChatState>()(
           }
           const r = rt(threadId);
           r.stopped = false;
+          // Turns another engine answered in this chat, so the one answering now can follow along.
+          const handoff = engineHandoff(t.messages, choice.engine);
+          const sent = handoff ? `${handoff}\n\n${text}` : text;
           const turnId = uid();
           const now = Date.now();
           const roots = rootsOf(t.projectId);
@@ -440,9 +485,9 @@ export const useChats = create<ChatState>()(
             const styleLead = style.length
               ? [{ type: "input_text", text: "Las imágenes anteriores son el estilo de arte global del proyecto. Míralas antes de escribir cualquier prompt de arte, sprite, fondo o interfaz. No lo reduzcas a una palabra como «anime»." }]
               : [];
-            const firstInput = [{ role: "user", content: [...style.map((u) => ({ type: "input_image", image_url: u })), ...styleLead, { type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
-            status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, text, [...style, ...previews], choice)
-              : choice.engine === "claude" ? await runClaudeTurn(threadId, turnId, text, choice)
+            const firstInput = [{ role: "user", content: [...style.map((u) => ({ type: "input_image", image_url: u })), ...styleLead, { type: "input_text", text: sent }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
+            status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, sent, [...style, ...previews], choice)
+              : isClaude(choice.engine) ? await runClaudeTurn(threadId, turnId, sent, [...style, ...previews], choice)
               : await runTurn(threadId, turnId, firstInput, choice);
           } catch (e) {
             addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
@@ -482,7 +527,7 @@ export const useChats = create<ChatState>()(
           rt(threadId).stopped = true;
           void openai.cancel(threadId);
           const runId = get().runIds[threadId];
-          if (runId) { void exec.kill(runId); void codex.kill(runId).catch(() => undefined); }
+          if (runId) { void exec.kill(runId); void codex.kill(runId).catch(() => undefined); void claude.kill(runId).catch(() => undefined); }
           patchThread(threadId, (x) => ({ ...x, messages: x.messages.map((m) => (m.kind === "tool" && m.status === "running" ? { ...m, status: "cancelled" as const } : m)) }));
         },
 

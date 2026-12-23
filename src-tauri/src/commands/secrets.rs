@@ -5,7 +5,7 @@ const SERVICE: &str = "studio.teamlemon.motor";
 const MAX_LEN: usize = 512;
 
 fn valid(name: &str) -> bool {
-    matches!(name, "openai" | "discord")
+    matches!(name, "openai" | "discord" | "anthropic")
 }
 
 fn entry(name: &str) -> Result<Entry, String> {

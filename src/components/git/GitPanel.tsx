@@ -1,3 +1,4 @@
+import { spring } from "../../lib/motion";
 import { PullRebaseButton } from "./PullRebaseButton";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDown, ArrowUp, Check, Copy, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
@@ -79,11 +80,16 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
     setFetchingManual(true);
     try {
       await gitMore.fetch(path);
+      await refresh(path);
+      await refresh(path); // waits for any poll that was already reading the old status
+      const st = useGit.getState().byPath[path];
+      const behind = st?.behind ?? 0;
+      toast({ kind: "success", title: behind > 0 ? `${behind} ${behind === 1 ? "commit nuevo" : "commits nuevos"} en el remoto` : "Al día con el remoto" });
     } catch (e) {
       toast({ kind: "error", title: "No se pudo contactar con el remoto", detail: String(e) });
+      void refresh(path);
     } finally {
       setFetchingManual(false);
-      void refresh(path);
     }
   };
 
@@ -332,7 +338,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               ) : (
                 t === "changes" && status.files.length > 0 && <span className="ml-1.5 text-faint">{status.files.length}</span>
               )}
-              {tab === t && <motion.span layoutId={`git-tab-${path}`} className="absolute inset-x-1 bottom-0 h-[2px] bg-accent" transition={{ duration: 0.12 }} />}
+              {tab === t && <motion.span layoutId={`git-tab-${path}`} className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-accent" transition={spring.snappy} />}
             </button>
           ))}
         </div>

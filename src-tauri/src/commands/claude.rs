@@ -1,10 +1,14 @@
 //! Optional Claude engine: drives the Claude Code CLI signed in with the user's Anthropic account.
 //!
-//! Scaffold: detection + account login + a single-shot text turn. Streaming and tool mapping (as
-//! the Codex engine does) are intentionally left to tune later — this never touches the other engines.
-use serde::Serialize;
+//! Works like the Codex engine: streamed turns (`stream-json`) that edit the project and run
+//! commands, continued sessions (`--resume`), effort/model choice and a stop button.
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use tauri::ipc::Channel;
+use tauri::State;
 
 fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
@@ -18,6 +22,11 @@ fn candidates() -> Vec<PathBuf> {
         v.push(h.join(".npm-global/bin/claude"));
         v.push(h.join(".claude/local/claude"));
     }
+    // Native installer on Windows.
+    #[cfg(windows)]
+    if let Some(h) = home() {
+        v.push(h.join(".local/bin/claude.exe"));
+    }
     let path = std::env::var_os("PATH").unwrap_or_default();
     for dir in std::env::split_paths(&path) {
         for name in if cfg!(windows) { &["claude.exe", "claude.cmd"][..] } else { &["claude"][..] } {
@@ -28,7 +37,21 @@ fn candidates() -> Vec<PathBuf> {
 }
 
 pub fn find_claude() -> Option<PathBuf> {
-    candidates().into_iter().find(|p| p.is_file())
+    candidates().into_iter().find(|p| p.is_file()).map(real_binary)
+}
+
+/// npm installs a `claude.cmd` launcher on Windows. Running a batch file is what broke the chat:
+/// Rust refuses batch arguments with newlines, quotes or `%` (and cmd caps the line length), and
+/// every chat prompt has them. Use the real `claude.exe` that the launcher calls instead.
+fn real_binary(p: PathBuf) -> PathBuf {
+    let is_cmd = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd"));
+    if !is_cmd {
+        return p;
+    }
+    p.parent()
+        .map(|d| d.join("node_modules/@anthropic-ai/claude-code/bin/claude.exe"))
+        .filter(|exe| exe.is_file())
+        .unwrap_or(p)
 }
 
 fn run_out(bin: &Path, args: &[&str]) -> Option<String> {
@@ -82,26 +105,217 @@ pub async fn claude_login() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// One non-interactive prompt → the assistant's text reply. `cwd` scopes Claude to the project.
+#[derive(Default, Clone)]
+pub struct ClaudeRuns(Arc<Mutex<HashMap<String, u32>>>);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeRunArgs {
+    pub run_id: String,
+    pub root: String,
+    pub studio: Option<String>,
+    pub prompt: String,
+    #[serde(default)]
+    pub images: Vec<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// Claude Code session to continue (`--resume`); None starts a new one.
+    pub session: Option<String>,
+    /// Bill an Anthropic API key (from the keyring) instead of the signed-in Claude account.
+    #[serde(default)]
+    pub api_key: bool,
+}
+
+#[derive(Serialize)]
+pub struct ClaudeExit {
+    pub code: Option<i32>,
+    pub killed: bool,
+    pub stderr: String,
+}
+
+/// Arguments for one streamed, non-interactive Claude Code turn, like Codex's:
+/// edits inside the project are accepted without asking and it may run commands; the prompt
+/// itself goes on stdin. Extra readable folders: the studio repo and attached images.
+pub fn build_args(a: &ClaudeRunArgs, image_dir: Option<&Path>) -> Vec<String> {
+    let mut v: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]
+        .map(String::from)
+        .to_vec();
+    v.extend(["--allowedTools".into(), "Bash".into()]);
+    if let Some(s) = a.studio.as_ref().filter(|s| !s.is_empty()) {
+        v.extend(["--add-dir".into(), s.clone()]);
+    }
+    if let Some(d) = image_dir {
+        v.extend(["--add-dir".into(), d.to_string_lossy().into()]);
+    }
+    if let Some(m) = a.model.as_ref().filter(|m| !m.is_empty()) {
+        v.extend(["--model".into(), m.clone()]);
+    }
+    if let Some(e) = a.effort.as_ref().filter(|e| matches!(e.as_str(), "low" | "medium" | "high" | "xhigh" | "max")) {
+        v.extend(["--effort".into(), e.clone()]);
+    }
+    if let Some(s) = a.session.as_ref().filter(|s| !s.is_empty()) {
+        v.extend(["--resume".into(), s.clone()]);
+    }
+    v
+}
+
+/// Runs one Claude Code turn, sending every JSON event line to `sink`. Blocking.
+pub fn run_claude(bin: &Path, runs: &ClaudeRuns, args: &ClaudeRunArgs, sink: &dyn Fn(String)) -> Result<ClaudeExit, String> {
+    use std::io::{BufRead, BufReader, Write};
+    let images = super::codex::write_images(&args.run_id, &args.images);
+    let image_dir = images.first().and_then(|p| p.parent()).map(Path::to_path_buf);
+    let mut prompt = args.prompt.clone();
+    if !images.is_empty() {
+        prompt.push_str("\n\n<imagenes_adjuntas>\nEl usuario adjuntó estas imágenes; míralas con la herramienta Read:\n");
+        for p in &images {
+            prompt.push_str(&format!("- {}\n", p.display()));
+        }
+        prompt.push_str("</imagenes_adjuntas>");
+    }
+    let mut cmd = crate::process::command(bin);
+    if args.api_key {
+        let key = super::secrets::secret_get("anthropic")
+            .ok_or("Falta la API key de Anthropic (Ajustes → Cuentas)")?;
+        cmd.env("ANTHROPIC_API_KEY", key);
+    } else {
+        // Account mode: a stray key in the environment would silently bill the API instead.
+        cmd.env_remove("ANTHROPIC_API_KEY");
+    }
+    cmd.args(build_args(args, image_dir.as_deref()))
+        .current_dir(&args.root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("No se pudo iniciar Claude: {e}"))?;
+    runs.0.lock().unwrap().insert(args.run_id.clone(), child.id());
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(prompt.as_bytes());
+    } // dropped → stdin closed, Claude starts the turn
+    let err_tail = Arc::new(Mutex::new(String::new()));
+    let e2 = err_tail.clone();
+    let stderr = child.stderr.take();
+    let err_thread = std::thread::spawn(move || {
+        if let Some(s) = stderr {
+            for l in BufReader::new(s).lines().map_while(Result::ok) {
+                let mut t = e2.lock().unwrap();
+                t.push_str(&l);
+                t.push('\n');
+                if t.len() > 4000 {
+                    let cut = (t.len() - 4000..t.len()).find(|&i| t.is_char_boundary(i)).unwrap_or(0);
+                    t.drain(..cut);
+                }
+            }
+        }
+    });
+    if let Some(out) = child.stdout.take() {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if line.trim_start().starts_with('{') {
+                sink(line);
+            }
+        }
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let _ = err_thread.join();
+    let killed = runs.0.lock().unwrap().remove(&args.run_id).is_none();
+    for p in images {
+        let _ = std::fs::remove_file(p);
+    }
+    let stderr = err_tail.lock().unwrap().clone();
+    Ok(ClaudeExit { code: status.code(), killed, stderr })
+}
+
+/// One streamed Claude Code turn in the game folder (events on `on_event`, one JSON per line).
 #[tauri::command]
-pub async fn claude_run(prompt: String, model: Option<String>, cwd: Option<String>) -> Result<String, String> {
+pub async fn claude_run(state: State<'_, ClaudeRuns>, args: ClaudeRunArgs, on_event: Channel<String>) -> Result<ClaudeExit, String> {
     let bin = find_claude().ok_or("Claude Code no está instalado")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = crate::process::command(&bin);
-        cmd.args(["-p", &prompt, "--output-format", "text"]);
-        if let Some(m) = model.filter(|m| !m.is_empty()) {
-            cmd.args(["--model", &m]);
-        }
-        if let Some(d) = cwd.filter(|d| !d.is_empty()) {
-            cmd.current_dir(d);
-        }
-        let o = cmd.stdin(Stdio::null()).output().map_err(|e| format!("No se pudo iniciar Claude: {e}"))?;
-        if o.status.success() {
-            Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
-        } else {
-            Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    if !Path::new(&args.root).join("project.godot").is_file() {
+        return Err("La carpeta del juego no es un proyecto de Godot".into());
+    }
+    let runs = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || run_claude(&bin, &runs, &args, &|l| { let _ = on_event.send(l); }))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Stops a running Claude turn (whole process tree).
+#[tauri::command]
+pub fn claude_kill(state: State<'_, ClaudeRuns>, run_id: String) {
+    let Some(pid) = state.0.lock().unwrap().remove(&run_id) else { return };
+    #[cfg(unix)]
+    let _ = crate::process::command("kill").args(["-TERM", &format!("-{pid}")]).output();
+    #[cfg(windows)]
+    let _ = crate::process::command("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output();
+}
+
+#[cfg(test)]
+mod real_binary_tests {
+    use super::real_binary;
+
+    #[test]
+    fn npm_launcher_resolves_to_the_real_exe() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = dir.path().join("claude.cmd");
+        std::fs::write(&cmd, "@echo off").unwrap();
+        // No exe next to it: keep the launcher.
+        assert_eq!(real_binary(cmd.clone()), cmd);
+        let exe = dir.path().join("node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "").unwrap();
+        assert_eq!(real_binary(cmd), exe);
+        // Anything that is not a .cmd is used as is.
+        let native = dir.path().join("claude.exe");
+        assert_eq!(real_binary(native.clone()), native);
+    }
+}
+
+#[cfg(test)]
+mod real_run {
+    use super::*;
+
+    /// Real run against the installed Claude Code (needs network + sign-in):
+    /// `cargo test claude_real -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn claude_real_two_turns_edit_and_resume() {
+        let bin = find_claude().expect("Claude Code instalado");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("project.godot"), "config_version=5\n").unwrap();
+        let runs = ClaudeRuns::default();
+        let lines = Mutex::new(Vec::<String>::new());
+        let mut args = ClaudeRunArgs {
+            run_id: "t1".into(),
+            root: dir.path().to_string_lossy().into(),
+            studio: None,
+            prompt: "Crea el archivo nota.txt con el texto hola y ejecuta el comando: echo listo. Responde en una frase.".into(),
+            images: vec![],
+            model: Some("haiku".into()),
+            effort: Some("low".into()),
+            session: None,
+            api_key: false,
+        };
+        let exit = run_claude(&bin, &runs, &args, &|l| lines.lock().unwrap().push(l)).unwrap();
+        assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
+        assert_eq!(std::fs::read_to_string(dir.path().join("nota.txt")).unwrap().trim(), "hola");
+        let all = lines.lock().unwrap().join("\n");
+        assert!(all.contains("\"Bash\""), "ran a command");
+        let session = all.lines().find_map(|l| {
+            let v: serde_json::Value = serde_json::from_str(l).ok()?;
+            (v["type"] == "system" && v["subtype"] == "init").then(|| v["session_id"].as_str().map(String::from)).flatten()
+        }).expect("session id");
+        // Second turn continues the same conversation.
+        lines.lock().unwrap().clear();
+        args.run_id = "t2".into();
+        args.session = Some(session.clone());
+        args.prompt = "¿Qué texto pusiste en nota.txt? Responde solo con esa palabra.".into();
+        let exit = run_claude(&bin, &runs, &args, &|l| lines.lock().unwrap().push(l)).unwrap();
+        assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
+        let all = lines.lock().unwrap().join("\n");
+        assert!(all.contains(&session), "resumed the same session");
+        assert!(all.to_lowercase().contains("hola"), "remembered the first turn");
+    }
 }

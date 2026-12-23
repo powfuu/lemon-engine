@@ -61,9 +61,11 @@ test("hot reload mantiene el juego en marcha y el reinicio forzado lo arranca de
 });
 
 test("con hot reload no hay reinicio pendiente; sin él, el aviso solo sale en marcha", () => {
+  // With hot reload the label never shows.
   assert.equal(showsRestartPending(true, "main.gd", "running"), false);
-  assert.equal(showsRestartPending(true, "main.tscn", "running"), false);
+  assert.equal(showsRestartPending(true, "project.godot", "running"), false);
   assert.equal(showsRestartPending(false, "main.gd", "running"), true);
+  assert.equal(showsRestartPending(false, "main.gd", "idle"), false);
   assert.equal(showsRestartPending(false, undefined, "running"), false);
   assert.equal(showsRestartPending(false, "main.gd", "idle"), false);
   assert.equal(showsRestartPending(false, "main.gd", "exporting"), false);
@@ -100,3 +102,4 @@ test("hot reload separa los parches de los cambios estructurales e ignora caché
   }
   assert.equal(liveChange("/g", "/other/main.gd"), undefined);
 });
+

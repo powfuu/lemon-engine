@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { History, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { History, PanelRightClose, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { isMac, modKey } from "../../lib/platform";
 import { useEffect, useMemo, useState } from "react";
 import { useChats } from "../../features/chat/chatStore";
 import { ensureThread, newThread } from "../../features/chat/activeThread";
@@ -84,11 +85,11 @@ function Conversations({ path, active, onPick }: { path: string; active?: string
   );
 }
 
-/** Model of the current task type; changing it updates Ajustes → Modelos too. */
 /** Right dock: the project's AI assistant, with several conversations per project. */
 export function AssistantDock({ path }: { path: string }) {
   const id = useUi((s) => s.activeThread[path]);
   const thread = useChats((s) => (id ? s.threads[id]?.title : undefined));
+  const busy = useChats((s) => (id ? !!s.threads[id]?.busy : false));
   const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path).length);
   const [history, setHistory] = useState(false);
   useEffect(() => { if (thread === undefined) ensureThread(path); }, [thread, path]);
@@ -98,8 +99,9 @@ export function AssistantDock({ path }: { path: string }) {
       <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line bg-surface pl-3 pr-1.5">
         <div className="flex min-w-0 flex-1 items-center">
           {!history && (
-            <span className="relative mr-2.5 flex size-2 shrink-0" aria-hidden>
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-70" />
+            // Still while idle; a soft, slow halo only while the assistant is working.
+            <span className="relative mr-2.5 flex size-2 shrink-0" aria-hidden title={busy ? "Trabajando…" : undefined}>
+              {busy && <span className="lemon-breathe absolute inset-0 rounded-full bg-accent" />}
               <span className="relative size-2 rounded-full bg-accent" />
             </span>
           )}
@@ -111,6 +113,9 @@ export function AssistantDock({ path }: { path: string }) {
         </button>
         <button onClick={() => { newThread(path); setHistory(false); }} title="Nuevo chat" className="flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] text-muted hover:bg-surface-2 hover:text-fg">
           <Plus size={13} /> Nueva
+        </button>
+        <button onClick={() => useUi.getState().set({ rightOpen: false })} title={`Ocultar asistente (${modKey}${isMac ? "⌥" : "+Alt+"}B)`} aria-label="Ocultar asistente" className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
+          <PanelRightClose size={14} />
         </button>
       </header>
       {id && thread !== undefined && !history && <SessionTabs path={path} id={id} />}

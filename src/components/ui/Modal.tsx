@@ -1,10 +1,12 @@
 import { useOverlay } from "../../lib/useOverlay";
 import { motion } from "framer-motion";
+import { backdrop, dialog } from "../../lib/motion";
 import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-/** Centered dialog with a title bar (engine-editor style). Esc or backdrop click closes it. */
+/** Centered dialog with a title bar (engine-editor style). Esc or backdrop click closes it.
+ *  Render it inside <AnimatePresence> so it also animates out. */
 export function Modal({ title, onClose, width = 720, children }: { title: string; onClose: () => void; width?: number; children: ReactNode }) {
   useOverlay(true);
   useEffect(() => {
@@ -13,13 +15,11 @@ export function Modal({ title, onClose, width = 720, children }: { title: string
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <motion.div {...backdrop} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <motion.div
         role="dialog"
         aria-label={title}
-        initial={{ opacity: 0, scale: 0.98, y: 6 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+        {...dialog}
         style={{ width }}
         className="panel flex max-h-full flex-col shadow-pop"
       >
@@ -30,7 +30,7 @@ export function Modal({ title, onClose, width = 720, children }: { title: string
         </div>
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </motion.div>
-    </div>,
+    </motion.div>,
     document.body,
   );
 }

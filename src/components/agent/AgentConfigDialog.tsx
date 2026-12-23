@@ -1,3 +1,5 @@
+import { motion } from "framer-motion";
+import { spring } from "../../lib/motion";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Copy, Pencil, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { DEFAULT_CONFIG, PRESETS, REFERENCE_CATEGORIES, STYLE_LIMIT, activeCustom, newRuleId, referenceFilePath, styleFilePath, type AgentConfig, type Preset } from "../../features/agentConfig/config";
@@ -277,7 +279,7 @@ export function AgentConfigDialog() {
           {([["written", "Escritas"], ["refs", "Referencias"], ["style", "ART Global Style Configurator"]] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("relative h-10 shrink-0 px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors", tab === id ? "text-fg" : "text-muted hover:text-fg-2")}>
               {label}
-              {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
+              {tab === id && <motion.span layoutId="agent-config-tab" transition={spring.snappy} className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent" />}
             </button>
           ))}
         </div>

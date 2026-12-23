@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { spring, toast as toastMotion } from "../../lib/motion";
 import { X } from "lucide-react";
 import { useToasts } from "../../stores/toastStore";
 import { cn } from "../../lib/cn";
@@ -17,10 +18,8 @@ export function Toaster() {
             <motion.div
               key={t.id}
               layout
-              initial={{ opacity: 0, y: 12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
-              transition={{ type: "spring", stiffness: 500, damping: 36 }}
+              {...toastMotion}
+              transition={spring.smooth /* layout: the stack slides when one leaves */}
               className="pointer-events-auto flex items-start gap-2 rounded-lg bg-surface px-3 py-2.5 shadow-pop"
             >
               <span className={cn("w-3 shrink-0 text-center font-semibold", tones[t.kind])}>{glyph[t.kind]}</span>

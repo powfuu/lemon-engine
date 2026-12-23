@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { popover as popoverMotion } from "../../lib/motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useOverlay } from "../../lib/useOverlay";
@@ -35,10 +36,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
               ref={popover}
               role="menu"
               data-menu
-              initial={{ opacity: 0, y: -4, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.08 } }}
-              transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+              {...popoverMotion("top")}
               style={{ top: pos.top, right: pos.right }}
               className="fixed z-[90] min-w-56 origin-top-right rounded-xl bg-surface/90 p-1 shadow-pop backdrop-blur-xl"
             >

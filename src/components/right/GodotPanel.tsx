@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { flushDetachedPatches, noteLiveResult, rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
+import { flushDetachedPatches, noteLiveResult, noteSetupPending, rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
@@ -72,12 +72,9 @@ export function GodotPanel({ root }: { root: string | null }) {
   const boxSize = useBoxSize(box);
   const projectSize = useProjectSize(root);
   const preset = RESOLUTIONS.find((r) => r.id === gameRes) ?? RESOLUTIONS[0]!;
-  // Native Godot is a child HWND on Windows: let it follow the complete
-  // available panel on resize instead of preserving a fixed 16:9 letterbox.
-  // Web keeps the proportional preview selected by the user.
-  const rect = g.mode === "web"
-    ? fitRect(boxSize, preset.id === "project" ? projectSize : preset, gameScale)
-    : { x: 0, y: 0, w: boxSize.w, h: boxSize.h };
+  // Web and native both honour the chosen resolution and scale ("Ajustar" fits it inside the
+  // panel keeping its aspect). Filling the whole panel in native made the game look zoomed/cropped.
+  const rect = fitRect(boxSize, preset.id === "project" ? projectSize : preset, gameScale);
   const native = g.mode !== "web";
   useEffect(() => { if (g.mode === "native") g.setMode("integrated"); }, [g.mode]);
   const booted = useRef<string | null>(null);
@@ -125,6 +122,7 @@ export function GodotPanel({ root }: { root: string | null }) {
         setReadyToken(g.reloadToken);
       }
       if (e.data.startsWith("[LemonPending] ")) noteLiveResult(false, e.data.slice(15));
+      else if (e.data.startsWith("[LemonSetup] ")) noteSetupPending(e.data.slice(13));
       else if (e.data.startsWith("[LemonLive]")) noteLiveResult(true);
     };
     window.addEventListener("message", receive);
@@ -186,6 +184,15 @@ export function GodotPanel({ root }: { root: string | null }) {
           </div>
         ) : (
           <div ref={game} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} className={cn("absolute", g.mode === "integrated" && isMac ? "bg-transparent" : "bg-black")}>
+            {/* Hot reload restart: the game's last frame, until it is back where it was. */}
+            {g.restoring && (
+              <div className="pointer-events-none absolute inset-0 z-10">
+                {g.restoring.frame && <img src={g.restoring.frame} alt="" className="size-full object-cover" />}
+                <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-[11.5px] text-white/90 backdrop-blur">
+                  <span className="size-1.5 animate-pulse rounded-full bg-accent" /> Aplicando cambios…
+                </span>
+              </div>
+            )}
             {native ? (
               <div className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">
                 {g.status === "running" ? (isMac ? "Conectando la imagen del juego…" : "Iniciando viewport de Godot…") : g.status === "exporting" ? (g.message ?? "Iniciando Godot…") : "Juego detenido. Pulsa Jugar para iniciarlo."}
@@ -266,15 +273,21 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       const { activeDoc, settingsOpen, overlays, overlayRects } = useUi.getState();
       // Only step aside when a blocking overlay is open or an anchored popover actually overlaps
       // the game — side/toolbar popovers no longer blank the whole viewport.
-      const covered =
-        overlays > 0 ||
-        Object.values(overlayRects).some((o) => o.x < r.right && o.x + o.w > r.left && o.y < r.bottom && o.y + o.h > r.top);
+      const over = Object.values(overlayRects).filter((o) => o.x < r.right && o.x + o.w > r.left && o.y < r.bottom && o.y + o.h > r.top);
+      // Windows cuts popovers out of the game window (the game stays visible around them);
+      // elsewhere an overlapping popover still makes the game step aside.
+      const covered = overlays > 0 || (!isWindows && over.length > 0);
+      const holes = isWindows
+        ? over.map((o) => ({ x: Math.max(0, o.x - r.x), y: Math.max(0, o.y - r.y), w: Math.min(r.right, o.x + o.w) - Math.max(r.left, o.x), h: Math.min(r.bottom, o.y + o.h) - Math.max(r.top, o.y) }))
+        : [];
       const b = {
         x: r.x, y: r.y, width: r.width, height: r.height,
-        visible: !minimized && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
+        // Hidden while a hot reload restart restores the game: the last frame stays on screen.
+        visible: !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,
+        holes,
       };
-      const key = `${Math.round(b.x)}:${Math.round(b.y)}:${Math.round(b.width)}:${Math.round(b.height)}:${b.visible}`;
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}:${Math.round(b.width)}:${Math.round(b.height)}:${b.visible}:${holes.map((o) => [o.x, o.y, o.w, o.h].map(Math.round).join(",")).join(";")}`;
       if (key === last) return;
       last = key;
       rememberBounds(b);
@@ -309,6 +322,13 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; schedule(); } });
     }, 1000);
     const unsub = useUi.subscribe(schedule);
+    const unsubGame = useGodot.subscribe(schedule);
+    // While (re)starting, place the new game window right away instead of on the 1 s tick, so
+    // its boot frame never shows over the editor.
+    const fast = window.setInterval(() => {
+      const g = useGodot.getState();
+      if (g.restoring || g.status === "exporting") { last = ""; schedule(); }
+    }, 100);
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("resize", schedule);
     window.addEventListener("lemon-split-end", schedule);
@@ -320,6 +340,8 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       cancelAnimationFrame(raf);
       un.forEach((f) => f());
       unsub();
+      unsubGame();
+      window.clearInterval(fast);
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("lemon-split-end", schedule);

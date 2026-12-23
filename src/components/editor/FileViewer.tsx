@@ -1,14 +1,17 @@
 import { useStudio } from "../../features/studio/studio";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fs } from "../../services/workspace";
 import { highlight } from "../../lib/syntax";
 import { openFile } from "../../lib/openFile";
 import { AnimationEditor } from "../studio/AnimationEditor";
-import { SheetPlayer, analyzeSheet } from "../studio/SheetPlayer";
+import { SheetPlayer } from "../studio/SheetPlayer";
 import { ImageViewer } from "./ImageViewer";
-import { assetUrl, loadImage } from "../../features/studio/assets";
+import { assetUrl } from "../../features/studio/assets";
 import { mediaKind, mimeFor } from "../../features/studio/media";
+
+/** View picked per file, so switching tabs keeps it. Images open as "Imagen" by default. */
+const pickedView = new Map<string, "image" | "anim">();
 
 const BINARY = /\.(import|ttf|otf|zip|exe|dll|so|dylib|pck|res|scn|glb|fbx|blend|docx|xlsx|pptx)$/i;
 
@@ -18,16 +21,14 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
   const ext = file.split(".").pop()!.toLowerCase();
   const kind = mediaKind(file);
   const [state, setState] = useState<{ url?: string; text?: string; size?: string; error?: string }>({});
-  const [view, setView] = useState<"image" | "anim">("image");
+  const viewKey = `${root}::${file}`;
+  const [view, setViewState] = useState<"image" | "anim">(() => pickedView.get(viewKey) ?? "image");
+  const setView = (v: "image" | "anim") => { pickedView.set(viewKey, v); setViewState(v); };
   const [nat, setNat] = useState<{ w: number; h: number }>();
-  const autoView = useRef(false);
-  const picked = useRef(false);
   useEffect(() => {
-    setView("image");
-    autoView.current = false;
-    picked.current = false;
+    setViewState(pickedView.get(viewKey) ?? "image");
     setNat(undefined);
-  }, [file]);
+  }, [viewKey]);
   useEffect(() => {
     const roots = { game: root, studio: null };
     const playable = kind === "image" || kind === "video" || kind === "audio" || ext === "pdf";
@@ -51,7 +52,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
         {kind === "image" && state.url && (
           <div role="radiogroup" aria-label="Vista" className="flex rounded-md bg-bg p-0.5">
             {([["image", "Imagen"], ["anim", "Animación"]] as const).map(([v, l]) => (
-              <button key={v} role="radio" aria-checked={view === v} onClick={() => { picked.current = true; setView(v); }} className={view === v ? "rounded bg-surface-2 px-2 text-fg" : "rounded px-2 hover:text-fg"}>{l}</button>
+              <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={view === v ? "rounded bg-surface-2 px-2 text-fg" : "rounded px-2 hover:text-fg"}>{l}</button>
             ))}
           </div>
         )}
@@ -68,11 +69,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
               src={state.url}
               alt={file}
               onError={() => setState({ error: "No se pudo cargar la imagen. Puedes abrirla con la app del sistema." })}
-              onSize={(sz) => {
-                setNat(sz);
-                // Sprite sheets open straight into the animation player.
-                if (!picked.current && !autoView.current) { autoView.current = true; void loadImage(root, file).then(analyzeSheet).then((a) => { if (!picked.current && a.isSheet) setView("anim"); }, () => undefined); }
-              }}
+              onSize={setNat}
             />
           </div>
         ) : state.url && kind === "video" ? (

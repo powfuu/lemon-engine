@@ -121,6 +121,7 @@
   #fast:disabled { opacity: .4; }
   #stop, #go { width: 44px; height: 44px; display: grid; place-items: center; flex: none; transition: background .15s, color .15s, transform .12s; }
   #stop { border-radius: 12px; background: var(--surface-2); color: var(--fg); }
+  #stop[hidden] { display: none; } /* display:grid above would otherwise override [hidden] */
   #go { border-radius: 50%; background: var(--surface-2); color: var(--faint); }
   #go.ready { background: var(--fg); color: #000; }
   #go:disabled { opacity: .55; }
@@ -192,9 +193,51 @@
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes pulse { 50% { opacity: .45; } }
   @keyframes sweep { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-  }
+  /* ── Chat: live, animated, formatted ─────────────────────────────────────────────── */
+  @keyframes msg-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+  @keyframes tool-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes dot { 0%, 80%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-4px); opacity: 1; } }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(.86); } 100% { transform: scale(1); } }
+  @keyframes tick-in { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+  .msg.in { animation: msg-in .46s cubic-bezier(.16, 1, .3, 1) both; }
+  .user.in { transform-origin: 100% 100%; }
+  .tool.in { animation: tool-in .32s cubic-bezier(.16, 1, .3, 1) both; }
+  .user.pending { opacity: .72; }
+  .user { transition: opacity .25s var(--ease); }
+  .assistant .md > :first-child { margin-top: 0; }
+  .assistant .md > :last-child { margin-bottom: 0; }
+  .md p { margin: 0 0 .7em; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .md h1, .md h2, .md h3 { margin: 1em 0 .45em; font-size: 17px; font-weight: 720; letter-spacing: -0.02em; color: var(--fg); }
+  .md h1 { font-size: 19px; }
+  .md ul, .md ol { margin: 0 0 .7em; padding-left: 1.3em; }
+  .md li { margin: .2em 0; }
+  .md li::marker { color: var(--lime); }
+  .md strong { color: var(--fg); font-weight: 700; }
+  .md em { color: var(--fg-2); }
+  .md a { color: var(--lime); text-decoration: none; border-bottom: 1px solid #b5fa2955; }
+  .md code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .86em; padding: .12em .38em; border-radius: 6px; background: #ffffff12; color: #f0f0f0; }
+  .md pre { margin: .2em 0 .8em; padding: 12px 14px; border-radius: 14px; background: #0b0b0b; box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .md pre code { padding: 0; background: none; font-size: 13px; line-height: 1.55; white-space: pre; }
+  .md pre[data-lang]::before { content: attr(data-lang); display: block; margin-bottom: 6px; color: var(--faint); font: 600 11px -apple-system, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+  .tool { display: flex; align-items: center; gap: 9px; min-height: 26px; color: var(--muted); font-size: 13px; padding: 0 2px; }
+  .tool .ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; }
+  .tool.running .ic { border: 2px solid #b5fa2933; border-top-color: var(--lime); animation: spin .8s linear infinite; }
+  .tool.ok .ic { background: #b5fa291f; color: var(--lime); animation: tick-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+  .tool.error .ic { background: #ff4d4d1f; color: var(--err); animation: tick-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+  .tool.cancelled .ic { background: #ffffff12; color: var(--faint); }
+  .tool .ic svg { width: 10px; height: 10px; }
+  .tool .v { flex: none; color: var(--fg-2); font-weight: 600; }
+  .tool code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .tool.error code { color: #ff8a8a; }
+  #typing { display: flex; align-items: center; gap: 5px; height: 0; opacity: 0; overflow: hidden; padding-left: 4px; transition: height .3s cubic-bezier(.16, 1, .3, 1), opacity .25s; flex: none; }
+  #typing.on { height: 22px; opacity: 1; }
+  #typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); animation: dot 1.2s ease-in-out infinite; }
+  #typing i:nth-child(2) { animation-delay: .15s; }
+  #typing i:nth-child(3) { animation-delay: .3s; }
+  #go.sent { animation: pop .32s cubic-bezier(.16, 1, .3, 1); }
+  #msgs { overscroll-behavior: contain; }
+  #sub.live.stream::before { animation: pulse 2.4s ease infinite; }
 </style>
 </head>
 <body>
@@ -238,6 +281,7 @@
       </button>
       <input id="file" type="file" multiple hidden />
       <div class="pills">
+        <select id="engine" aria-label="Asistente"></select>
         <select id="agent" aria-label="Tipo de tarea"></select>
         <select id="model" aria-label="Modelo"></select>
         <select id="effort" aria-label="Esfuerzo de razonamiento"></select>
@@ -455,12 +499,16 @@ $("composer").onsubmit = async (e) => {
   $("box").value = "";
   pending = [];
   localSend = { text, names: files.map((f) => f.name || "archivo") };
+  stick = true;
+  if (navigator.vibrate) navigator.vibrate(8);
+  $("go").classList.remove("sent"); void $("go").offsetWidth; $("go").classList.add("sent");
   paintPending();
   fit();
   paint.msgKey = "";
   if (last) paint(last);
   const res = await act("send", text, files.map((f) => f.path).join("\n"));
   if (!res.ok) {
+    if (navigator.vibrate) navigator.vibrate([12, 40, 12]);
     localSend = null;
     $("box").value = text;
     pending = files;
@@ -503,6 +551,7 @@ async function run(kind, text, extra) {
 }
 $("stop").onclick = () => run("stop");
 $("fast").onclick = () => { hold.fast = $("fast").getAttribute("aria-pressed") === "true" ? "default" : "fast"; run("fast", "", hold.fast); };
+$("engine").onchange = () => { hold.engine = $("engine").value; run("engine", "", hold.engine); };
 $("agent").onchange = () => { hold.agent = $("agent").value; run("agent", "", hold.agent); };
 $("model").onchange = () => { hold.model = $("model").value; run("model", "", hold.model); };
 $("effort").onchange = () => { hold.effort = $("effort").value; run("effort", "", hold.effort); };
@@ -608,6 +657,148 @@ function ago(t) {
   return new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 }
 
+/* Markdown-lite for assistant replies. Everything is escaped first; only known patterns become tags. */
+function esc(t) { return t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+function inline(t) {
+  const codes = [];
+  t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  t = esc(t)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,!?:;])/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + esc(codes[+i]) + "</code>");
+}
+function md(text) {
+  const out = [];
+  const parts = text.split(/```/);
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      const nl = part.indexOf("\n");
+      const lang = nl > 0 ? part.slice(0, nl).trim() : "";
+      const code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, "");
+      out.push("<pre" + (lang && lang.length < 16 ? ' data-lang="' + esc(lang) + '"' : "") + "><code>" + esc(code) + "</code></pre>");
+      return;
+    }
+    // Line by line: headings, bullet and numbered lists, paragraphs (single newlines kept).
+    let para = [], list = null;
+    const flushPara = () => { if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; };
+    const flushList = () => { if (list) out.push("<" + list.tag + ">" + list.items.map((x) => "<li>" + inline(x) + "</li>").join("") + "</" + list.tag + ">"); list = null; };
+    part.split("\n").forEach((line) => {
+      if (!line.trim()) { flushPara(); flushList(); return; }
+      const h = /^(#{1,3})\s+(.*)$/.exec(line);
+      const ul = /^\s*[-*•]\s+(.*)$/.exec(line);
+      const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (h) { flushPara(); flushList(); out.push("<h" + h[1].length + ">" + inline(h[2]) + "</h" + h[1].length + ">"); return; }
+      if (ul || ol) {
+        flushPara();
+        const tag = ul ? "ul" : "ol";
+        if (list && list.tag !== tag) flushList();
+        if (!list) list = { tag, items: [] };
+        list.items.push((ul || ol)[1]);
+        return;
+      }
+      flushList();
+      para.push(line);
+    });
+    flushPara(); flushList();
+  });
+  return out.join("");
+}
+const ICON = {
+  ok: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg>',
+  error: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
+};
+function toolRow(m, el) {
+  const t = m.tool || { verb: m.text || "", target: "", status: "ok" };
+  el.className = "msg tool " + (t.status || "ok") + (el.classList.contains("in") ? " in" : "");
+  el.innerHTML = '<span class="ic">' + (ICON[t.status] || "") + '</span><span class="v"></span><code></code>';
+  el.querySelector(".v").textContent = t.verb;
+  el.querySelector("code").textContent = t.target;
+}
+function buildMsg(m) {
+  const d = document.createElement("div");
+  if (m.role === "tool") { toolRow(m, d); return d; }
+  d.className = "msg " + (m.role || "note");
+  fillMsg(d, m);
+  return d;
+}
+function fillMsg(d, m) {
+  if (m.role === "tool") { toolRow(m, d); return; }
+  d.replaceChildren();
+  if (m.files && m.files.length) {
+    const files = document.createElement("div");
+    files.className = "files";
+    m.files.forEach((f) => files.appendChild(fileNode(f, false)));
+    d.appendChild(files);
+  }
+  if (m.text) {
+    if (m.role === "assistant") {
+      const box = document.createElement("div");
+      box.className = "md";
+      box.innerHTML = md(m.text);
+      d.appendChild(box);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = m.text;
+      d.appendChild(p);
+    }
+  }
+  if (m.choice) {
+    const line = document.createElement("div");
+    line.className = "choice";
+    line.textContent = (m.choice.model || "Predeterminado") + " · Effort " + (m.choice.effort || "Auto") + (m.choice.fast ? " · Rápida" : "");
+    d.appendChild(line);
+  }
+}
+/* Keyed message list: existing nodes are kept (no flicker, images don't reload), only new ones animate in. */
+const msgNodes = new Map();
+function paintMessages(viewMsgs, working) {
+  const box = $("msgs");
+  let grow = box.querySelector(":scope > .grow");
+  if (!grow) { grow = document.createElement("div"); grow.className = "grow"; box.prepend(grow); }
+  let typing = $("typing");
+  if (!typing) { typing = document.createElement("div"); typing.id = "typing"; typing.innerHTML = "<i></i><i></i><i></i>"; box.appendChild(typing); }
+  const wasAtBottom = stick;
+  const before = box.scrollHeight;
+  let added = false;
+  const keep = new Set();
+  const list = viewMsgs.length ? viewMsgs : [{ id: "__empty", role: "empty", text: "Escribe qué quieres conseguir. El asistente trabaja en el proyecto del ordenador, con el mismo asistente, modelo y adjuntos." }];
+  let anchor = grow;
+  list.forEach((m, i) => {
+    const key = m.id || (m.role + ":" + i);
+    keep.add(key);
+    const sig = JSON.stringify(m);
+    let e = msgNodes.get(key);
+    if (!e) {
+      let el;
+      if (m.role === "empty") { el = document.createElement("div"); el.className = "empty"; el.textContent = m.text; }
+      else el = buildMsg(m);
+      if (paintMessages.ready && m.role !== "empty") { el.classList.add("in"); added = true; }
+      if (m.pending) el.classList.add("pending");
+      e = { el, sig };
+      msgNodes.set(key, e);
+    } else if (e.sig !== sig) {
+      if (m.role !== "empty") fillMsg(e.el, m);
+      e.el.classList.toggle("pending", !!m.pending);
+      e.sig = sig;
+    }
+    if (anchor.nextSibling !== e.el) box.insertBefore(e.el, anchor.nextSibling);
+    anchor = e.el;
+  });
+  for (const [key, e] of msgNodes) if (!keep.has(key)) { e.el.remove(); msgNodes.delete(key); }
+  if (typing.previousSibling !== anchor || typing !== box.lastChild) box.appendChild(typing);
+  const lastMsg = viewMsgs[viewMsgs.length - 1];
+  typing.classList.toggle("on", !!working && !(lastMsg && lastMsg.role === "tool" && lastMsg.tool && lastMsg.tool.status === "running"));
+  paintMessages.ready = true;
+  if (wasAtBottom && box.scrollHeight !== before) {
+    // New message: glide down. Streaming text growth: follow instantly (no lag behind the text).
+    if (added) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    else box.scrollTop = box.scrollHeight;
+  }
+}
+
 function paint(s) {
   last = s;
   if (s.publicUrl) { try { away = new URL(s.publicUrl).origin; } catch (e) {} }
@@ -673,9 +864,14 @@ function paint(s) {
   };
   const agents = c.agents || [];
   const agentName = (id) => (agents.find((a) => a.id === id) || {}).name || "";
+  const engines = c.engines || [];
+  fillSelect($("engine"), picked("engine", c.engine || ""), engines.length ? engines : [{ value: c.engine || "", label: c.engineLabel || "Asistente" }]);
+  $("engine").disabled = !!c.busy || engines.length < 2;
   fillSelect($("agent"), picked("agent", c.agentId || ""), agents.map((a) => ({ value: a.id, label: a.name })));
   $("agent").disabled = !!c.busy;
-  const modelOpts = (c.engine === "codex" ? [{ value: "", label: "Codex" }] : []).concat((c.models || []).map((id) => ({ value: id, label: c.engine === "codex" ? "Codex · " + id : id })));
+  const claude = c.engine === "claude" || c.engine === "claudeApi";
+  const nice = (id) => claude ? id.charAt(0).toUpperCase() + id.slice(1) : id;
+  const modelOpts = (c.engine === "codex" || claude ? [{ value: "", label: "Predeterminado" }] : []).concat((c.models || []).map((id) => ({ value: id, label: nice(id) })));
   fillSelect($("model"), picked("model", c.model || ""), modelOpts.length ? modelOpts : [{ value: c.model || "", label: c.model || "Modelo" }]);
   const effort = c.effort || { levels: [], value: "", auto: "Auto", canFast: false, fast: false };
   fillSelect($("effort"), picked("effort", effort.value || ""), [{ value: "", label: effort.auto || "Auto" }].concat((effort.levels || []).map((v) => ({ value: v, label: v }))));
@@ -728,48 +924,20 @@ function paint(s) {
   }
 
   const msgs = s.messages || [];
-  if (localSend && msgs.some((m) => m.role === "user" && m.text === localSend.text)) localSend = null;
-  const viewMsgs = localSend ? msgs.concat([{ role: "user", text: localSend.text || localSend.names.join(", ") }]) : msgs;
-  const msgKey = JSON.stringify(viewMsgs);
-  const boxEl = $("msgs");
+  let viewMsgs = msgs;
+  if (localSend) {
+    // The bubble you just sent becomes the real message in place (same node, no jump).
+    const match = msgs.slice().reverse().find((m) => m.role === "user" && m.text === localSend.text);
+    if (match) {
+      const mine = msgNodes.get("__local");
+      if (mine && match.id && !msgNodes.has(match.id)) { msgNodes.delete("__local"); msgNodes.set(match.id, { el: mine.el, sig: "" }); }
+      localSend = null;
+    } else viewMsgs = msgs.concat([{ id: "__local", role: "user", text: localSend.text || localSend.names.join(", "), pending: true }]);
+  }
+  const msgKey = JSON.stringify(viewMsgs) + (busy ? "1" : "0");
   if (msgKey !== paint.msgKey) {
     paint.msgKey = msgKey;
-    const atBottom = stick;
-    boxEl.replaceChildren();
-    if (viewMsgs.length) {
-      const grow = document.createElement("div");
-      grow.className = "grow";
-      boxEl.appendChild(grow);
-    }
-    if (!viewMsgs.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty";
-      empty.textContent = "Escribe qué quieres conseguir. El asistente trabaja en el proyecto del ordenador, con el mismo effort, modelo y adjuntos.";
-      boxEl.appendChild(empty);
-    }
-    viewMsgs.forEach((m) => {
-      const d = document.createElement("div");
-      d.className = "msg " + (m.role || "note");
-      if (m.files && m.files.length) {
-        const files = document.createElement("div");
-        files.className = "files";
-        m.files.forEach((f) => files.appendChild(fileNode(f, false)));
-        d.appendChild(files);
-      }
-      if (m.text) {
-        const p = document.createElement("p");
-        p.textContent = m.text;
-        d.appendChild(p);
-      }
-      if (m.choice) {
-        const line = document.createElement("div");
-        line.className = "choice";
-        line.textContent = (m.choice.model || "Codex") + " · Effort " + (m.choice.effort || "Auto") + (m.choice.fast ? " · Rápida" : "");
-        d.appendChild(line);
-      }
-      boxEl.appendChild(d);
-    });
-    if (atBottom) boxEl.scrollTop = boxEl.scrollHeight;
+    paintMessages(viewMsgs, busy);
   }
 
   if (!focusedIn("sheet-chats")) {
@@ -916,10 +1084,24 @@ async function tick() {
       return;
     }
     $("sub").textContent = "Sin conexión. El ordenador tiene que seguir encendido.";
-    $("sub").classList.remove("live");
+    $("sub").classList.remove("live", "stream");
   } finally {
     ticking = false;
   }
+}
+/* Live stream (Server-Sent Events): the computer pushes every change the moment it happens. */
+let stream = null, streamAt = 0;
+function live() { return stream && stream.readyState === 1 && Date.now() - streamAt < 20000; }
+function connectStream() {
+  if (!window.EventSource) return;
+  try { stream = new EventSource("/api/events?t=" + encodeURIComponent(TOKEN)); } catch (e) { stream = null; return; }
+  stream.onmessage = (ev) => {
+    streamAt = Date.now();
+    try { paint(JSON.parse(ev.data)); } catch (e) {}
+    $("sub").classList.add("stream");
+  };
+  stream.addEventListener("ping", () => { streamAt = Date.now(); });
+  stream.onerror = () => { $("sub").classList.remove("stream"); };
 }
 function pinKeyboard() {
   const vv = window.visualViewport;
@@ -933,7 +1115,20 @@ if (window.visualViewport) {
   visualViewport.addEventListener("scroll", pinKeyboard);
 }
 tick();
-setInterval(tick, 400);
+connectStream();
+// Polling only while the live stream is down (some tunnels buffer it); it switches back on its own.
+let retryAt = 0;
+setInterval(() => {
+  if (live()) return;
+  tick();
+  // A closed stream (server restarted, tunnel hiccup) is reopened every 5 s; polling covers the gap.
+  if ((!stream || stream.readyState === 2) && Date.now() - retryAt > 5000) { retryAt = Date.now(); connectStream(); }
+}, 400);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  tick();
+  if (!stream || stream.readyState === 2) connectStream();
+});
 </script>
 </body>
 </html>

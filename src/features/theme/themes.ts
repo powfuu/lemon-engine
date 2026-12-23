@@ -65,15 +65,16 @@ export const THEMES: ThemeDef[] = [
     terminal: term(darkAnsi, "#000000", "#E6E6E6", "#FFFFFF", "#FFFFFF40"),
   },
   {
+    // Graphite greys with the Lemon Studio lime as primary (same id, so saved choices carry over).
     id: "graphite",
-    name: "Graphite",
+    name: "Graphite Lemon",
     mode: "dark",
     colors: {
       bg: "#17181b", "bg-2": "#1c1d21", surface: "#24262b", "surface-2": "#2c2f35", line: "#3a3d44", "line-soft": "#2a2c31",
-      fg: "#ecedef", "fg-2": "#c3c6cc", muted: "#8b9099", faint: "#60656e", accent: "#a9b6ff",
-      success: "#4fd18b", warning: "#e5b453", error: "#f2707a", term: "#141518",
+      fg: "#ecedef", "fg-2": "#c3c6cc", muted: "#8b9099", faint: "#60656e", accent: "#b5fa29",
+      success: "#74de21", warning: "#e5b453", error: "#f2707a", term: "#141518",
     },
-    terminal: term(darkAnsi, "#141518", "#DCDEE3", "#A9B6FF", "#A9B6FF40"),
+    terminal: term(darkAnsi, "#141518", "#DCDEE3", "#B5FA29", "#B5FA2940"),
   },
   {
     id: "ocean",

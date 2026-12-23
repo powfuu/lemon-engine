@@ -5,7 +5,8 @@ import { useDiscord } from "../../features/discord/discord";
 import { StatusDot } from "../ui/StatusDot";
 import { Row } from "./rows";
 
-function SecretRow({ name, label, hint, link }: { name: SecretName; label: string; hint: string; link: { href: string; text: string } }) {
+/** Paste / save / remove one secret kept in the OS keyring. `onChange` runs after each save or removal. */
+export function SecretInput({ name, label, onChange }: { name: SecretName; label: string; onChange?: () => void }) {
   const [present, setPresent] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +27,7 @@ function SecretRow({ name, label, hint, link }: { name: SecretName; label: strin
       setError(String(e));
     }
     check();
+    onChange?.();
   };
   const remove = async () => {
     try {
@@ -36,13 +38,13 @@ function SecretRow({ name, label, hint, link }: { name: SecretName; label: strin
       setError(String(e));
     }
     check();
+    onChange?.();
   };
 
   return (
-    <Row label={label} hint={<>{hint}<button type="button" onClick={() => void openUrl(link.href)} className="mt-1 block text-[12px] font-medium text-accent hover:underline">{link.text} ↗</button></>}>
       <div className="flex flex-col items-end gap-1.5">
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-[11.5px] text-muted" aria-live="polite">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted" aria-live="polite">
             <StatusDot status={present ? "running" : "exited"} />
             {present ? "Guardada" : "Sin configurar"}
           </span>
@@ -62,6 +64,13 @@ function SecretRow({ name, label, hint, link }: { name: SecretName; label: strin
         </div>
         {error && <span className="text-[11.5px] text-error">{error}</span>}
       </div>
+  );
+}
+
+function SecretRow({ name, label, hint, link }: { name: SecretName; label: string; hint: string; link: { href: string; text: string } }) {
+  return (
+    <Row label={label} hint={<>{hint}<button type="button" onClick={() => void openUrl(link.href)} className="mt-1 block text-[12px] font-medium text-accent hover:underline">{link.text} ↗</button></>}>
+      <SecretInput name={name} label={label} />
     </Row>
   );
 }
@@ -69,7 +78,6 @@ function SecretRow({ name, label, hint, link }: { name: SecretName; label: strin
 export function SecretsSection() {
   return (
     <>
-      <SecretRow name="openai" label="OpenAI API key" hint="Se guarda en el llavero del sistema, nunca en archivos." link={{ href: "https://platform.openai.com/api-keys", text: "Crear mi API key en OpenAI" }} />
       <SecretRow name="discord" label="Token del bot de Discord" hint="Solo lectura de canales. Se guarda en el llavero del sistema." link={{ href: "https://discord.com/developers/applications", text: "Crear el bot y su token en Discord" }} />
     </>
   );

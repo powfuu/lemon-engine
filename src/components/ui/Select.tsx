@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { popover } from "../../lib/motion";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -130,10 +131,7 @@ export function Select<V extends string>({ value, options, onChange, ariaLabel, 
               ref={list}
               role="listbox"
               aria-label={ariaLabel}
-              initial={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.08 } }}
-              transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+              {...popover(pos.up ? "bottom" : "top")}
               style={{ left: pos.left, width: pos.width, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}
               className={cn("fixed z-[80] flex flex-col overflow-hidden rounded-xl bg-surface/90 shadow-pop backdrop-blur-xl", pos.up ? "origin-bottom" : "origin-top")}
               onKeyDown={onKey}

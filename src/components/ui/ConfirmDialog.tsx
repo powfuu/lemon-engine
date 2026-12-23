@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { backdrop, dialog } from "../../lib/motion";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
@@ -61,19 +62,13 @@ export function ConfirmDialog() {
       {req && (
         <motion.div
           className="fixed inset-0 z-[95] grid place-items-center bg-black/50 p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.12 }}
+          {...backdrop}
           onMouseDown={(e) => e.target === e.currentTarget && close(false)}
         >
           <motion.div
             role="dialog"
             aria-label={req.title}
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+            {...dialog}
             className="w-[420px] max-w-full rounded-xl bg-bg-2 p-5 ring-1 ring-white/[0.04] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)]"
           >
             <div className="mb-2 flex items-center gap-2 font-mono text-[13px] text-fg">

@@ -4,10 +4,10 @@
     "windows": [
       {
         "label": "splash",
-        "url": "splash.html?v=4",
+        "url": "splash.html?v=7",
         "title": "Lemon Studio",
         "width": 480,
-        "height": 390,
+        "height": 300,
         "center": true,
         "resizable": false,
         "decorations": false,

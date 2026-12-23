@@ -3,18 +3,25 @@ import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { local, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
-import { Gauge, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
-import { useRef } from "react";
+import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
 import { useSettings } from "../../stores/settingsStore";
-import { CodexModelPicker, ModelPicker } from "./ModelPickers";
+import { ClaudeModelPicker, CodexModelPicker, ModelPicker } from "./ModelPickers";
 import { historyStep } from "../../features/chat/history";
 import { useChats, type Draft } from "../../features/chat/chatStore";
 import { Select } from "../ui/Select";
+import { ENGINES, ENGINE_ORDER, isClaude, pickEngine } from "../../features/chat/engine";
+import { useEngines } from "../../features/chat/engines";
+import { ENGINE_ICON } from "../settings/EngineSection";
+import { useUi } from "../../stores/uiStore";
+import type { Engine } from "../../features/chat/effort";
 
 
 const EMPTY: Draft = { text: "", images: [] };
+/** "Claude", "ChatGPT", "OpenAI · API key", "Claude · API key": the access shows only for keys. */
+const engineName = (e: Engine) => (ENGINES[e].access === "token" ? `${ENGINES[e].label} · API key` : ENGINES[e].label);
 
 export function Composer({ threadId }: { threadId: string }) {
   const draft = useChats((s) => s.drafts[threadId]) ?? EMPTY;
@@ -22,13 +29,23 @@ export function Composer({ threadId }: { threadId: string }) {
   const agentId = useChats((s) => s.threads[threadId]?.agentId ?? "general");
   const busy = useChats((s) => !!s.threads[threadId]?.busy);
   const queue = useChats((s) => s.queues[threadId]) ?? [];
-  const engine = useSettings((s) => s.engine);
+  const defaultEngine = useSettings((s) => s.engine);
+  // Only connected assistants are offered; a chat whose own one got disconnected uses another.
+  const engines = useEngines();
+  useEffect(() => { if (!engines.loaded) void engines.refresh(); }, [engines.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ownEngine = useChats((s) => s.threads[threadId]?.engine);
+  const connected = ENGINE_ORDER.filter((e) => engines.byEngine[e]?.ready);
+  const engine = engines.loaded ? pickEngine(ownEngine, defaultEngine, Object.fromEntries(connected.map((e) => [e, true]))) : ownEngine ?? defaultEngine;
+  const noEngine = engines.loaded && !connected.length;
+  const lostEngine = engines.loaded && !noEngine && ownEngine && ownEngine !== engine ? ownEngine : null;
   const models = useSettings((s) => s.models);
   const agent = findAgent(agentId);
   const codexModel = useSettings((s) => s.codexModel);
+  const claudeModel = useSettings((s) => s.claudeModel);
+  const claudeModels = useSettings((s) => s.claudeModels);
   const status = useCodexStatus((s) => s.status);
   const saved = useChats((s) => s.threads[threadId]?.efforts);
-  const effort = effortOptions(engine, engine === "codex" ? codexModel : resolveModel(agent, models), agentId, status, saved);
+  const effort = effortOptions(engine, engine === "codex" ? codexModel : isClaude(engine) ? claudeModels[agent.role] || claudeModel : resolveModel(agent, models), agentId, status, saved);
   // Your earlier messages in this conversation (oldest → newest) for ↑/↓ recall.
   const past = useChats((s) => s.threads[threadId]?.messages)?.flatMap((m) => (m.kind === "user" && m.text.trim() ? [m.text] : [])) ?? [];
   const hist = useRef({ index: -1, draft: "" });
@@ -38,7 +55,7 @@ export function Composer({ threadId }: { threadId: string }) {
   const addFiles = (files: File[]) => toAgent(files.map(local), threadId);
   const submit = () => void send(threadId, draft.text, draft.images);
   const hasText = draft.text.trim().length > 0 || draft.images.length > 0;
-  const canSend = hasText;
+  const canSend = hasText && !noEngine;
 
   return (
     <div className="shrink-0 px-3 pb-3 pt-2">
@@ -55,6 +72,20 @@ export function Composer({ threadId }: { threadId: string }) {
               <button type="button" title="Quitar de la cola" onClick={() => unqueue(threadId, q.id)} className="grid h-6 w-6 place-items-center rounded-md text-muted opacity-0 hover:bg-surface-2 hover:text-error group-hover:opacity-100"><X size={12} /></button>
             </div>
           ))}
+        </div>
+      )}
+      {noEngine && (
+        <div className="mb-2 flex items-center gap-3 rounded-xl bg-surface/70 px-3 py-2.5 text-[12.5px]">
+          <PlugZap size={16} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 text-fg-2">Conecta un asistente para empezar: tu cuenta de ChatGPT o de Claude, o una API key.</span>
+          <button type="button" onClick={() => useUi.getState().setSettingsOpen(true)} className="btn-primary h-7 shrink-0 whitespace-nowrap rounded-md px-3 text-[12px]">Conectar</button>
+        </div>
+      )}
+      {lostEngine && (
+        <div className="mb-2 flex items-center gap-2 px-1 text-[11.5px] text-warning">
+          <TriangleAlert size={12} className="shrink-0" />
+          <span className="min-w-0 flex-1">{engineName(lostEngine)} no está conectado ({engines.byEngine[lostEngine]?.detail?.toLowerCase() ?? "sin conexión"}). Este chat usa {engineName(engine)}.</span>
+          <button type="button" onClick={() => useUi.getState().setSettingsOpen(true)} className="shrink-0 whitespace-nowrap underline hover:text-fg">Reconectar</button>
         </div>
       )}
       <div className="lemon-composer rounded-[18px] bg-surface transition-colors focus-within:bg-surface-2/70">
@@ -118,21 +149,32 @@ export function Composer({ threadId }: { threadId: string }) {
             className="composer-agent"
           />
           <div className="composer-model">
-            {engine === "codex" ? <CodexModelPicker /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
+            <Select
+              ariaLabel="Motor del asistente"
+              value={engine}
+              disabled={busy || connected.length < 2}
+              className="composer-engine"
+              options={(connected.length ? connected : [engine]).map((e) => {
+                const Icon = ENGINE_ICON[e];
+                return { value: e, label: engineName(e), icon: <Icon size={13} />, hint: engines.byEngine[e]?.ready ? (ENGINES[e].access === "account" ? "Tu cuenta" : "API key") : "Sin conectar" };
+              })}
+              onChange={(v) => useChats.getState().setEngine(threadId, v as Engine)}
+            />
+            {engine === "codex" ? <CodexModelPicker /> : isClaude(engine) ? <ClaudeModelPicker role={agent.role} /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
               <Select className="composer-effort" ariaLabel="Esfuerzo de razonamiento" value={effort.value}
                 disabled={!effort.levels.length}
                 options={[{ value: "", icon: <Gauge size={14} />, label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
                   ...effort.levels.map((value) => ({ value, label: value, icon: <Gauge size={14} /> }))]}
                 onChange={(v) => useChats.getState().setEffort(threadId, effort.key, v)} />
           </div>
-          <button type="button" disabled={!effort.canFast} aria-pressed={!!effort.choice.fast}
+          {!isClaude(engine) && <button type="button" disabled={!effort.canFast} aria-pressed={!!effort.choice.fast}
             aria-label={effort.choice.fast ? "Velocidad rápida" : "Velocidad estándar"}
             title={!effort.canFast ? "Modo rápido no disponible para este modelo" : effort.choice.fast ? "Volver a velocidad estándar" : "Activar modo rápido · Mayor consumo de cuota o coste"}
             onClick={() => useChats.getState().setEffort(threadId, effort.speedKey, effort.choice.fast ? "default" : "fast")}
             className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:bg-surface-2 aria-pressed:bg-amber-400/10 aria-pressed:text-amber-400 disabled:opacity-40">
             <Zap size={14} fill={effort.choice.fast ? "currentColor" : "none"} />
             <span className="composer-speed">{effort.choice.fast ? "Rápida" : "Estándar"}</span>
-          </button>
+          </button>}
           <div className="ml-auto flex shrink-0 items-center gap-1">
           {busy && (
             <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">

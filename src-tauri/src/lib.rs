@@ -71,6 +71,7 @@ pub fn run() {
         .manage(commands::openai::Cancels::default())
         .manage(commands::exec::Runs::default())
         .manage(commands::codex::CodexRuns::default())
+        .manage(commands::claude::ClaudeRuns::default())
         .manage(commands::recording::Recording::default())
         .manage(protocol::WebRoots::default())
         .manage(godot::watch::Watcher::default())
@@ -175,6 +176,8 @@ pub fn run() {
             commands::godot::godot_input,
             commands::godot::godot_command,
             commands::godot::godot_screenshot_clipboard,
+            commands::godot::godot_frame,
+            commands::godot::godot_save_state,
             commands::recording::godot_web_frame,
             commands::recording::godot_web_screenshot,
             commands::recording::godot_record_start,
@@ -190,6 +193,7 @@ pub fn run() {
             commands::claude::claude_status,
             commands::claude::claude_login,
             commands::claude::claude_run,
+            commands::claude::claude_kill,
             commands::installer::godot_install,
             commands::installer::godot_installed,
             commands::installer::godot_templates_ok,

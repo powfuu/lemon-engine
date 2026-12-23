@@ -37,9 +37,19 @@ export function whiten(c: ThemeDef["colors"]): ThemeDef["colors"] {
 }
 
 /** Writes the theme's tokens onto :root (Tailwind utilities read them), the window background and terminals. */
+let fadeTimer = 0;
+let painted = false;
+
 function apply(t: ThemeDef) {
-  current = t;
   const root = document.documentElement;
+  // Switching themes (not the first paint): fade colours instead of snapping.
+  if (painted && current.id !== t.id) {
+    root.classList.add("theme-fade");
+    window.clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(() => root.classList.remove("theme-fade"), 420);
+  }
+  current = t;
+  painted = true;
   const colors = t.mode === "light" ? whiten(t.colors) : t.colors;
   for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--color-${k}`, v);
   root.style.colorScheme = t.mode;

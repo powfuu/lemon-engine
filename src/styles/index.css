@@ -74,10 +74,6 @@ body {
   background-size: 22px 22px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
-
 /* xterm: blend into panel, slim scrollbar */
 .xterm { height: 100%; }
 .xterm .xterm-viewport { background-color: transparent !important; scrollbar-width: thin; }
@@ -121,7 +117,7 @@ html.is-resizing { user-select: none; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
+.rise { animation: rise .42s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 /* Scrollable strips without a visible scrollbar (WebKit ignores scrollbar-width). */
 .no-scrollbar { scrollbar-width: none; }
@@ -162,6 +158,8 @@ html.is-resizing { user-select: none; }
   color: var(--color-fg);
 }
 .composer-agent { max-width: 100px; flex-shrink: 0; }
+.composer-engine { flex-shrink: 0; }
+.composer-engine > span { font-weight: 500; }
 .composer-model-name { max-width: 220px; }
 .composer-effort { flex-shrink: 0; }
 .composer-effort > svg:first-child { color: var(--color-muted); }
@@ -178,3 +176,46 @@ html.is-resizing { user-select: none; }
 @container (max-width: 320px) {
   .composer-speed { display: none; }
 }
+
+/* Soft "working" halo for status dots: grows a little and fades, slowly (animate-ping was too harsh). */
+@keyframes lemon-breathe {
+  0% { transform: scale(1); opacity: 0.45; }
+  70%, 100% { transform: scale(2.2); opacity: 0; }
+}
+.lemon-breathe { animation: lemon-breathe 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }
+
+/* ── Motion system (see src/lib/motion.ts) ─────────────────────────────────────────────── */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
+}
+
+/* Press feedback: controls sink a touch while held, and spring back on release. */
+button, [role="button"], [role="tab"], [role="menuitem"], [role="option"] {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-out);
+}
+button:not(:disabled):active, [role="button"]:active, [role="tab"]:active {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+/* Big surfaces would shift visibly: they only dim a little. */
+button.no-press:active, [data-no-press]:active { transform: none; }
+
+/* Focus ring eases in instead of popping. */
+:focus-visible { transition: box-shadow 160ms var(--ease-out), outline-offset 160ms var(--ease-out); }
+
+/* Theme switch: colours cross-fade for a moment (class set by applyTheme). */
+html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
+  transition: background-color 380ms var(--ease-out), color 380ms var(--ease-out), border-color 380ms var(--ease-out), fill 380ms var(--ease-out), stroke 380ms var(--ease-out) !important;
+}
+
+/* Loading spinners: a smoother, slightly eased turn than the linear default. */
+.animate-spin { animation: lemon-spin 0.9s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite; }
+@keyframes lemon-spin { to { transform: rotate(360deg); } }
+
+/* Pulses (busy dots, "LIVE"): breathe instead of blinking. */
+.animate-pulse { animation: lemon-pulse 1.8s var(--ease-out) infinite; }
+@keyframes lemon-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+

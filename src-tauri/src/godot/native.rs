@@ -69,7 +69,7 @@ pub fn install_bridge(root: &str) -> Result<(), String> {
 }
 
 /// Bounds in CSS px relative to the webview.
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Bounds {
     pub x: f64,
@@ -78,6 +78,18 @@ pub struct Bounds {
     pub height: f64,
     pub visible: bool,
     pub top: bool,
+    /// Popovers drawn over the game (CSS px, relative to the game rect). Windows cuts them out
+    /// of the game window so the game stays visible around them instead of hiding.
+    #[serde(default)]
+    pub holes: Vec<Hole>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+pub struct Hole {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 #[derive(Serialize)]
@@ -177,7 +189,8 @@ pub fn project_window_size_from(text: &str) -> (i32, i32) {
     (if vw > 0 { vw } else { 1152 }, if vh > 0 { vh } else { 648 })
 }
 
-/// (x, y, w, h) in physical pixels. Screen-absolute on macOS, client-relative on Windows.
+/// (x, y, w, h) in physical pixels, screen-absolute (macOS; Windows computes it at launch/placement).
+#[cfg_attr(windows, allow(dead_code))]
 fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32, i32), String> {
     let s = win.scale_factor().map_err(|e| e.to_string())?;
     let (ox, oy) = if screen {
@@ -214,6 +227,8 @@ pub fn run(
     b: Bounds,
     #[allow(unused_variables)] integrated: bool,
     project: Option<String>,
+    start_scene: Option<String>,
+    #[allow(unused_variables)] start_hidden: bool,
     ch: Channel<PtyEvent>,
 ) -> Result<Started, String> {
     let root_owned = match project {
@@ -226,10 +241,30 @@ pub fn run(
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
         .port();
-    let (x, y, _, _) = rect(win, &b, !cfg!(windows))?;
+    // Windows: open the game window exactly over the panel (screen position and size, as
+    // set_bounds computes them). Passing panel-relative coordinates made Godot flash its boot
+    // frame at the top-left of the monitor, at project size, over the editor. Godot clamps
+    // off-screen positions, so starting hidden off-screen is not an option.
+    #[cfg(windows)]
+    let (x, y, panel_w, panel_h) = {
+        let s = win.scale_factor().map_err(|e| e.to_string())?;
+        let o = win.inner_position().map_err(|e| e.to_string())?;
+        (
+            o.x + (b.x * s).round() as i32,
+            o.y + (b.y * s).round() as i32,
+            (b.width * s).round().max(1.0) as i32,
+            (b.height * s).round().max(1.0) as i32,
+        )
+    };
+    #[cfg(not(windows))]
+    let (x, y, _, _) = rect(win, &b, true)?;
     // Editor Fixed Size: draw at the project resolution, then show it scaled. A forced 4K buffer
     // is what made rain and particles drop frames here and not in Godot.
+    #[cfg(not(windows))]
     let (w, h) = project_window_size(root);
+    // Windows resizes the window to the panel right after anyway: start at that size.
+    #[cfg(windows)]
+    let (w, h) = (panel_w, panel_h);
     #[cfg(target_os = "macos")]
     let embed = if integrated { Some(super::embed_macos::Host::start(win)?) } else { None };
     #[allow(unused_mut)]
@@ -248,8 +283,12 @@ pub fn run(
         // A connected debugger otherwise pauses the game on every script error until we answer.
         // The log showed `gust` / `advance` on Nil every frame; the editor does not stop for those.
         "--ignore-error-breaks".into(),
-        "--".into(),
     ]);
+    // Hot reload restart: open straight into the scene the player was in (no intro/menu first).
+    if let Some(scene) = start_scene.filter(|s| s.starts_with("res://") && !s.contains("..") && (s.ends_with(".tscn") || s.ends_with(".scn"))) {
+        args.push(scene);
+    }
+    args.push("--".into());
     args.extend(user);
     #[cfg(not(windows))]
     let (id, pid) = ptys.spawn(SpawnOptions {
@@ -262,6 +301,22 @@ pub fn run(
     }, ch).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     let (id, pid, child) = spawn_windows(godot, root, &args, ch)?;
+    // Hot reload restart: Windows shows the new game window (boot screen, intro…) the moment
+    // Godot creates it, before the studio can place it. Keep it hidden from the first instant
+    // until the studio asks to show it (when the game reports it is restored).
+    #[cfg(windows)]
+    {
+        KEEP_HIDDEN.store(start_hidden, std::sync::atomic::Ordering::SeqCst);
+        if let (true, Some(p)) = (start_hidden, pid) {
+            std::thread::spawn(move || {
+                let started = std::time::Instant::now();
+                while KEEP_HIDDEN.load(std::sync::atomic::Ordering::SeqCst) && started.elapsed() < std::time::Duration::from_secs(20) {
+                    super::embed_windows::hide_visible_of(p);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            });
+        }
+    }
     *state.0.lock().unwrap() = Some(Native {
         #[cfg(not(windows))]
         pty_id: id,
@@ -278,6 +333,33 @@ pub fn run(
         embed: embed.map(|(h, _)| h),
     });
     Ok(Started { id, pid })
+}
+
+/// App-wide kill-on-close job. Its handle is never closed, so Windows closes it when Lemon Studio
+/// exits for any reason (normal close, crash, End task) and kills every game process in it.
+#[cfg(windows)]
+fn tie_to_app(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::*;
+    static JOB: OnceLock<Option<isize>> = OnceLock::new();
+    let job = JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        ).ok()?;
+        Some(job.0 as isize)
+    });
+    if let Some(job) = job {
+        let _ = unsafe { AssignProcessToJobObject(HANDLE(*job as *mut core::ffi::c_void), HANDLE(child.as_raw_handle() as *mut core::ffi::c_void)) };
+    }
 }
 
 #[cfg(windows)]
@@ -300,6 +382,7 @@ fn spawn_windows(
         .args(args).current_dir(root).stdin(Stdio::null())
         .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("No se pudo iniciar Godot: {e}"))?;
+    tie_to_app(&child);
     let pid = child.id();
     let streams: Vec<Box<dyn std::io::Read + Send>> = vec![
         Box::new(child.stdout.take().unwrap()),
@@ -338,6 +421,15 @@ pub fn send_input(state: &GodotNative, ev: &serde_json::Value) -> Result<(), Str
 }
 
 /// Sends one JSON message to the running game's bridge (no-op when nothing runs).
+/// Windows: the starting game window stays hidden while this is set (see run()).
+#[cfg(windows)]
+static KEEP_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Folder of the running game's project, if one is running.
+pub fn project_dir(state: &GodotNative) -> Option<std::path::PathBuf> {
+    state.0.lock().unwrap().as_ref().map(|n| game_dir(n).to_path_buf())
+}
+
 pub fn send(state: &GodotNative, msg: &serde_json::Value) -> Result<(), String> {
     let Some(port) = state.0.lock().unwrap().as_ref().map(|n| n.port) else { return Ok(()) };
     std::net::UdpSocket::bind("127.0.0.1:0")
@@ -360,7 +452,16 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
         let w = (b.width * scale).round().max(1.0) as i32;
         let h = (b.height * scale).round().max(1.0) as i32;
         let owner = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
-        let _ = super::embed_windows::place(&mut n.hwnd, n.pid, owner, (x, y, w, h), b.visible)?;
+        let holes: Vec<(i32, i32, i32, i32)> = b.holes.iter().map(|o| (
+            (o.x * scale).round() as i32,
+            (o.y * scale).round() as i32,
+            (o.w * scale).round() as i32,
+            (o.h * scale).round() as i32,
+        )).collect();
+        if b.visible {
+            KEEP_HIDDEN.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+        let _ = super::embed_windows::place(&mut n.hwnd, n.pid, owner, (x, y, w, h), b.visible, &holes)?;
         Ok(())
     }
     #[cfg(not(windows))]

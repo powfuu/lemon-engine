@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { spring, swap } from "../../lib/motion";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Bot, FolderGit2, Gamepad2, KeyRound, Palette, RotateCcw, Sparkles } from "lucide-react";
@@ -58,18 +60,18 @@ export function SettingsView() {
   const s = useSettings();
   const [tab, setTab] = useState("Cuentas");
   const sections: { id: string; icon: React.ReactNode; hint: string; body: React.ReactNode }[] = [
-    { id: "Cuentas", icon: <KeyRound size={15} />, hint: "Motor, claves y tokens", body: (
+    { id: "Cuentas", icon: <KeyRound size={15} />, hint: "Asistentes, claves e integraciones", body: (
       <>
         <Section title="Motor del asistente">
           <EngineSection />
         </Section>
-        <Section title="Cuentas">
+        <Section title="Integraciones">
           <SecretsSection />
         </Section>
       </>
     ) },
-    { id: "Modelos de OpenAI", icon: <Sparkles size={15} />, hint: "Modelo por tarea", body: (
-      <Section title="Modelos de OpenAI">
+    { id: "Modelos", icon: <Sparkles size={15} />, hint: "Modelo por tarea", body: (
+      <Section title="Modelos">
         <ModelsSection />
       </Section>
     ) },
@@ -145,10 +147,12 @@ export function SettingsView() {
             key={x.id}
             onClick={() => setTab(x.id)}
             aria-current={x.id === tab ? "page" : undefined}
-            className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors", x.id === tab ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface")}
+            className={cn("relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors", x.id === tab ? "text-fg" : "text-fg-2 hover:bg-surface")}
           >
-            <span className={x.id === tab ? "text-accent" : "text-muted"}>{x.icon}</span>
-            <span className="flex min-w-0 flex-col leading-tight">
+            {/* The highlight slides from the old section to the new one. */}
+            {x.id === tab && <motion.span layoutId="settings-tab" transition={spring.snappy} className="absolute inset-0 -z-0 rounded-lg bg-surface-2" />}
+            <span className={cn("relative transition-colors", x.id === tab ? "text-accent" : "text-muted")}>{x.icon}</span>
+            <span className="relative flex min-w-0 flex-col leading-tight">
               <span className="truncate text-[12.5px] font-medium">{x.id.replace(" de OpenAI", "")}</span>
               <span className="truncate text-[11px] text-faint">{x.hint}</span>
             </span>
@@ -160,7 +164,11 @@ export function SettingsView() {
           <RotateCcw size={13} /> Restablecer ajustes
         </button>
       </nav>
-      <div key={cur.id} className="rise min-w-0 flex-1 overflow-y-auto px-6 py-5">{cur.body}</div>
+      <div className="relative min-w-0 flex-1 overflow-y-auto">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={cur.id} {...swap} className="px-6 py-5">{cur.body}</motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

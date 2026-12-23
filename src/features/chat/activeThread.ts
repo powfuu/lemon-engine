@@ -24,6 +24,7 @@ export function newSession(project = useLibrary.getState().current): string | un
   const group = cur.group ?? cur.id;
   const n = Object.values(chats.threads).filter((t) => t.projectId === project && (t.group ?? t.id) === group).length + 1;
   const id = chats.newThread(project, cur.agentId, { group, title: `Sesión ${n}` });
+  if (cur.engine) chats.setEngine(id, cur.engine); // a parallel session keeps the chat's engine
   useUi.getState().setThread(project, id);
   return id;
 }

@@ -13,10 +13,17 @@ import { useSettings } from "../../stores/settingsStore";
 import { useUi } from "../../stores/uiStore";
 import { THEMES } from "../theme/themes";
 import { ASSISTANTS, findAgent } from "../agents/seed";
-import { resolveModel } from "../agents/roles";
 import { modelOptions } from "../agents/models";
 import { useAccountModels } from "../agents/accountModels";
 import { phoneFiles, phoneMessages, phoneThread } from "./view";
+import { ENGINES, ENGINE_ORDER, engineModel, isClaude } from "../chat/engine";
+import { useEngines, usableEngine } from "../chat/engines";
+import type { Engine } from "../chat/effort";
+import { CLAUDE_MODELS } from "../../components/chat/ModelPickers";
+
+/** The engine a chat really uses (its own, else the default, else the first connected). */
+const chatEngine = (thread: { engine?: Engine } | undefined) => usableEngine(thread?.engine, useSettings.getState().engine);
+const engineName = (e: Engine) => (ENGINES[e].access === "token" ? `${ENGINES[e].label} · API key` : ENGINES[e].label);
 
 export interface RemoteSession {
   token: string;
@@ -123,11 +130,15 @@ function snapshot(root: string) {
   const assets = useAssets.getState();
   const status = useCodexStatus.getState().status;
   const agent = findAgent(thread?.agentId ?? "general");
-  const model = settings.engine === "codex" ? settings.codexModel : resolveModel(agent, settings.models);
-  const effort = effortOptions(settings.engine, settings.engine === "codex" ? settings.codexModel : model, agent.id, status, thread?.efforts);
-  const models = settings.engine === "codex"
+  const engine = chatEngine(thread);
+  const model = engineModel(engine, agent, settings);
+  const effort = effortOptions(engine, model, agent.id, status, thread?.efforts);
+  const models = engine === "codex"
     ? (status?.models ?? [])
-    : modelOptions(useAccountModels.getState().ids ?? [], agent.role);
+    : isClaude(engine)
+      ? CLAUDE_MODELS.map((m) => m.value).filter(Boolean)
+      : modelOptions(useAccountModels.getState().ids ?? [], agent.role);
+  const connected = ENGINE_ORDER.filter((e) => useEngines.getState().byEngine[e]?.ready);
   const queue = (view.threadId ? chats.queues[view.threadId] : undefined) ?? [];
   return {
     project: root ? projectName(root) : "",
@@ -140,7 +151,9 @@ function snapshot(root: string) {
     assets: assets.root === root ? phoneAssets(assets.items) : [],
     assetsLoading: !root || assets.loading || assets.root !== root,
     composer: {
-      engine: settings.engine,
+      engine,
+      engineLabel: engineName(engine),
+      engines: (connected.length ? connected : [engine]).map((e) => ({ value: e, label: engineName(e) })),
       agentId: agent.id,
       agents: ASSISTANTS.map((a) => ({ id: a.id, name: a.name })),
       model,
@@ -148,7 +161,7 @@ function snapshot(root: string) {
       effort: {
         levels: effort.levels,
         value: effort.value,
-        auto: effort.fallback ? `Auto · ${effort.fallback}` : (effort.levels.length || (settings.engine === "codex" && !status) ? "Auto" : "No aplica"),
+        auto: effort.fallback ? `Auto · ${effort.fallback}` : (effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica"),
         canFast: effort.canFast,
         fast: !!effort.choice.fast,
       },
@@ -215,12 +228,26 @@ async function act(job: Job, root: string): Promise<string> {
     useChats.getState().setAgent(id, job.extra);
     return ok;
   }
+  if (job.kind === "engine") {
+    const id = openThread(root);
+    const e = job.extra as Engine;
+    if (!(e in ENGINES) || !useEngines.getState().byEngine[e]?.ready) throw new Error("Ese asistente no está conectado");
+    if (useChats.getState().threads[id]?.busy) throw new Error("Espera a que termine para cambiar de asistente");
+    useChats.getState().setEngine(id, e);
+    return ok;
+  }
   if (job.kind === "model") {
     const id = openThread(root);
     const settings = useSettings.getState();
     const thread = useChats.getState().threads[id];
     if (!thread) throw new Error("Abre un proyecto");
-    if (settings.engine === "codex") {
+    const engine = chatEngine(thread);
+    if (isClaude(engine)) {
+      if (job.extra && !CLAUDE_MODELS.some((m) => m.value === job.extra)) throw new Error("Modelo no disponible");
+      const role = findAgent(thread.agentId).role;
+      if (role === "general") settings.set("claudeModel", job.extra);
+      else settings.set("claudeModels", { ...settings.claudeModels, [role]: job.extra });
+    } else if (engine === "codex") {
       const models = useCodexStatus.getState().status?.models ?? [];
       if (job.extra && models.length && !models.includes(job.extra)) throw new Error("Modelo no disponible");
       settings.set("codexModel", job.extra);
@@ -238,8 +265,8 @@ async function act(job: Job, root: string): Promise<string> {
     const thread = useChats.getState().threads[id];
     if (!thread) throw new Error("Abre un proyecto");
     const agent = findAgent(thread.agentId);
-    const model = settings.engine === "codex" ? settings.codexModel : resolveModel(agent, settings.models);
-    const effort = effortOptions(settings.engine, settings.engine === "codex" ? settings.codexModel : model, agent.id, useCodexStatus.getState().status, thread.efforts);
+    const engine = chatEngine(thread);
+    const effort = effortOptions(engine, engineModel(engine, agent, settings), agent.id, useCodexStatus.getState().status, thread.efforts);
     if (job.kind === "fast") {
       if (!effort.canFast) throw new Error("Modo rápido no disponible para este modelo");
       useChats.getState().setEffort(id, effort.speedKey, job.extra === "fast" ? "fast" : "default");
@@ -277,7 +304,9 @@ export async function pumpRemote() {
     assetsAt = Date.now();
     void assets.load(root);
   }
-  const engine = useSettings.getState().engine;
+  const root0 = useLibrary.getState().current ?? "";
+  const engine = chatEngine(root0 ? useChats.getState().threads[useUi.getState().activeThread[root0] ?? ""] : undefined);
+  if (isTauri && !useEngines.getState().loaded) void useEngines.getState().refresh();
   if (isTauri && engine === "codex" && !useCodexStatus.getState().status && !useCodexStatus.getState().loading) void useCodexStatus.getState().load();
   if (engine === "api" && useAccountModels.getState().ids === null && !useAccountModels.getState().busy) void useAccountModels.getState().load();
   await invoke("remote_publish", { snapshot: JSON.stringify(snapshot(root)), root }).catch(() => undefined);

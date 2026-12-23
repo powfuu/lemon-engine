@@ -58,7 +58,7 @@ export function ThemePicker() {
       transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
       onClick={() => (id === "system" ? setSystemOpen(true) : set("theme", id))}
       aria-pressed={theme === id}
-      className={cn("rounded-lg p-1.5 text-left ring-1 transition-colors", theme === id ? "ring-accent" : "")}
+      className={cn("rounded-lg p-1.5 text-left transition-colors", theme === id ? "bg-surface-2" : "hover:bg-surface-2/60")}
     >
       {body}
       <div className="mt-1.5 flex items-center gap-1.5 px-0.5 text-[12px] text-fg-2">
