@@ -1,7 +1,7 @@
 /**
  * Per-project agent configuration (stored in `<project>/.lemon/agent.json`): professional presets,
- * the team's own notes, and protected paths whose existing files the assistant may not modify or
- * delete unless the user explicitly allows it for that message. Used by both engines (API / Codex).
+ * the team's own notes, per-category references, and up to 10 global art-style images.
+ * Used by both engines (API / Codex). The style images are attached before any art prompt.
  */
 
 export interface Preset { id: string; title: string; description: string; rules: string[] }
@@ -122,7 +122,7 @@ export const PRESETS: Preset[] = [
       "No modifiques addons/lemon_bridge ni la configuración interna de Lemon Studio.",
       "No incluyas claves, tokens ni datos personales en el código ni en los recursos.",
       "Antes de mover o renombrar archivos, comprueba todas sus referencias (escenas, scripts, recursos) y actualízalas en el mismo cambio.",
-      "No borres `.lemon/references/` ni `.lemon/agent.json` salvo que el usuario lo pida: ahí viven las reglas y las referencias del equipo.",
+      "No borres `.lemon/references/`, `.lemon/style/` ni `.lemon/agent.json` salvo que el usuario lo pida: ahí viven las reglas, el estilo de arte y las referencias del equipo.",
       "Ante cualquier duda sobre si una acción es segura, detente y pregunta.",
     ],
   },
@@ -150,22 +150,24 @@ export interface AgentConfig {
   presets: string[];
   /** The team's own rules for this project (characters, lore, naming…). */
   notes: string;
-  /** Globs (relative to the project): existing files here can't be modified/deleted without permission. */
-  protected: string[];
   /** Copies of the team's own rule sets that are active here (so teammates receive them). */
   custom: Preset[];
   /** On/off and file names per reference category. The bytes live in `.lemon/references/<id>/`. */
   references: RuleReference[];
+  /** Basenames in `.lemon/style/`. The project's art style: 1–10 images, read before every art prompt. */
+  style: string[];
 }
+
+export const STYLE_LIMIT = 10;
 
 const emptyReferences = (): RuleReference[] => REFERENCE_CATEGORIES.map((c) => ({ id: c.id, enabled: false, files: [] }));
 
 export const DEFAULT_CONFIG: AgentConfig = {
   presets: ["aaa-steam", "preserve-design", "godot4", "qa", "safety"],
   notes: "",
-  protected: ["art/**", "assets/**", "fonts/**", "themes/**"],
   custom: [],
   references: emptyReferences(),
+  style: [],
 };
 
 export const CONFIG_PATH = ".lemon/agent.json";
@@ -177,6 +179,22 @@ export function referenceFilePath(id: string, rawName: string): string {
   const clean = base.replace(/^\.+/, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
   const name = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(clean) ? clean : "referencia";
   return `.lemon/references/${cat}/${name}`;
+}
+
+const STYLE_IMAGE = /\.(png|jpe?g|webp|gif)$/i;
+
+/** Basename only, so a dropped path cannot leave `.lemon/style/`. Non-images become `estilo.png`. */
+export function styleFilePath(rawName: string): string {
+  const base = rawName.replace(/\\/g, "/").split("/").pop() ?? "";
+  const clean = base.replace(/^\.+/, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  const name = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(clean) && STYLE_IMAGE.test(clean) ? clean : "estilo.png";
+  return `.lemon/style/${name}`;
+}
+
+function parseStyle(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const names = raw.filter((f): f is string => typeof f === "string").map((f) => styleFilePath(f).split("/").pop()!);
+  return [...new Set(names)].slice(0, STYLE_LIMIT);
 }
 
 function parseReferences(raw: unknown): RuleReference[] {
@@ -199,17 +217,24 @@ export function parseConfig(text: string): AgentConfig {
       custom,
       presets: Array.isArray(v.presets) ? v.presets.filter((p) => known.has(p)) : DEFAULT_CONFIG.presets,
       notes: typeof v.notes === "string" ? v.notes : "",
-      protected: Array.isArray(v.protected) ? v.protected.filter((p): p is string => typeof p === "string" && p.trim() !== "") : DEFAULT_CONFIG.protected,
       references: parseReferences(v.references),
+      style: parseStyle(v.style),
     };
   } catch {
     return DEFAULT_CONFIG;
   }
 }
 
-/** The rules block sent to the assistant on every turn. */
-export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): string {
+/** The rules block sent to the assistant on every turn. Style images are also attached as pictures. */
+export function renderRules(c: AgentConfig): string {
   const parts = ["# Reglas del proyecto (obligatorias)", "Estas reglas las ha fijado el estudio para este proyecto. Tienen prioridad sobre cualquier otra preferencia tuya."];
+  const style = (c.style ?? []).slice(0, STYLE_LIMIT);
+  if (style.length) {
+    const files = style.map((f) => `- \`${styleFilePath(f)}\``).join("\n");
+    parts.push(
+      `\n## Estilo de arte global\nEstas imágenes están adjuntas a este mensaje y son el estilo visual del juego. Míralas antes de escribir cualquier prompt de arte, sprite, fondo, interfaz o dirección de arte. Mandan sobre cualquier dirección escrita (incluido «Estilo anime» u otra palabra genérica): el estilo es la línea, la paleta, el sombreado, las proporciones y el acabado de esas imágenes. No inventes otro. Al llamar a generate_image, describe solo el sujeto, la pose y el encuadre: las imágenes de estilo se envían solas con la generación.\n${files}`,
+    );
+  }
   for (const p of [...PRESETS, ...(c.custom ?? [])].filter((x) => c.presets.includes(x.id))) {
     parts.push(`\n## ${p.title}\n${p.rules.map((r) => `- ${r}`).join("\n")}`);
   }
@@ -226,33 +251,8 @@ export function renderRules(c: AgentConfig, opts: { allowDesign: boolean }): str
       parts.push(`\n## Referencias del proyecto\nCuando generes o describas arte o sonido de uno de estos tipos, abre estos archivos y cópialos. El estilo sale de ellos y no se inventa otro.\n\n${blocks.join("\n\n")}`);
     }
   }
-  if (c.protected.length) {
-    parts.push(
-      `\n## Archivos protegidos\nRutas: ${c.protected.map((p) => `\`${p}\``).join(", ")}.\n` +
-        (opts.allowDesign
-          ? "En este mensaje el usuario te ha dado permiso explícito para modificar el diseño y los archivos protegidos. Hazlo solo en lo que te ha pedido."
-          : "NO tienes permiso para modificar ni borrar archivos existentes en esas rutas (sí puedes crear archivos nuevos). Lemon Studio revertirá automáticamente cualquier cambio en ellos. Si la tarea lo necesita, explica por qué y pide al usuario que active «Permitir cambios de diseño»."),
-    );
-  }
   return parts.join("\n");
 }
-
-const globRe = (g: string) =>
-  new RegExp(
-    "^" +
-      g
-        .replace(/^\.?\/+/, "")
-        .split("**")
-        .map((part) => part.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*"))
-        .join(".*") +
-      "$",
-  );
-
-export const isProtected = (path: string, globs: string[]) => globs.some((g) => globRe(g).test(path.replace(/^\.?\/+/, "")));
-
-/** Edits/deletes of existing protected files (new files are allowed). */
-export const violations = <C extends { status: string; path: string }>(changes: C[], globs: string[]) =>
-  changes.filter((c) => (c.status === "M" || c.status === "D") && isProtected(c.path, globs));
 
 const isPreset = (p: unknown): p is Preset =>
   !!p && typeof p === "object" && typeof (p as Preset).id === "string" && typeof (p as Preset).title === "string" && Array.isArray((p as Preset).rules);

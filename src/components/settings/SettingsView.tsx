@@ -10,6 +10,7 @@ import { EngineSection } from "./EngineSection";
 import { ModelsSection } from "./ModelsSection";
 import { StudioSection } from "./StudioSection";
 import { godot } from "../../services/workspace";
+import { useAppUpdate } from "../../services/updater";
 import { toast } from "../../stores/toastStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
@@ -22,6 +23,26 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
     <div className="divide-y divide-line-soft rounded-lg border border-line bg-surface">{children}</div>
   </section>
 );
+
+function AppUpdate() {
+  const current = useAppUpdate((s) => s.current);
+  const latest = useAppUpdate((s) => s.latest);
+  const installing = useAppUpdate((s) => s.installing);
+  const install = useAppUpdate((s) => s.install);
+  return (
+    <div className="mb-1 rounded-lg px-2.5 py-2">
+      <div className="text-[11px] text-faint">Lemon Studio {current || "…"}</div>
+      <button
+        type="button"
+        disabled={!latest || installing}
+        onClick={() => void install()}
+        className={cn("mt-1.5 flex min-h-8 w-full items-center justify-center rounded-md px-2 py-1.5 text-center text-[12px] font-medium leading-tight", latest ? "btn-primary" : "bg-surface-2 text-muted")}
+      >
+        {installing ? "Instalando…" : latest ? `Actualizar a ${latest}` : "no hay actualizaciones disponibles"}
+      </button>
+    </div>
+  );
+}
 
 function Toggle({ k }: { k: "notifications" }) {
   const value = useSettings((s) => s[k]);
@@ -134,6 +155,7 @@ export function SettingsView() {
           </button>
         ))}
         <div className="flex-1" />
+        <AppUpdate />
         <button onClick={s.reset} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] text-muted hover:bg-surface hover:text-fg">
           <RotateCcw size={13} /> Restablecer ajustes
         </button>

@@ -18,10 +18,12 @@ export interface Settings {
   studioPath: string;
   /** Timeout for commands run by the assistant. */
   commandTimeoutSec: number;
-  /** Assistant engine: OpenAI API key (default) or the user's ChatGPT plan through Codex. */
-  engine: "api" | "codex";
+  /** Assistant engine: OpenAI API key (default), ChatGPT plan via Codex, or Anthropic via Claude Code. */
+  engine: "api" | "codex" | "claude";
   /** Codex model; empty = Codex's own default. */
   codexModel: string;
+  /** Claude model (e.g. opus / sonnet / haiku); empty = Claude Code's own default. */
+  claudeModel: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   commandTimeoutSec: 120,
   engine: "api",
   codexModel: "",
+  claudeModel: "",
 };
 
 interface SettingsState extends Settings {

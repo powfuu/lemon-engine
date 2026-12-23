@@ -21,6 +21,13 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
   const [view, setView] = useState<"image" | "anim">("image");
   const [nat, setNat] = useState<{ w: number; h: number }>();
   const autoView = useRef(false);
+  const picked = useRef(false);
+  useEffect(() => {
+    setView("image");
+    autoView.current = false;
+    picked.current = false;
+    setNat(undefined);
+  }, [file]);
   useEffect(() => {
     const roots = { game: root, studio: null };
     const playable = kind === "image" || kind === "video" || kind === "audio" || ext === "pdf";
@@ -44,7 +51,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
         {kind === "image" && state.url && (
           <div role="radiogroup" aria-label="Vista" className="flex rounded-md bg-bg p-0.5">
             {([["image", "Imagen"], ["anim", "Animación"]] as const).map(([v, l]) => (
-              <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={view === v ? "rounded bg-surface-2 px-2 text-fg" : "rounded px-2 hover:text-fg"}>{l}</button>
+              <button key={v} role="radio" aria-checked={view === v} onClick={() => { picked.current = true; setView(v); }} className={view === v ? "rounded bg-surface-2 px-2 text-fg" : "rounded px-2 hover:text-fg"}>{l}</button>
             ))}
           </div>
         )}
@@ -64,7 +71,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
               onSize={(sz) => {
                 setNat(sz);
                 // Sprite sheets open straight into the animation player.
-                if (!autoView.current) { autoView.current = true; void loadImage(root, file).then(analyzeSheet).then((a) => { if (a.isSheet) setView("anim"); }, () => undefined); }
+                if (!picked.current && !autoView.current) { autoView.current = true; void loadImage(root, file).then(analyzeSheet).then((a) => { if (!picked.current && a.isSheet) setView("anim"); }, () => undefined); }
               }}
             />
           </div>

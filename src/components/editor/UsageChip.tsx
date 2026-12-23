@@ -1,22 +1,18 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, Gauge, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { codex, type CodexLimits, type LimitWindow } from "../../services/codex";
 import { useSettings } from "../../stores/settingsStore";
 import { useChats } from "../../features/chat/chatStore";
 import { isTauri } from "../../lib/platform";
 import { cn } from "../../lib/cn";
+import { formatAge, formatReset, isStale } from "../../features/usage/format";
+import { startUsagePolling, type UsagePoll } from "../../features/usage/usagePoll";
 import { useOverlay } from "../../lib/useOverlay";
 
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 const windowName = (m: number) => (m >= 10_000 ? "Semanal" : m >= 1_440 ? `${Math.round(m / 1440)} días` : `${Math.round(m / 60)} horas`);
-const resets = (unix: number) => {
-  if (!unix) return "";
-  const d = new Date(unix * 1000);
-  const today = new Date().toDateString() === d.toDateString();
-  return today ? `se renueva a las ${d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}` : `se renueva el ${d.toLocaleDateString("es", { weekday: "long", day: "numeric" })}`;
-};
 const tone = (p: number) => (p >= 90 ? "bg-error" : p >= 70 ? "bg-warning" : "bg-accent");
 
 function Bar({ w }: { w: LimitWindow }) {
@@ -28,7 +24,7 @@ function Bar({ w }: { w: LimitWindow }) {
         <span className="font-mono text-fg">{Math.round(p)} %</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2"><div className={cn("h-full rounded-full", tone(p))} style={{ width: `${p}%` }} /></div>
-      <span className="text-[11px] text-faint">{resets(w.resetsAt)}</span>
+      <span className="text-[11px] text-faint">{formatReset(w.resetsAt)}</span>
     </div>
   );
 }
@@ -41,18 +37,20 @@ export function UsageChip() {
   const [limits, setLimits] = useState<CodexLimits | null>(null);
   const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  useOverlay(open); // the native/integrated game is drawn above the page: let it step aside
+  const poll = useRef<UsagePoll | null>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  useOverlay(open, popover); // native game is above the page: step aside only if the popover overlaps it
   useEffect(() => {
     if (!isTauri) return;
-    const load = () => void codex.limits().then(setLimits, () => undefined);
-    load();
-    const t = window.setInterval(load, 30_000);
-    return () => window.clearInterval(t);
+    const current = startUsagePolling({
+      load: () => codex.limits(),
+      onData: setLimits,
+      onRefreshing: setRefreshing,
+    });
+    poll.current = current;
+    return () => { current.stop(); poll.current = null; };
   }, [busyCount]);
-  const refresh = async () => {
-    setRefreshing(true);
-    try { setLimits(await codex.limits()); } finally { setRefreshing(false); }
-  };
+  const refresh = () => poll.current?.refresh() ?? Promise.resolve();
   const p = limits?.primary;
   const label = engine === "codex" ? (p ? `${limits?.plan ? `${limits.plan[0]!.toUpperCase()}${limits.plan.slice(1)} · ` : ""}${Math.round(p.usedPercent)} %` : "ChatGPT") : "API";
 
@@ -66,6 +64,7 @@ export function UsageChip() {
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={popover}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, transition: { duration: 0.08 } }}
@@ -73,7 +72,7 @@ export function UsageChip() {
             className="absolute bottom-7 left-0 z-50 w-72 rounded-xl bg-surface/95 p-3.5 font-sans tracking-normal shadow-pop backdrop-blur-xl"
           >
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2"><span className="text-[12.5px] font-semibold text-fg">Consumo</span><button type="button" title="Actualizar consumo" aria-label="Actualizar consumo" onClick={() => void refresh()} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={refreshing ? "animate-spin" : undefined} /></button></div>
+              <div className="flex items-center gap-2"><span className="text-[12.5px] font-semibold text-fg">Consumo</span><button type="button" title="Actualizar consumo" aria-label="Actualizar consumo" onClick={() => void refresh()} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={refreshing ? "animate-spin" : undefined} /></button>{limits?.updatedAt && <span className={cn("text-[10.5px]", isStale(limits.updatedAt) ? "text-warning" : "text-faint")} title="Codex solo actualiza el consumo al hacer una petición">{formatAge(limits.updatedAt)}</span>}</div>
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">{engine === "codex" ? `ChatGPT${limits?.plan ? ` ${limits.plan}` : ""} · Codex` : "API key de OpenAI"}</span>
             </div>
             {limits?.primary || limits?.secondary ? (

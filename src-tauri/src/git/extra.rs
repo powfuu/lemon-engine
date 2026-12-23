@@ -213,7 +213,7 @@ pub fn pull_branch(repo: &str, branch: &str) -> Result<String, String> {
     }
     let current = git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if current.trim() == branch {
-        return git(repo, &["pull", "--ff-only"]);
+        return crate::git::pull(repo);
     }
     let (remote, name) = upstream_of(repo, branch)?;
     git(repo, &["fetch", &remote, &format!("{name}:{branch}")]).map_err(|e| {

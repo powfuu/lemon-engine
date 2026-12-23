@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, Lock, Pencil, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
-import { DEFAULT_CONFIG, PRESETS, REFERENCE_CATEGORIES, activeCustom, newRuleId, referenceFilePath, type AgentConfig, type Preset } from "../../features/agentConfig/config";
+import { Check, ChevronRight, Copy, Pencil, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { DEFAULT_CONFIG, PRESETS, REFERENCE_CATEGORIES, STYLE_LIMIT, activeCustom, newRuleId, referenceFilePath, styleFilePath, type AgentConfig, type Preset } from "../../features/agentConfig/config";
 import { loadAgentConfig, saveAgentConfig } from "../../features/agentConfig/store";
 import { useRuleLibrary } from "../../features/agentConfig/library";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
@@ -80,6 +80,7 @@ function RuleCard({ p, on, onToggle, actions }: { p: Preset; on: boolean; onTogg
 const iconBtn = "grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg";
 const NO_ASSETS: Asset[] = [];
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|mp3|wav|ogg|m4a|flac|mp4|webm|mov|m4v)$/i;
+const STYLE_EXT = /\.(png|jpe?g|webp|gif)$/i;
 
 function AssetThumb({ root, path }: { root: string; path: string }) {
   const [src, setSrc] = useState("");
@@ -141,16 +142,17 @@ function ProjectPicker({ root, title, items, loading, query, onQuery, chosen, on
   );
 }
 
-/** Per-project assistant rules: built-in presets + the personal rule library, team notes and protected paths. */
+/** Per-project assistant rules: written presets, category references, and the global art style. */
 export function AgentConfigDialog() {
   const open = useUi((s) => s.agentConfigOpen);
   const root = useLibrary((s) => s.current);
   const library = useRuleLibrary();
   const [cfg, setCfg] = useState<AgentConfig>(DEFAULT_CONFIG);
   const [editing, setEditing] = useState<Preset | null>(null);
-  const [path, setPath] = useState("");
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<"written" | "refs">("written");
+  const [tab, setTab] = useState<"written" | "refs" | "style">("written");
+  const [stylePick, setStylePick] = useState(false);
+  const [styleView, setStyleView] = useState<{ src: string; name: string } | null>(null);
   const [copying, setCopying] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const pickId = useRef("");
@@ -163,6 +165,8 @@ export function AgentConfigDialog() {
     if (!open || !root) return;
     setTab("written");
     setFromProject("");
+    setStylePick(false);
+    setStyleView(null);
     const assets = useAssets.getState();
     if (assets.root !== root) void assets.load(root);
     void loadAgentConfig(root).then((c) => {
@@ -207,12 +211,39 @@ export function AgentConfigDialog() {
     await fs.remove(roots, referenceFilePath(id, name)).catch(() => undefined);
     setCfg((c) => ({ ...c, references: c.references.map((r) => (r.id === id ? { ...r, files: r.files.filter((f) => f !== name) } : r)) }));
   };
-  const toggle = (id: string) => setCfg((c) => ({ ...c, presets: c.presets.includes(id) ? c.presets.filter((p) => p !== id) : [...c.presets, id] }));
-  const addPath = () => {
-    const p = path.trim().replace(/^\.?\/+/, "");
-    if (p && !cfg.protected.includes(p)) setCfg((c) => ({ ...c, protected: [...c.protected, p] }));
-    setPath("");
+  const addStyle = async (items: Transfer[]) => {
+    const images = items.filter((item) => item.image && STYLE_EXT.test(item.name));
+    if (!images.length) {
+      toast({ kind: "error", title: "Solo imágenes", detail: "png, jpg, webp o gif" });
+      return;
+    }
+    const room = STYLE_LIMIT - cfg.style.length;
+    if (room <= 0) {
+      toast({ kind: "error", title: "Máximo 10 imágenes de estilo" });
+      return;
+    }
+    const take = images.slice(0, room);
+    if (take.length < images.length) toast({ kind: "error", title: "Máximo 10 imágenes de estilo" });
+    const added: string[] = [];
+    for (const item of take) {
+      const src = await item.read();
+      const match = /^data:[^,]*,/i.exec(src);
+      if (!match) throw new Error(`No se pudo leer ${item.name}`);
+      const dest = styleFilePath(item.name);
+      await fs.writeBase64(roots, dest, src.slice(match[0].length), "");
+      added.push(dest.split("/").pop()!);
+    }
+    setCfg((c) => ({ ...c, style: [...new Set([...c.style, ...added])].slice(0, STYLE_LIMIT) }));
   };
+  const removeStyle = async (name: string) => {
+    await fs.remove(roots, styleFilePath(name)).catch(() => undefined);
+    setCfg((c) => ({ ...c, style: c.style.filter((f) => f !== name) }));
+  };
+  const openStyle = async (name: string) => {
+    const src = await imageUrl(root, styleFilePath(name)).catch(() => "");
+    if (src) setStyleView({ src, name });
+  };
+  const toggle = (id: string) => setCfg((c) => ({ ...c, presets: c.presets.includes(id) ? c.presets.filter((p) => p !== id) : [...c.presets, id] }));
   const saveRule = (p: Preset) => {
     library.save(p);
     if (!cfg.presets.includes(p.id)) setCfg((c) => ({ ...c, presets: [...c.presets, p.id] })); // new rules start active here
@@ -242,16 +273,78 @@ export function AgentConfigDialog() {
   return (
     <Modal title={`Agente del proyecto · ${projectName(root)}`} width={900} onClose={close}>
       <div className="flex max-h-[76vh] flex-col">
-        <div role="tablist" className="flex shrink-0 gap-1 border-b border-line-soft px-6">
-          {([["written", "Escritas"], ["refs", "Referencias"]] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("relative h-10 px-3 text-[12.5px] font-medium transition-colors", tab === id ? "text-fg" : "text-muted hover:text-fg-2")}>
+        <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line-soft px-6">
+          {([["written", "Escritas"], ["refs", "Referencias"], ["style", "ART Global Style Configurator"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("relative h-10 shrink-0 px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors", tab === id ? "text-fg" : "text-muted hover:text-fg-2")}>
               {label}
               {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
             </button>
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {tab === "refs" ? (
+          {tab === "style" ? (
+            <>
+              <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
+                Elige de 1 a 10 imágenes. Son el estilo de arte de este juego. El asistente las ve <b className="text-fg-2">antes de escribir</b> cualquier prompt de arte, así no hace falta repetir «estilo anime» ni otro estilo genérico.
+              </p>
+              {stylePick ? (
+                <ProjectPicker
+                  root={root}
+                  title="Estilo de arte"
+                  items={assetItems.filter((a) => STYLE_EXT.test(a.path))}
+                  loading={assetsLoading}
+                  query={assetQuery}
+                  onQuery={setAssetQuery}
+                  chosen={chosen}
+                  onToggle={(p) => setChosen((cur) => cur.includes(p) ? cur.filter((x) => x !== p) : cur.length >= STYLE_LIMIT - cfg.style.length ? cur : [...cur, p])}
+                  busy={copying === "style"}
+                  onBack={() => { setStylePick(false); setChosen([]); }}
+                  onAdd={() => {
+                    const list = assetItems.filter((a) => chosen.includes(a.path));
+                    setCopying("style");
+                    void addStyle(list.map((a) => projectFile(root, a)))
+                      .then(() => { setStylePick(false); setChosen([]); })
+                      .catch((err) => toast({ kind: "error", title: "No se pudo añadir", detail: String(err) }))
+                      .finally(() => setCopying(""));
+                  }}
+                />
+              ) : (
+                <>
+                  <div
+                    {...dropZone(async (items) => {
+                      setCopying("style");
+                      try { await addStyle(items); } catch (err) { toast({ kind: "error", title: "No se pudo añadir", detail: String(err) }); } finally { setCopying(""); }
+                    })}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-line px-3 py-3 text-[12.5px] text-muted"
+                  >
+                    <span>{copying === "style" ? "Copiando…" : `${cfg.style.length}/${STYLE_LIMIT} · suelta imágenes aquí`}</span>
+                    <span className="flex shrink-0 gap-1">
+                      <button type="button" onClick={() => { setStylePick(true); setChosen([]); setAssetQuery(""); }} className="h-7 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">Proyecto</button>
+                      <button type="button" onClick={() => { pickId.current = "style"; fileRef.current?.click(); }} className="flex h-7 items-center gap-1 rounded-md bg-surface-2 px-2 text-fg-2 hover:text-fg">
+                        <Upload size={12} /> Fuera
+                      </button>
+                    </span>
+                  </div>
+                  {cfg.style.length > 0 && (
+                    <div className="mt-3 grid grid-cols-5 gap-2">
+                      {cfg.style.map((name) => (
+                        <div key={name} className="relative aspect-square overflow-hidden rounded-lg bg-black">
+                          <button type="button" title="Ver a tamaño completo" onClick={() => void openStyle(name)} className="size-full">
+                            <AssetThumb root={root} path={styleFilePath(name)} />
+                          </button>
+                          <button type="button" title="Quitar" onClick={() => void removeStyle(name)} className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-black/70 text-white">
+                            <X size={11} />
+                          </button>
+                          <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/60 px-1.5 py-1 text-[10px] text-white">{name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+              {styleView && <FullscreenMedia src={styleView.src} name={styleView.name} kind="image" onClose={() => setStyleView(null)} />}
+            </>
+          ) : tab === "refs" ? (
             <>
               <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
                 Puedes añadir varios a la vez, del proyecto o de fuera. Solo las categorías <b className="text-fg-2">encendidas y con archivos</b> entran en cada mensaje. Al soltar o elegir, la categoría se enciende.
@@ -371,21 +464,6 @@ export function AgentConfigDialog() {
             placeholder={"Contexto que el asistente debe conocer siempre en este proyecto (historia, personajes, nombres…)."}
             className={cn(input, "resize-y leading-relaxed")}
           />
-
-          <div className="term-heading mb-1 mt-6 flex items-center gap-1.5"><Lock size={11} /> Rutas protegidas</div>
-          <p className="mb-2 text-[11.5px] text-muted">El asistente no puede modificar ni borrar archivos existentes aquí (sí crear nuevos). Si lo intenta, Lemon Studio lo revierte al terminar.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {cfg.protected.map((p) => (
-              <span key={p} className="flex items-center gap-1 rounded-lg bg-surface px-2 py-1 font-mono text-[11.5px] text-fg-2">
-                {p}
-                <button title="Quitar" onClick={() => setCfg((c) => ({ ...c, protected: c.protected.filter((x) => x !== p) }))} className="text-faint hover:text-error"><X size={11} /></button>
-              </span>
-            ))}
-            <span className="flex items-center gap-1 rounded-lg bg-bg/60 px-2">
-              <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPath()} placeholder="scenes/ui/**" className="w-32 bg-transparent py-1 font-mono text-[11.5px] text-fg outline-none placeholder:text-faint" />
-              <button title="Añadir" onClick={addPath} className="text-faint hover:text-fg"><Plus size={12} /></button>
-            </span>
-          </div>
           </>
           )}
         </div>
@@ -400,13 +478,14 @@ export function AgentConfigDialog() {
             e.target.value = "";
             if (!id || !files.length) return;
             setCopying(id);
-            void attach(id, files.map(local)).catch((err) => toast({ kind: "error", title: "No se pudo adjuntar", detail: String(err) })).finally(() => setCopying(""));
+            const job = id === "style" ? addStyle(files.map(local)) : attach(id, files.map(local));
+            void job.catch((err) => toast({ kind: "error", title: "No se pudo adjuntar", detail: String(err) })).finally(() => setCopying(""));
           }}
         />
         <div className="flex items-center justify-between border-t border-line-soft px-6 py-3">
-          <span className="flex items-center gap-1.5 text-[11.5px] text-muted"><ShieldCheck size={13} className="text-success" /> {activeCount} reglas activas · {refCount} referencias · {cfg.protected.length} rutas protegidas</span>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-muted"><ShieldCheck size={13} className="text-success" /> {activeCount} reglas activas · {refCount} referencias · {cfg.style.length}/{STYLE_LIMIT} estilo</span>
           <div className="flex gap-2">
-            <button onClick={() => setCfg({ ...DEFAULT_CONFIG, notes: cfg.notes, references: cfg.references })} className="h-8 rounded-lg bg-surface-2/60 px-3 text-[12px] text-fg-2 hover:bg-surface-2">Restablecer</button>
+            <button onClick={() => setCfg({ ...DEFAULT_CONFIG, notes: cfg.notes, references: cfg.references, style: cfg.style })} className="h-8 rounded-lg bg-surface-2/60 px-3 text-[12px] text-fg-2 hover:bg-surface-2">Restablecer</button>
             <button onClick={() => void save()} disabled={saving} className="btn-primary h-8 rounded-lg px-4 text-[12px] disabled:opacity-60">Guardar</button>
           </div>
         </div>

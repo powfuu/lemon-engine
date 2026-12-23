@@ -38,12 +38,12 @@ const MENU_MAX = 320;
  */
 export function Select<V extends string>({ value, options, onChange, ariaLabel, className, searchable, disabled }: Props<V>) {
   const [open, setOpen] = useState(false);
-  useOverlay(open);
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  useOverlay(open, list);
   const search = searchable ?? options.length > 8;
   const current = options.find((o) => o.value === value);
 

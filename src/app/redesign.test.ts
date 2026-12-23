@@ -13,8 +13,8 @@ const files = (dir: string): string[] =>
 
 // lemon-motor-redesign-AC-6
 test("no CLI launchers, workspaces, vim, standalone terminals or agents/tasks UI remain", () => {
-  // Codex is allowed again only as the assistant engine (ChatGPT plan), never as a CLI launcher tab.
-  const banned = /(claude code|gemini cli|opencode|workspaceStore|tabStore|sessionStore|useVimMode|TaskBoard|AgentsSection|newDefaultTerminal)/i;
+  // Codex and Claude Code are allowed only as assistant engines (user's plan), never as CLI launcher tabs.
+  const banned = /(gemini cli|opencode|workspaceStore|tabStore|sessionStore|useVimMode|TaskBoard|AgentsSection|newDefaultTerminal)/i;
   const hits = files(SRC).filter((f) => banned.test(readFileSync(f, "utf8")));
   assert.deepEqual(hits, []);
 });

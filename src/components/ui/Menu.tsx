@@ -10,8 +10,9 @@ export interface MenuItem { icon?: ReactNode; label: string; hint?: string; onSe
 export function Menu({ trigger, items, label }: { trigger: ReactNode; items: MenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: 0, right: 0 });
-  useOverlay(open);
+  useOverlay(open, popover);
   useEffect(() => {
     if (!open) return;
     const r = btn.current!.getBoundingClientRect();
@@ -31,6 +32,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
         <AnimatePresence>
           {open && (
             <motion.div
+              ref={popover}
               role="menu"
               data-menu
               initial={{ opacity: 0, y: -4, scale: 0.98 }}

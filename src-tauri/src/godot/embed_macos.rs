@@ -39,7 +39,7 @@ unsafe impl Send for Layer {}
 struct Shared {
     stream: Option<TcpStream>,
     thread: i64,
-    /// Last frame in webview points (x, y, w, h), visibility and pixel size.
+    /// Last frame in webview points (x, y, w, h), visibility and the game's render size.
     frame: Option<((f64, f64, f64, f64), bool, (i32, i32))>,
     layer: Option<Layer>,
     /// Host window scale factor (1.0 on regular screens, 2.0 on Retina).
@@ -136,8 +136,8 @@ fn read_loop(mut stream: TcpStream, shared: &Arc<Mutex<Shared>>, win: &WebviewWi
             eprintln!("[lemon-embed] mensaje no decodificado ({n} bytes)");
             continue;
         };
-        if name.starts_with("game_view") || name.starts_with("embed") || name == "debug_enter" {
-            eprintln!("[lemon-embed] <- {name} {data:?}");
+        if name.starts_with("game_view") || name.starts_with("embed") {
+            eprintln!("[lemon-embed] <- {name}");
         }
         match variant::action(&name, &data) {
             Action::Context(id) => {
@@ -194,6 +194,13 @@ fn apply(shared: &Arc<Mutex<Shared>>, win: &WebviewWindow) {
         let (Some(Layer(l, host)), Some(((x, y, w, h), visible, _))) = (s.layer.as_ref(), s.frame) else { return };
         let view = wv.inner() as *mut AnyObject;
         let root: *mut AnyObject = msg_send![view, layer];
+        // WebKit replaces its root layer (reloads, tab switches, resizes). If we don't put the
+        // container back on the current root — and the game host back in the container — the panel
+        // stays black even though both layers still exist. Re-adding an existing sublayer is a no-op.
+        if !root.is_null() {
+            let _: () = msg_send![root, addSublayer: &**l];
+        }
+        let _: () = msg_send![&**l, addSublayer: &**host];
         let flipped: bool = if root.is_null() { true } else { msg_send![root, isGeometryFlipped] };
         let vb: CGRect = msg_send![view, bounds];
         let fy = if flipped { y } else { vb.h - y - h };
@@ -205,7 +212,6 @@ fn apply(shared: &Arc<Mutex<Shared>>, win: &WebviewWindow) {
         let _: () = msg_send![&**l, setGeometryFlipped: flipped];
         let _: () = msg_send![&**host, setPosition: CGPoint { x: 0.0, y: h }];
         let _: () = msg_send![&**l, setHidden: !visible];
-        eprintln!("[lemon-embed] frame {x},{fy} {w}x{h} visible={visible} flipped={flipped}");
         let _: () = msg_send![class!(CATransaction), commit];
     });
 }

@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { useSettings } from "../../stores/settingsStore";
 import { toast } from "../../stores/toastStore";
-import { isTauri, isWindows } from "../../lib/platform";
+import { isTauri } from "../../lib/platform";
 
 export interface Download {
   id: string;
@@ -40,7 +40,8 @@ export function ensureGodot(): Promise<string> {
     const configured = useSettings.getState().godotPath.trim();
     try {
       const g = await invoke<{ path: string; version: string }>("godot_detect", { configured });
-      if ((!isWindows || g.version.startsWith("4.6.3.stable")) && await templatesOk()) return g.path;
+      // Any Godot 4 with templates is fine. Forcing exactly 4.6.3 reinstalled on every Play.
+      if (g.version.startsWith("4.") && await templatesOk()) return g.path;
     } catch {
       /* missing: install below */
     }

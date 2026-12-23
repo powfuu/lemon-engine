@@ -23,7 +23,7 @@ export function PullRebaseButton({ path, disabled }: { path: string; disabled: b
   };
   return (
     <button type="button" disabled={disabled || running} onClick={pull}
-      title="git pull --rebase --autostash · Reaplica tus commits sobre los cambios remotos y restaura tus cambios locales"
+      title="Trae el remoto, pone tus commits encima y conserva los cambios sin commitear"
       className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs text-fg-2 hover:bg-surface-2 disabled:opacity-50">
       {running ? <Loader2 className="animate-spin" size={13} /> : <GitPullRequest size={13} />}
       Pull Fetch Force

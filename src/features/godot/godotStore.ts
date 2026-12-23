@@ -84,7 +84,7 @@ let listening = false;
 export const useGodot = create<GodotState>()(
   persist(
     (set, get) => ({
-      mode: isWindows ? "web" : "integrated",
+      mode: "integrated", // Play defaults to the native (embedded) runtime on every platform
       hotReload: false,
       detached: false,
       status: "idle",
@@ -199,7 +199,9 @@ export const useGodot = create<GodotState>()(
               else if (e.data.includes("[LemonLive]")) noteLiveResult(true);
               if (/Failed to load script|Failed loading scene/.test(e.data) && !e.data.includes("[LemonPending]")) {
                 flushLog();
-                set({ message: get().log.slice(-12).join("\n"), status: "error" });
+                // Godot keeps running. Marking the session as error hid the picture on both
+                // Mac and Windows whenever one script failed to compile.
+                set({ message: get().log.slice(-12).join("\n") });
               }
             }
             else {
@@ -235,7 +237,8 @@ export const useGodot = create<GodotState>()(
       name: "lemon.godot",
       version: 2,
       migrate: (saved) => ({ ...(saved as object), hotReload: false }),
-      partialize: (s) => ({ mode: s.mode, webFile: s.webFile, hotReload: s.hotReload, detached: s.detached }),
+      // `mode` is intentionally NOT persisted: Play always starts on Native each launch.
+      partialize: (s) => ({ webFile: s.webFile, hotReload: s.hotReload, detached: s.detached }),
     },
   ),
 );

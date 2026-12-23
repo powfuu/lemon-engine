@@ -1,6 +1,6 @@
 import type { CodexStatus } from "../../services/codex";
 
-export type Engine = "api" | "codex";
+export type Engine = "api" | "codex" | "claude";
 export interface RunChoice { engine: Engine; model: string; effort?: string; fast?: boolean }
 const standard = ["low", "medium", "high"];
 

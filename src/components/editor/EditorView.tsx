@@ -2,8 +2,6 @@ import { motion } from "framer-motion";
 import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
-import { useChats } from "../../features/chat/chatStore";
-import { Lock, LockOpen } from "lucide-react";
 import { ProjectTerminal } from "./ProjectTerminal";
 import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -77,8 +75,6 @@ function StudioToggle({ on, label, title, disabled, onChange }: { on: boolean; l
 
 function Toolbar({ path }: { path: string }) {
   const g = useGodot(useShallow(({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop }) => ({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop })));
-  const thread = useUi((s) => s.activeThread[path]);
-  const editable = useChats((s) => !!thread && !!s.allowDesign[thread]);
   const leftOpen = useUi((s) => s.leftOpen);
   const playing = g.status === "running" || g.status === "exporting";
   return (
@@ -110,11 +106,6 @@ function Toolbar({ path }: { path: string }) {
         trigger={<MoreHorizontal size={16} />}
         items={[
           { icon: <Command size={14} />, label: "Paleta de comandos", hint: `${modKey}K`, onSelect: () => useUi.setState({ paletteOpen: true }) },
-          ...(thread ? [{
-            icon: editable ? <LockOpen size={14} /> : <Lock size={14} />,
-            label: editable ? "Diseño editable · Volver a proteger" : "Diseño protegido · Permitir un mensaje",
-            onSelect: () => useChats.getState().setAllowDesign(thread, !editable),
-          }] : []),
           { icon: <Smartphone size={14} />, label: "Control desde el móvil", onSelect: () => useRemote.getState().open() },
           { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },

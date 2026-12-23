@@ -27,6 +27,8 @@ export function App() {
   useEffect(() => {
     if (isTauri) void invoke("startup_ready").catch(console.error);
     void checkForUpdates();
+    const updates = window.setInterval(() => void checkForUpdates(), 30 * 60 * 1000);
+    return () => window.clearInterval(updates);
   }, []);
   return (
     <MotionConfig reducedMotion="user">

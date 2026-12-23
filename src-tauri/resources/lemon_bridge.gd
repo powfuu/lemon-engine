@@ -5,6 +5,7 @@ extends Node
 var udp := PacketPeerUDP.new()
 var forwarded := false
 var detached := false
+var _fps := 0
 # Recording: raw frames written into rec_dir every 1/rec_fps s (Lemon Studio encodes them to MP4 live).
 var rec_dir := ""
 var rec_fps := 40.0
@@ -456,6 +457,10 @@ func _ready() -> void:
 	if OS.has_feature("web") and JavaScriptBridge.get_interface("lemonReady") != null:
 		_web_callback = JavaScriptBridge.create_callback(_web_patch)
 		JavaScriptBridge.get_interface("window").lemonReady(_web_callback)
+		# Same Fixed Size as native: logical size follows the project window, not the panel size.
+		_match_editor()
+		# Let the browser's requestAnimationFrame drive the rate (follows the display: 60/120).
+		Engine.max_fps = _target_fps()
 		set_process(false)
 		return
 	var port := -1
@@ -467,8 +472,17 @@ func _ready() -> void:
 	if port < 0:
 		queue_free()
 		return
+	# Match the monitor: max_fps = display refresh (60 Hz → 60, 120 Hz → 120). A fixed 120
+	# made 60 Hz displays miss frames, so follow the real rate instead.
+	_fps = _target_fps()
+	_match_editor()
 	process_mode = Node.PROCESS_MODE_ALWAYS # keep listening while the game is paused
 	udp.bind(port, "127.0.0.1")
+	# vsync keeps frames aligned to the monitor on a real window. Skip it when embedded: the
+	# host compositor presents our layer, so poking the swap chain stalls it. After bind so
+	# nothing here can delay the studio connecting.
+	if DisplayServer.get_name() != "embedded":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	if detached:
 		return # own OS window: decorations, focus and input stay with the game
 	var w := get_window()
@@ -534,7 +548,43 @@ func _apply_bounds(m: Dictionary) -> void:
 	w.position = Vector2i(int(m.get("x", 0)), int(m.get("y", 0))) if show else Vector2i(-30000, -30000)
 	w.always_on_top = show and bool(m.get("top", false))
 	w.visible = show or OS.get_name() == "macOS"
-	Engine.max_fps = 0 if show else 5
+	if show:
+		_fps = _target_fps() # re-target in case the window moved to another monitor
+	Engine.max_fps = _fps if show else 5
+	if show:
+		_match_editor()
+
+func _target_fps() -> int:
+	# Cap frames at the current monitor's refresh so the game runs at its rate (60 or 120).
+	var hz := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+	if hz <= 0.0:
+		hz = DisplayServer.screen_get_refresh_rate() # primary screen fallback
+	# Still unknown (embedded/web): 0 = unlimited, capped by vsync / rAF to the display anyway.
+	return int(round(hz)) if hz > 0.0 else 0
+
+func _match_editor() -> void:
+	# Keep the game's logical size at the project resolution, but render it at the real device
+	# resolution so it stays crisp on 2K/4K screens (CANVAS_ITEMS), and KEEP the aspect so it
+	# always fits — fullscreen, panel or detached — with letterbox bars instead of cropping or
+	# stretching. Applies to the embedded Mac layer too (fullscreen used to crop there).
+	var w := get_window()
+	var size := Vector2i(
+		int(ProjectSettings.get_setting("display/window/size/viewport_width", 1152)),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+	)
+	var ow := int(ProjectSettings.get_setting("display/window/size/window_width_override", 0))
+	var oh := int(ProjectSettings.get_setting("display/window/size/window_height_override", 0))
+	if ow > 0 and oh > 0:
+		size = Vector2i(ow, oh)
+	if size.x < 1 or size.y < 1:
+		return
+	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	w.content_scale_size = size
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_SIZE_CHANGED:
+		_match_editor()
 
 var stepping := false
 

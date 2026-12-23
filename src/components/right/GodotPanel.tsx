@@ -255,9 +255,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     let alive = true;
     // macOS: the game is a separate window; it follows Lemon Studio (hidden when another app is in front
     // or the editor is minimised). Windows embeds it as a child window, which follows the parent itself.
-    let active = true;
     let minimized = false;
-    let blur = 0;
     let last = "";
     const sync = () => {
       raf = 0;
@@ -265,10 +263,15 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       const el = ref.current;
       if (!el || !alive) return;
       const r = el.getBoundingClientRect();
-      const { activeDoc, settingsOpen, overlays } = useUi.getState();
+      const { activeDoc, settingsOpen, overlays, overlayRects } = useUi.getState();
+      // Only step aside when a blocking overlay is open or an anchored popover actually overlaps
+      // the game — side/toolbar popovers no longer blank the whole viewport.
+      const covered =
+        overlays > 0 ||
+        Object.values(overlayRects).some((o) => o.x < r.right && o.x + o.w > r.left && o.y < r.bottom && o.y + o.h > r.top);
       const b = {
         x: r.x, y: r.y, width: r.width, height: r.height,
-        visible: active && !minimized && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && overlays === 0, mode: "native" }) && r.width > 1 && r.height > 1,
+        visible: !minimized && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,
       };
       const key = `${Math.round(b.x)}:${Math.round(b.y)}:${Math.round(b.width)}:${Math.round(b.height)}:${b.visible}`;
@@ -298,26 +301,13 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     track(win.onMoved(schedule));
     track(win.onResized(schedule));
     track(win.onScaleChanged(schedule));
-    // The game window stays above the editor even when Lemon Studio loses focus; it only hides when the
-    // editor is minimised/hidden, another center tab is active, or a modal is open.
-    if (isMac) {
-      track(win.onFocusChanged(({ payload }) => {
-        window.clearTimeout(blur);
-        if (payload) { active = true; schedule(); }
-        else blur = window.setTimeout(() => { active = false; schedule(); }, 250);
-      }));
-      void win.isFocused().then((f) => { active = f; schedule(); });
-    }
-    // Re-assert position/visibility so the game never stays hidden or misplaced (Stage Manager, late
-    // window on Windows) and notice minimising, which fires no event on every platform.
+    // Re-place even when the panel has not moved. On Mac the game layer falls off the
+    // web view and the panel stays black; on Windows the popup has to follow the window.
     const tick = window.setInterval(() => {
-      if (isWindows) {
-        // A late HWND needs another placement even when the panel has not moved.
-        last = "";
-        schedule();
-      }
+      last = "";
+      schedule();
       void win.isMinimized().then((m) => { if (m !== minimized) { minimized = m; schedule(); } });
-    }, isWindows ? 1000 : 1500);
+    }, 1000);
     const unsub = useUi.subscribe(schedule);
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("resize", schedule);
@@ -326,7 +316,6 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     return () => {
       alive = false;
       window.clearInterval(tick);
-      window.clearTimeout(blur);
       ro.disconnect();
       cancelAnimationFrame(raf);
       un.forEach((f) => f());

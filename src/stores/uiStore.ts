@@ -27,8 +27,11 @@ interface UiState {
   viewportMax: boolean;
   /** What fills the center while the game is in its own window. */
   detachedFill: "dock" | "chat";
-  /** Open menus/modals/palette: the native game (drawn above the web view) hides while > 0. */
+  /** Blocking overlays (modals/palette): the native game (drawn above the web view) hides while > 0. */
   overlays: number;
+  /** Anchored popovers (menus/selects) by id. The game hides only when one overlaps its rect. */
+  overlayRects: Record<number, { x: number; y: number; w: number; h: number }>;
+  setOverlayRect: (id: number, rect: { x: number; y: number; w: number; h: number } | null) => void;
   /** ⌘K command palette. */
   paletteOpen: boolean;
   /** Per-project agent rules dialog. */
@@ -65,6 +68,14 @@ export const useUi = create<UiState>()(
       viewportMax: false,
       detachedFill: "dock",
       overlays: 0,
+      overlayRects: {},
+      setOverlayRect: (id, rect) =>
+        set((s) => {
+          const next = { ...s.overlayRects };
+          if (rect) next[id] = rect;
+          else delete next[id];
+          return { overlayRects: next };
+        }),
       paletteOpen: false,
       agentConfigOpen: false,
       sheetSeed: null,
@@ -82,6 +93,6 @@ export const useUi = create<UiState>()(
       setActiveDoc: (activeDoc) => set({ activeDoc }),
       setThread: (project, id) => set((s) => ({ activeThread: { ...s.activeThread, [project]: id } })),
     }),
-    { ...persistOptions, name: "lemon.ui", partialize: ({ settingsOpen: _s, viewportMax: _m, overlays: _o, paletteOpen: _k, agentConfigOpen: _a, sheetSeed: _p, setSheetSeed: _f, ...rest }) => rest },
+    { ...persistOptions, name: "lemon.ui", partialize: ({ settingsOpen: _s, viewportMax: _m, overlays: _o, overlayRects: _or, setOverlayRect: _sor, paletteOpen: _k, agentConfigOpen: _a, sheetSeed: _p, setSheetSeed: _f, ...rest }) => rest },
   ),
 );

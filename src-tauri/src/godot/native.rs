@@ -149,6 +149,34 @@ pub fn patch(state: &GodotNative, id: u32, patch: String) -> Result<(), String> 
     Ok(())
 }
 
+/// Same pixels the Godot editor's Game view uses in Fixed Size: the window override, else the
+/// project viewport. Godot's own default is 1152×648 when the project does not say.
+pub fn project_window_size(project_dir: &str) -> (i32, i32) {
+    let text = std::fs::read_to_string(std::path::Path::new(project_dir).join("project.godot")).unwrap_or_default();
+    project_window_size_from(&text)
+}
+
+pub fn project_window_size_from(text: &str) -> (i32, i32) {
+    let num = |key: &str| -> i32 {
+        for line in text.lines() {
+            let line = line.trim();
+            let Some(rest) = line.strip_prefix(key) else { continue };
+            let rest = rest.trim_start();
+            if !rest.starts_with('=') { continue }
+            let val = rest[1..].split(['#', ';']).next().unwrap_or("").trim();
+            if let Ok(v) = val.parse::<i32>() { return v }
+            if let Ok(v) = val.parse::<f64>() { return v.round() as i32 }
+        }
+        0
+    };
+    let ow = num("window/size/window_width_override");
+    let oh = num("window/size/window_height_override");
+    if ow > 0 && oh > 0 { return (ow, oh) }
+    let vw = num("window/size/viewport_width");
+    let vh = num("window/size/viewport_height");
+    (if vw > 0 { vw } else { 1152 }, if vh > 0 { vh } else { 648 })
+}
+
 /// (x, y, w, h) in physical pixels. Screen-absolute on macOS, client-relative on Windows.
 fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32, i32), String> {
     let s = win.scale_factor().map_err(|e| e.to_string())?;
@@ -198,7 +226,10 @@ pub fn run(
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
         .port();
-    let (x, y, w, h) = rect(win, &b, !cfg!(windows))?;
+    let (x, y, _, _) = rect(win, &b, !cfg!(windows))?;
+    // Editor Fixed Size: draw at the project resolution, then show it scaled. A forced 4K buffer
+    // is what made rain and particles drop frames here and not in Godot.
+    let (w, h) = project_window_size(root);
     #[cfg(target_os = "macos")]
     let embed = if integrated { Some(super::embed_macos::Host::start(win)?) } else { None };
     #[allow(unused_mut)]
@@ -207,14 +238,6 @@ pub fn run(
     if let Some((_, p)) = &embed {
         args.extend(["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")]);
     }
-    // Born as a child of Lemon Studio. Hunting the popup afterwards is what made Windows Play miss the window.
-    #[cfg(windows)]
-    if integrated {
-        if let Ok(h) = win.hwnd() {
-            args.push("--wid".into());
-            args.push((h.0 as isize).to_string());
-        }
-    }
     let mut user = vec![format!("--lemon-port={port}")];
     if !integrated {
         user.push("--lemon-detached".into());
@@ -222,6 +245,9 @@ pub fn run(
     args.extend([
         "--position".into(), format!("{x},{y}"),
         "--resolution".into(), format!("{w}x{h}"),
+        // A connected debugger otherwise pauses the game on every script error until we answer.
+        // The log showed `gust` / `advance` on Nil every frame; the editor does not stop for those.
+        "--ignore-error-breaks".into(),
         "--".into(),
     ]);
     args.extend(user);
@@ -325,9 +351,16 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
     let Some(n) = g.as_mut() else { return Ok(()) };
     #[cfg(windows)]
     {
-         let (x, y, w, h) = rect(win, &b, false)?;
-         let parent = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
-         let _ = super::embed_windows::place(&mut n.hwnd, n.pid, parent, (x, y, w, h), b.visible)?;
+        // CSS pixels in the webview, turned into screen pixels. The game is an owned
+        // popup over that rectangle: parenting it under the window paints it behind WebView2.
+        let scale = win.scale_factor().unwrap_or(1.0);
+        let origin = win.inner_position().map_err(|e| e.to_string())?;
+        let x = origin.x + (b.x * scale).round() as i32;
+        let y = origin.y + (b.y * scale).round() as i32;
+        let w = (b.width * scale).round().max(1.0) as i32;
+        let h = (b.height * scale).round().max(1.0) as i32;
+        let owner = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        let _ = super::embed_windows::place(&mut n.hwnd, n.pid, owner, (x, y, w, h), b.visible)?;
         Ok(())
     }
     #[cfg(not(windows))]
@@ -359,6 +392,15 @@ mod tests {
         let out = with_autoload("config_version=5\n").unwrap();
         assert!(out.contains("[autoload]\n\nLemonBridge="));
         assert!(out.starts_with("config_version=5\n"));
+    }
+
+    #[test]
+    fn project_window_matches_the_editor_fixed_size() {
+        let over = "window/size/viewport_width=1920\nwindow/size/viewport_height=1080\nwindow/size/window_width_override=1280\nwindow/size/window_height_override=720\n";
+        assert_eq!(project_window_size_from(over), (1280, 720));
+        assert_eq!(project_window_size_from("window/size/viewport_width=640\nwindow/size/viewport_height=360\n"), (640, 360));
+        assert_eq!(project_window_size_from("window/size/viewport_width=1920 # design\nwindow/size/viewport_height=1080\n"), (1920, 1080));
+        assert_eq!(project_window_size_from(""), (1152, 648));
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -243,44 +243,67 @@ pub fn parse_limits(log: &str) -> Option<CodexLimits> {
         let v: serde_json::Value = serde_json::from_str(l).ok()?;
         let p = v.get("payload")?;
         let rl = p.get("rate_limits")?;
+        let primary = rl.get("primary").and_then(window);
+        let secondary = rl.get("secondary").and_then(window);
+        // The newest token_count event can carry rate_limits with null windows (credits-only /
+        // transient). Skip it and keep scanning back so the last real usage % still shows.
+        if primary.is_none() && secondary.is_none() {
+            return None;
+        }
         Some(CodexLimits {
             plan: rl.get("plan_type").and_then(|x| x.as_str()).map(String::from),
-            primary: rl.get("primary").and_then(window),
-            secondary: rl.get("secondary").and_then(window),
+            primary,
+            secondary,
             session_tokens: p.pointer("/info/total_token_usage/total_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
             updated_at: v.get("timestamp").and_then(|x| x.as_str()).map(String::from),
         })
     })
 }
 
-/// Newest session log under ~/.codex/sessions (YYYY/MM/DD/*.jsonl).
-fn newest_session() -> Option<PathBuf> {
-    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
-    let mut stack = vec![codex_home()?.join("sessions")];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).ok()?.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x == "jsonl") {
-                if let Ok(t) = e.metadata().and_then(|m| m.modified()) {
-                    if best.as_ref().is_none_or(|(b, _)| t > *b) {
-                        best = Some((t, p));
-                    }
+/// Last `rate_limits` record in a session log, reading only its tail (logs can be tens of MB).
+fn limits_from_log(path: &Path) -> Option<CodexLimits> {
+    const TAIL: u64 = 512 * 1024;
+    let mut file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    parse_limits(&String::from_utf8_lossy(&bytes))
+}
+
+/// Most recent `rate_limits` record across the newest session logs. The newest file can be an
+/// empty/imported session without token counts; only looking at it left the usage panel stale.
+fn limits_from_sessions(sessions: &Path) -> Option<CodexLimits> {
+    const RECENT: usize = 8;
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    let mut stack = vec![sessions.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|x| x == "jsonl") {
+                if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
+                    files.push((modified, path));
                 }
             }
         }
     }
-    best.map(|(_, p)| p)
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .into_iter()
+        .take(RECENT)
+        .filter_map(|(_, path)| limits_from_log(&path))
+        .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
 }
 
 /// Plan usage as Codex last reported it (no network, no credentials).
 #[tauri::command]
 pub async fn codex_limits() -> Result<Option<CodexLimits>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let p = newest_session()?;
-        let text = std::fs::read_to_string(p).ok()?;
-        parse_limits(&text)
+        let sessions = codex_home()?.join("sessions");
+        limits_from_sessions(&sessions)
     })
     .await
     .map_err(|e| e.to_string())
@@ -542,6 +565,58 @@ mod tests {
         assert_eq!(l.secondary.unwrap().window_minutes, 10080);
         assert_eq!(l.session_tokens, 99);
         assert_eq!(parse_limits("nada"), None);
+    }
+
+    // usage-web-fps-AC-4
+    #[test]
+    fn skips_newest_record_with_null_windows() {
+        // Real Codex logs: the very last token_count can carry rate_limits with null windows
+        // (credits-only). parse_limits must fall back to the last record that has real windows.
+        let log = concat!(
+            r#"{"timestamp":"t1","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100}},"rate_limits":{"primary":{"used_percent":88.0,"window_minutes":300,"resets_at":1},"plan_type":"premium"}}}"#, "\n",
+            r#"{"timestamp":"t2","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":120}},"rate_limits":{"limit_id":"premium","primary":null,"secondary":null,"credits":{"has_credits":false,"balance":"0"},"plan_type":null}}}"#, "\n"
+        );
+        let l = parse_limits(log).unwrap();
+        assert_eq!(l.primary.unwrap().used_percent, 88.0);
+        assert_eq!(l.plan.as_deref(), Some("premium"));
+    }
+
+    // usage-web-fps-AC-3
+    #[test]
+    fn latest_limits_skips_newest_without_limits() {
+        let dir = std::env::temp_dir().join(format!("lemon-limits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("2026/12/22")).unwrap();
+        std::fs::create_dir_all(dir.join("2026/12/23")).unwrap();
+        std::fs::write(dir.join("2026/12/22/a.jsonl"), concat!(
+            r#"{"timestamp":"2026-12-22T15:30:02.908Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":42}},"rate_limits":{"primary":{"used_percent":91.0,"window_minutes":10080,"resets_at":1798321994},"plan_type":"prolite"}}}"#, "\n"
+        )).unwrap();
+        std::fs::write(dir.join("2026/12/23/b.jsonl"),
+            r#"{"timestamp":"2026-12-23T09:00:00Z","type":"session_meta","payload":{}}"#).unwrap();
+        let l = limits_from_sessions(&dir).unwrap();
+        assert_eq!(l.session_tokens, 42);
+        assert_eq!(l.plan.as_deref(), Some("prolite"));
+        assert_eq!(l.primary.unwrap().used_percent, 91.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // usage-web-fps-AC-3
+    #[test]
+    fn latest_limits_compares_timestamps_across_sessions() {
+        let dir = std::env::temp_dir().join(format!("lemon-limits-ts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rec = |ts: &str, tokens: u64| format!(
+            r#"{{"timestamp":"{ts}","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"total_tokens":{tokens}}}}},"rate_limits":{{"primary":{{"used_percent":10.0,"window_minutes":300,"resets_at":1}},"plan_type":"plus"}}}}}}"#
+        );
+        // Archivo escrito primero pero con registro más reciente.
+        std::fs::write(dir.join("a.jsonl"), rec("2026-12-23T10:00:00Z", 77)).unwrap();
+        // Archivo con mtime más nuevo pero registro más antiguo.
+        std::fs::write(dir.join("b.jsonl"), rec("2026-12-22T10:00:00Z", 11)).unwrap();
+        let l = limits_from_sessions(&dir).unwrap();
+        assert_eq!(l.session_tokens, 77);
+        assert_eq!(l.updated_at.as_deref(), Some("2026-12-23T10:00:00Z"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // lemon-codex-AC-2

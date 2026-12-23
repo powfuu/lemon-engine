@@ -215,14 +215,80 @@ pub fn openai_cancel(state: State<'_, Cancels>, thread_id: String) {
     state.0.lock().unwrap().insert(thread_id);
 }
 
+/// `data:image/...;base64,...` from the project's art-style set.
+pub(crate) fn decode_style_ref(url: &str) -> Result<(String, String, Vec<u8>), String> {
+    use base64::Engine;
+    let (head, b64) = url.split_once(',').ok_or("referencia de estilo no válida")?;
+    let (mime, ext) = if head.contains("jpeg") || head.contains("jpg") {
+        ("image/jpeg", "jpg")
+    } else if head.contains("webp") {
+        ("image/webp", "webp")
+    } else if head.contains("gif") {
+        ("image/gif", "gif")
+    } else {
+        ("image/png", "png")
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|e| e.to_string())?;
+    if bytes.is_empty() {
+        return Err("referencia de estilo vacía".into());
+    }
+    Ok((mime.into(), ext.into(), bytes))
+}
+
+async fn generations(key: &str, model: &str, prompt: &str, size: &str) -> Result<reqwest::Response, String> {
+    post("/images/generations", key, &json!({"model": model, "prompt": prompt, "size": size, "n": 1})).await
+}
+
+/// Image edit with the style references attached, so the generator sees them and not only the text.
+async fn edit_with_style(key: &str, model: &str, prompt: &str, size: &str, refs: &[String]) -> Result<reqwest::Response, String> {
+    let mut form = reqwest::multipart::Form::new()
+        .text("model", model.to_string())
+        .text("prompt", prompt.to_string())
+        .text("size", size.to_string())
+        .text("n", "1");
+    for (i, url) in refs.iter().take(10).enumerate() {
+        let (mime, ext, bytes) = decode_style_ref(url)?;
+        let part = reqwest::multipart::Part::bytes(bytes)
+            .file_name(format!("style-{i}.{ext}"))
+            .mime_str(&mime)
+            .map_err(|e| e.to_string())?;
+        form = form.part("image[]", part);
+    }
+    client()
+        .post(format!("{BASE}/images/edits"))
+        .bearer_auth(key)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo conectar con OpenAI: {}", e.without_url()))
+}
+
 #[tauri::command]
-pub async fn openai_image(model: String, prompt: String, size: String) -> Result<String, String> {
+pub async fn openai_image(model: String, prompt: String, size: String, references: Option<Vec<String>>) -> Result<String, String> {
     use base64::Engine;
     if !valid_size(&size) {
         return Err("Tamaño de imagen no válido".into());
     }
     let key = key()?;
-    let resp = post("/images/generations", &key, &json!({"model": model, "prompt": prompt, "size": size, "n": 1})).await?;
+    let refs = references.unwrap_or_default();
+    let resp = if refs.is_empty() {
+        generations(&key, &model, &prompt, &size).await?
+    } else {
+        match edit_with_style(&key, &model, &prompt, &size, &refs).await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                let status = r.status().as_u16();
+                let body = r.text().await.unwrap_or_default();
+                // The chat model already saw the style. A model that cannot take reference images still generates.
+                if status == 400 || status == 404 || status == 415 {
+                    generations(&key, &model, &prompt, &size).await?
+                } else {
+                    return Err(map_error(status, &body, &model, &key));
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    };
     let status = resp.status().as_u16();
     let body = resp.text().await.map_err(|e| e.to_string())?;
     if status >= 400 {
@@ -246,6 +312,17 @@ pub async fn openai_image(model: String, prompt: String, size: String) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn style_ref_reads_a_png_data_url() {
+        let (mime, ext, bytes) = decode_style_ref("data:image/png;base64,aGVsbG8=").unwrap();
+        assert_eq!(mime, "image/png");
+        assert_eq!(ext, "png");
+        assert_eq!(bytes, b"hello");
+        assert!(decode_style_ref("nope").is_err());
+        let (mime, ext, _) = decode_style_ref("data:image/jpeg;base64,YQ==").unwrap();
+        assert_eq!((mime.as_str(), ext.as_str()), ("image/jpeg", "jpg"));
+    }
 
     // lemon-motor-app-AC-openai
     #[test]

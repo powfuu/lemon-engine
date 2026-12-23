@@ -13,7 +13,7 @@ test("viewport toolbar: modes, resolution, scale, pause/step/screenshot, fullscr
   const bounds = s.slice(s.indexOf('invoke("godot_set_bounds"'), s.indexOf("const unsub = useUi.subscribe"));
   assert.match(bounds, /if \(isWindows\) return;\s*current\.stop\(\);/, "Windows keeps the native game running while waiting for its window");
   assert.doesNotMatch(bounds, /current\.setMode\("web"\)/);
-  assert.match(bounds, /setInterval[\s\S]*if \(isWindows\) \{[^}]*last = "";\s*schedule\(\)/, "Window placement is retried");
+  assert.match(bounds, /setInterval\([\s\S]*last = "";\s*schedule\(\)/, "Window placement is retried");
   assert.ok(toolbar.includes("Hot reload"));
   assert.ok(!s.includes('aria-label="Modo de juego"'));
   for (const t of ["RESOLUTIONS", "fitRect", '"Pausar"', "Avanzar un fotograma", "Copiar captura al portapapeles", "Pantalla completa (⌘/Ctrl+Enter)"]) assert.ok(s.includes(t), t);

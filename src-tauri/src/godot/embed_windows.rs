@@ -48,31 +48,16 @@ fn hwnd(h: isize) -> HWND {
     HWND(h as *mut _)
 }
 
-fn attached(child: HWND, parent: HWND) -> bool {
+fn overlay(child: HWND, owner: HWND) {
     unsafe {
-        GetAncestor(child, GA_PARENT) == parent
-            && GetWindowLongPtrW(child, GWL_STYLE) as u32 & WS_CHILD.0 != 0
-    }
-}
-
-fn attach(child: isize, parent: isize) -> Result<(), String> {
-    unsafe {
-        let c = hwnd(child);
-        let mut style = GetWindowLongPtrW(c, GWL_STYLE) as u32;
-        style &= !(WS_POPUP.0 | WS_CAPTION.0 | WS_THICKFRAME.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0 | WS_SYSMENU.0);
-        style |= WS_CHILD.0;
-        SetWindowLongPtrW(c, GWL_STYLE, style as isize);
-        let ex = GetWindowLongPtrW(c, GWL_EXSTYLE) as u32;
-        SetWindowLongPtrW(c, GWL_EXSTYLE, (ex & !WS_EX_APPWINDOW.0 | WS_EX_TOOLWINDOW.0) as isize);
-        // SetParent returns the old parent, which can be null on success.
-        // Verify the actual hierarchy before using client coordinates.
-        if GetAncestor(c, GA_PARENT) != hwnd(parent) {
-            let _ = SetParent(c, Some(hwnd(parent)));
-        }
-        // Windows may update the ancestor tree one message later. The next
-        // bounds tick will verify it again and repair the relationship if
-        // another component detached the game window.
-        Ok(())
+        let mut style = GetWindowLongPtrW(child, GWL_STYLE) as u32;
+        style &= !(WS_CHILD.0 | WS_CAPTION.0 | WS_THICKFRAME.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0 | WS_SYSMENU.0);
+        style |= WS_POPUP.0 | WS_VISIBLE.0;
+        SetWindowLongPtrW(child, GWL_STYLE, style as isize);
+        let ex = GetWindowLongPtrW(child, GWL_EXSTYLE) as u32;
+        SetWindowLongPtrW(child, GWL_EXSTYLE, (ex & !WS_EX_APPWINDOW.0 | WS_EX_TOOLWINDOW.0) as isize);
+        // Owned by Lemon Studio: stays above the editor, not above every other app.
+        SetWindowLongPtrW(child, GWLP_HWNDPARENT, owner.0 as isize);
     }
 }
 
@@ -86,23 +71,18 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: (i32
                 *cache = None;
             }
         }
-        let newly_attached = cache.is_none();
-        if newly_attached {
+        if cache.is_none() {
             let Some(h) = pid.and_then(|pid| find_window(pid, parent)) else { return Ok(false) };
             *cache = Some(h);
         }
         let h = hwnd(cache.unwrap());
-        let reattach = newly_attached || !attached(h, hwnd(parent));
-        if reattach {
-            attach(cache.unwrap(), parent)?;
-        }
+        overlay(h, hwnd(parent));
         if !visible {
             let _ = ShowWindow(h, SW_HIDE);
             return Ok(true);
         }
-        let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
-        if reattach { flags |= SWP_FRAMECHANGED; }
-        SetWindowPos(h, Some(HWND_TOP), r.0, r.1, r.2, r.3, flags).map_err(|e| e.to_string())?;
+        SetWindowPos(h, Some(HWND_TOP), r.0, r.1, r.2.max(1), r.3.max(1), SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED)
+            .map_err(|e| e.to_string())?;
         Ok(true)
     }
 }
@@ -123,15 +103,10 @@ mod tests {
             let mut cache = Some(game.0 as isize);
             let mut sync = |r| place(&mut cache, Some(std::process::id()), host.0 as isize, r, true).unwrap();
             assert!(sync((20, 30, 320, 180)));
-            // A valid cached HWND can be attached to the desktop again.
-            let _ = SetParent(game, None);
-            assert!(!attached(game, host));
             assert!(sync((25, 45, 480, 270)));
-            assert!(attached(game, host));
-            SetWindowPos(host, None, 110, 150, 700, 500, SWP_NOZORDER).unwrap();
             let mut rect = RECT::default();
             GetWindowRect(game, &mut rect).unwrap();
-            assert_eq!((rect.left, rect.top, rect.right, rect.bottom), (135, 195, 615, 465));
+            assert_eq!((rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top), (25, 45, 480, 270));
             DestroyWindow(host).unwrap();
         }
     }

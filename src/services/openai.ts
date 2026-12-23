@@ -28,7 +28,7 @@ export interface ChatResult {
 export const openai = {
   models: () => invoke<string[]>("openai_models"),
   cancel: (threadId: string) => invoke<void>("openai_cancel", { threadId }),
-  image: (model: string, prompt: string, size: string) => invoke<string>("openai_image", { model, prompt, size }),
+  image: (model: string, prompt: string, size: string, references: string[] = []) => invoke<string>("openai_image", { model, prompt, size, references }),
 
   /** Runs one Responses API round; resolves once the stream ends with `done` or `error`. */
   async chat(req: ChatRequest, onDelta: (text: string) => void, onToolCall?: (c: { callId: string; name: string; arguments: string }) => void): Promise<ChatResult> {

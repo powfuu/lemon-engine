@@ -1,4 +1,4 @@
-import { PullRebaseButton } from "../git/PullRebaseButton";
+import { PullRebaseButton } from "./PullRebaseButton";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDown, ArrowUp, Check, Copy, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -6,7 +6,7 @@ import { confirmDialog } from "../ui/ConfirmDialog";
 import { openFile } from "../../lib/openFile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { gitService, type Commit, type FileChange } from "../../services/git";
+import { gitMore, gitService, type Commit, type FileChange } from "../../services/git";
 import { useGit } from "../../features/git/gitStore";
 import { toast } from "../../stores/toastStore";
 import { hasMod, modKey } from "../../lib/platform";
@@ -69,6 +69,22 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
   const showCommit = (hash: string | null) => {
     setOpenCommit(hash);
     setTab("history");
+  };
+
+  // The refresh icon must actually talk to the remote: fetch first so `behind` reflects new
+  // upstream commits now (a local-only refresh never discovers them), then re-read the status.
+  const [fetchingManual, setFetchingManual] = useState(false);
+  const fetchAndRefresh = async () => {
+    if (fetchingManual) return;
+    setFetchingManual(true);
+    try {
+      await gitMore.fetch(path);
+    } catch (e) {
+      toast({ kind: "error", title: "No se pudo contactar con el remoto", detail: String(e) });
+    } finally {
+      setFetchingManual(false);
+      void refresh(path);
+    }
   };
 
   useEffect(() => {
@@ -264,14 +280,14 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
         <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
           disabled={!!busy || rebasing}
-          title={status.behind > 0 ? `${status.behind} commit${status.behind === 1 ? "" : "s"} to pull from ${status.upstream}` : "Pull from upstream"}
+          title={status.behind > 0 ? `Traer ${status.behind} ${status.behind === 1 ? "commit" : "commits"} de ${status.upstream ?? "origin"}` : "Traer los cambios del remoto"}
           onClick={() => {
             const n = status.behind;
             void act(
               "pull",
               () => gitService.pull(path),
-              n > 0 ? `Pulled ${n} commit${n === 1 ? "" : "s"} into ${status.branch}` : `Pulled ${status.branch}`,
-              `from ${status.upstream ?? "upstream"}`,
+              n > 0 ? `Pull: ${n} ${n === 1 ? "commit" : "commits"} en ${status.branch}` : `Pull: ${status.branch} está al día`,
+              status.upstream ?? "origin",
             );
           }}
           className={cn(
@@ -295,7 +311,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
           {busy === "push" ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />} Push
           {status.ahead > 0 && <span className="font-mono text-[10.5px] opacity-70">{status.ahead}</span>}
         </button>
-        <IconButton icon={RefreshCw} size="sm" label="Actualizar" onClick={() => void refresh(path)} />
+        <IconButton icon={RefreshCw} size="sm" label="Buscar cambios del remoto" spinning={fetchingManual} onClick={() => void fetchAndRefresh()} />
         </div>
       </div>
 

@@ -178,6 +178,39 @@ fn preview_copy(root_p: &Path) -> Result<tempfile::TempDir, String> {
     Ok(workspace)
 }
 
+/// True when an `.import` sidecar points at a file that is not on disk.
+/// The editor rebuilds those before Play. A direct launch does not, so `preload()` fails
+/// and the game prints "Failed to load script".
+fn imports_missing(root: &Path) -> bool {
+    fn walk(root: &Path, dir: &Path) -> bool {
+        let Ok(rd) = std::fs::read_dir(dir) else { return false };
+        for ent in rd.flatten() {
+            let path = ent.path();
+            let name = ent.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') { continue }
+            if path.is_dir() {
+                if walk(root, &path) { return true }
+            } else if let Some(text) = name.ends_with(".import").then(|| std::fs::read_to_string(&path).ok()).flatten() {
+                if import_dest_missing(root, &text) { return true }
+            }
+        }
+        false
+    }
+    walk(root, root)
+}
+
+fn import_dest_missing(root: &Path, text: &str) -> bool {
+    for line in text.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("path=") else { continue };
+        let rel = rest.trim().trim_matches('"');
+        let Some(rel) = rel.strip_prefix("res://") else { continue };
+        if rel.starts_with(".godot/imported/") && !root.join(rel).is_file() { return true }
+    }
+    false
+}
+
 /// Play the project where it already lives. Copying it on every Play reimported the whole
 /// game (the copy drops `.godot`) and is what made Play sit on "Importación".
 pub fn prepare_play(godot: &str, root: &str) -> Result<(), String> {
@@ -187,9 +220,15 @@ pub fn prepare_play(godot: &str, root: &str) -> Result<(), String> {
     }
     native::install_bridge(root)?;
     std::fs::create_dir_all(root_p.join(".godot/lemon-live")).map_err(|e| e.to_string())?;
-    // Do not run `godot --import` here. That headless pass is what left the
-    // viewport on Cargando with no window. The game imports as it starts.
-    let _ = godot;
+    // Only the missing imported files. A full copy-and-import is what froze Play on Cargando.
+    if imports_missing(root_p) {
+        let out = run_godot(crate::process::command(godot).args(["--headless", "--path", root, "--import"]), 120, "Importación")?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let tail: Vec<&str> = err.lines().rev().take(6).collect();
+            return Err(format!("No se pudieron importar los recursos.\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")));
+        }
+    }
     Ok(())
 }
 
@@ -204,11 +243,49 @@ pub fn prepare_native(godot: &str, root: &str) -> Result<tempfile::TempDir, Stri
     Ok(workspace)
 }
 
+/// Export command args. Release template avoids debug overhead in the web preview.
+fn web_export_args(staging: &Path, index: &Path) -> Vec<std::ffi::OsString> {
+    vec![
+        "--headless".into(),
+        "--path".into(),
+        staging.as_os_str().to_os_string(),
+        "--export-release".into(),
+        "Web".into(),
+        index.as_os_str().to_os_string(),
+    ]
+}
+
+/// Fixes the web canvas to the project resolution instead of letting the browser render at
+/// devicePixelRatio × iframe size (2× on Retina, which dropped the game's FPS). CSS stretches
+/// the fixed buffer to the iframe and `lemon_live.js` keeps the hot-reload/capture bridge.
+fn web_shell_html(html: &str, size: (u32, u32), script: &str) -> String {
+    let (w, h) = (size.0.max(1), size.1.max(1));
+    let mut out = html
+        .replacen("\"canvasResizePolicy\":2", "\"canvasResizePolicy\":0", 1)
+        .replacen("\"canvasResizePolicy\": 2", "\"canvasResizePolicy\": 0", 1);
+    if let Some(start) = out.find("<canvas") {
+        if let Some(end) = out[start..].find('>').map(|i| start + i + 1) {
+            out.replace_range(start..end, &format!(r#"<canvas id="canvas" width="{w}" height="{h}">"#));
+        }
+    }
+    // object-fit:contain scales the fixed drawing buffer to the iframe keeping its aspect (letterbox),
+    // so fullscreen / odd-sized panels fit without stretching or cropping.
+    let style = "<style>html,body{width:100%;height:100%;overflow:hidden;margin:0;background:#000}#canvas{display:block;width:100%!important;height:100%!important;object-fit:contain}</style>";
+    let head = format!("<script>{script}</script>{style}");
+    match out.find("</head>") {
+        Some(pos) => out.insert_str(pos, &head),
+        None => out.insert_str(0, &head),
+    }
+    out
+}
+
 pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String> {
     let root_p = Path::new(root);
     if !root_p.join("project.godot").is_file() {
         return Err("La carpeta no contiene project.godot".into());
     }
+    let (pw, ph) = native::project_window_size(root);
+    let canvas = (pw.max(1) as u32, ph.max(1) as u32);
     // Godot writes import sidecars and can update export_presets.cfg while exporting.
     // Export from a private mirror so simply running the game never dirties the user's repo.
     static EXPORT: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -219,11 +296,9 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     let cfg = std::fs::read_to_string(&cfg_path).unwrap_or_default();
     std::fs::write(&cfg_path, live_web_preset(&cfg)).map_err(|e| format!("No se pudo crear el preset Web: {e}"))?;
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let out = run_godot(crate::process::command(godot)
-        .args(["--headless", "--path"])
-        .arg(staging)
-        .args(["--export-debug", "Web"])
-        .arg(out_dir.join("index.html")), 300, "Exportación")?;
+    let index_path = out_dir.join("index.html");
+    let args = web_export_args(staging, &index_path);
+    let out = run_godot(crate::process::command(godot).args(&args), 300, "Exportación")?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if stderr.to_lowercase().contains("export template") {
         let ver = version_of(godot).unwrap_or_default();
@@ -240,8 +315,7 @@ pub fn export_web(godot: &str, root: &str, out_dir: &Path) -> Result<(), String>
     let index = out_dir.join("index.html");
     let html = std::fs::read_to_string(&index).map_err(|e| e.to_string())?;
     let script = include_str!("../../resources/lemon_live.js");
-    std::fs::write(index, html.replacen("<head>", &format!("<head><script>{script}</script>"), 1))
-        .map_err(|e| e.to_string())
+    std::fs::write(index, web_shell_html(&html, canvas, script)).map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -321,6 +395,47 @@ pub fn hash_root(root: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_import_dest_is_detected() {
+        let dir = std::env::temp_dir().join(format!("lemon-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".godot/imported")).unwrap();
+        let text = "path=\"res://.godot/imported/hero.png-abc.ctex\"\n";
+        assert!(import_dest_missing(&dir, text));
+        std::fs::write(dir.join(".godot/imported/hero.png-abc.ctex"), b"x").unwrap();
+        assert!(!import_dest_missing(&dir, text));
+        assert!(!import_dest_missing(&dir, "path=\"res://art/hero.png\"\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // usage-web-fps-AC-4
+    #[test]
+    fn web_shell_fixes_canvas_resolution() {
+        let src = concat!(
+            r#"<html><head><title>x</title></head><body>"#,
+            r#"<canvas id="canvas">no</canvas>"#,
+            r#"<script>const GODOT_CONFIG = {"canvasResizePolicy":2,"args":[]};</script>"#,
+            "</body></html>"
+        );
+        let out = web_shell_html(src, (1280, 720), "window.lemonReady = 1;");
+        assert!(out.contains(r#"<canvas id="canvas" width="1280" height="720">"#), "{out}");
+        assert!(out.contains(r#""canvasResizePolicy":0"#));
+        assert!(!out.contains(r#""canvasResizePolicy":2"#));
+        assert!(out.contains("width:100%!important"));
+        assert!(out.contains("height:100%!important"));
+        assert!(out.contains("window.lemonReady = 1;"));
+    }
+
+    // usage-web-fps-AC-5
+    #[test]
+    fn web_export_args_use_release() {
+        let args = web_export_args(Path::new("/tmp/p"), Path::new("/tmp/out/index.html"));
+        let args: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(args.contains(&"--export-release".to_string()), "{args:?}");
+        assert!(!args.contains(&"--export-debug".to_string()));
+        assert_eq!(&args[args.len() - 2..], &["Web".to_string(), "/tmp/out/index.html".to_string()]);
+    }
 
     // lemon-motor-app-AC-7
     #[test]

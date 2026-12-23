@@ -148,17 +148,50 @@ pub fn push(repo: &str) -> Result<String, String> {
     }
 }
 
-pub fn pull_rebase(repo: &str) -> Result<String, String> {
-    let output = git(repo, &["pull", "--rebase", "--autostash"])?;
-    // Git can exit successfully even if restoring the autostash conflicted.
-    if !git(repo, &["ls-files", "--unmerged"])?.is_empty() {
-        return Err("Conflictos al restaurar los cambios locales. Revisa Git y el stash antes de continuar.".into());
+fn current_branch(repo: &str) -> Result<String, String> {
+    let branch = git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let branch = branch.trim();
+    if branch.is_empty() || branch == "HEAD" {
+        return Err("No estás en una rama. Elige una y vuelve a intentar.".into());
     }
-    Ok(output)
+    Ok(branch.to_string())
+}
+
+fn no_upstream(err: &str) -> bool {
+    err.contains("no tracking") || err.contains("no upstream") || err.contains("There is no tracking")
+}
+
+/// Fetch, then pull. On conflicts the rebase or merge is aborted so the branch stays as it was.
+fn pull_with(repo: &str, rebase: bool) -> Result<String, String> {
+    let branch = current_branch(repo)?;
+    git(repo, &["fetch", "--prune", "origin"]).map_err(|e| format!("No se pudo conectar con origin: {e}"))?;
+    let args_tracked: &[&str] = if rebase { &["pull", "--rebase", "--autostash"] } else { &["pull", "--autostash"] };
+    let pulled = match git(repo, args_tracked) {
+        Err(e) if no_upstream(&e) => {
+            if rebase {
+                git(repo, &["pull", "--rebase", "--autostash", "origin", &branch])
+            } else {
+                git(repo, &["pull", "--autostash", "origin", &branch])
+            }
+        }
+        other => other,
+    };
+    let dirty = git(repo, &["ls-files", "--unmerged"]).ok().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    let conflicted = pulled.as_ref().err().is_some_and(|e| e.contains("CONFLICT") || e.contains("could not apply"));
+    if dirty || conflicted {
+        let _ = git(repo, &["rebase", "--abort"]);
+        let _ = git(repo, &["merge", "--abort"]);
+        return Err("Hay conflictos al traer los cambios. Tu rama se ha dejado como estaba.".into());
+    }
+    pulled
+}
+
+pub fn pull_rebase(repo: &str) -> Result<String, String> {
+    pull_with(repo, true)
 }
 
 pub fn pull(repo: &str) -> Result<String, String> {
-    git(repo, &["pull", "--ff-only"])
+    pull_with(repo, false)
 }
 
 #[cfg(test)]

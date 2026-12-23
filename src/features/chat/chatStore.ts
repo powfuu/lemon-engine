@@ -21,10 +21,11 @@ import { currentGame } from "../studio/studio";
 import { buildInstructions } from "../sections/instructions";
 import { TOOL_DEFS, runTool, type ToolName } from "./tools";
 import { codex } from "../../services/codex";
+import { claude } from "../../services/claude";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
 import { sessionsOf, sessionsPrompt } from "./sessions";
-import { DEFAULT_CONFIG, activeCustom, renderRules, violations, type AgentConfig } from "../agentConfig/config";
+import { DEFAULT_CONFIG, activeCustom, renderRules, styleFilePath, type AgentConfig } from "../agentConfig/config";
 import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
 
@@ -44,6 +45,22 @@ async function modelImages(root: string | null, images: string[]): Promise<strin
     }
     if (!isModelImage(data)) continue;
     out.push(/^data:image\/gif[;,]/i.test(data) ? gifSheet(data, true).png : data);
+  }
+  return out;
+}
+
+/** Global art-style images, as data URLs the model sees before it writes an art prompt. */
+async function projectStyle(root: string | null, files: string[]): Promise<string[]> {
+  if (!root || !files.length) return [];
+  const out: string[] = [];
+  for (const name of files.slice(0, 10)) {
+    try {
+      let data = `data:${mimeFor(name)};base64,${await fs.readBase64({ game: root, studio: null }, styleFilePath(name))}`;
+      if (/^data:image\/gif[;,]/i.test(data)) data = gifSheet(data, true).png;
+      if (isModelImage(data)) out.push(data);
+    } catch {
+      /* A missing style file is skipped; the rest still apply. */
+    }
   }
   return out;
 }
@@ -103,9 +120,6 @@ interface ChatState {
   queues: Record<string, QueuedMsg[]>;
   /** Removes a queued message; with `toDraft` it goes back to the composer to edit. */
   unqueue: (threadId: string, id: string, toDraft?: boolean) => void;
-  /** «Permitir cambios de diseño» for the next message only. */
-  allowDesign: Record<string, boolean>;
-  setAllowDesign: (threadId: string, on: boolean) => void;
   runIds: Record<string, string | null>;
   newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string }) => string;
   setFocus: (threadId: string, focus: string) => void;
@@ -121,10 +135,10 @@ interface ChatState {
 }
 
 /** Non-reactive per-thread runtime: stop flag and file versions read by the agent. */
-const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; allowDesign: boolean }>();
+const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; style: string[] }>();
 const rt = (id: string) => {
   let r = runtime.get(id);
-  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, allowDesign: false }));
+  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, style: [] }));
   return r;
 };
 
@@ -189,7 +203,7 @@ export const useChats = create<ChatState>()(
         const th = () => get().threads[threadId]!;
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
-        const rules = [renderRules(rt(threadId).cfg, { allowDesign: rt(threadId).allowDesign }), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
+        const rules = [renderRules(rt(threadId).cfg), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
         let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
         if (!th().codexSession) {
           // First turn: give Codex the same project context the API assistant gets.
@@ -231,6 +245,27 @@ export const useChats = create<ChatState>()(
         return failed ? "error" : "done";
       }
 
+      /**
+       * Runs one turn on Claude Code (Anthropic account). Scaffold: a single non-interactive text
+       * reply scoped to the project. Streaming deltas and tool-call mapping are left to tune later.
+       */
+      async function runClaudeTurn(threadId: string, turnId: string, text: string, choice: RunChoice): Promise<Turn["status"]> {
+        const th = () => get().threads[threadId]!;
+        const roots = rootsOf(th().projectId);
+        if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
+        const rules = [renderRules(rt(threadId).cfg), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
+        const prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
+        try {
+          const reply = await claude.run(prompt, choice.model || null, roots.game);
+          if (rt(threadId).stopped) return "stopped";
+          if (reply) addMsg(threadId, { id: uid(), kind: "assistant", text: reply, model: `claude:${choice.model || "predeterminado"}`, at: Date.now(), turnId });
+          return "done";
+        } catch (e) {
+          addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
+          return "error";
+        }
+      }
+
       async function runTurn(threadId: string, turnId: string, firstInput: unknown[], choice: RunChoice) {
         const th = () => get().threads[threadId]!;
         const r = rt(threadId);
@@ -240,9 +275,9 @@ export const useChats = create<ChatState>()(
         const roots = rootsOf(th().projectId);
         const path = th().projectId;
         const game = path ? await currentGame(path).catch(() => null) : null;
-        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg, { allowDesign: r.allowDesign })}\n\n${sessionsPrompt(th(), sessionsOf(get().threads, th()))}`;
+        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg)}\n\n${sessionsPrompt(th(), sessionsOf(get().threads, th()))}`;
         const ctxBase = {
-          protect: r.allowDesign ? [] : r.cfg.protected,
+          style: r.style,
           threadId, turnId, roots, versions: r.versions, timeoutSec: settings.commandTimeoutSec,
           godot: settings.godotPath || null, spritesModel: resolveModel({ role: "sprites" }, settings.models),
           isBusy, ownerName: (t: string) => findAgent(get().threads[t]?.agentId ?? "").name,
@@ -337,8 +372,6 @@ export const useChats = create<ChatState>()(
         threads: {},
         drafts: {},
         queues: {},
-        allowDesign: {},
-        setAllowDesign: (threadId, on) => set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: on } })),
         runIds: {},
         newThread: (projectId, agentId, opts) => {
           const id = uid();
@@ -368,7 +401,7 @@ export const useChats = create<ChatState>()(
           const t = get().threads[threadId];
           if (!t || (!text.trim() && images.length === 0)) return;
           const settings = useSettings.getState();
-          const model = settings.engine === "codex" ? settings.codexModel : resolveModel(findAgent(t.agentId), settings.models);
+          const model = settings.engine === "codex" ? settings.codexModel : settings.engine === "claude" ? settings.claudeModel : resolveModel(findAgent(t.agentId), settings.models);
           const choice = queued ?? effortOptions(settings.engine, model, t.agentId, useCodexStatus.getState().status, t.efforts).choice;
           if (t.busy) {
             set((s) => ({
@@ -392,22 +425,25 @@ export const useChats = create<ChatState>()(
           }));
           set((s) => ({ drafts: { ...s.drafts, [threadId]: { text: "", images: [] } } }));
 
-          // Project rules + one-shot design permission for this turn.
           const loaded = roots.game ? await loadAgentConfig(roots.game) : DEFAULT_CONFIG;
           // The personal library's (latest) version of a rule set wins over the project's snapshot.
           const lib = useRuleLibrary.getState().rules;
           r.cfg = { ...loaded, custom: [...activeCustom(lib, loaded.presets), ...(loaded.custom ?? []).filter((c) => !lib.some((l) => l.id === c.id))] };
-          r.allowDesign = !!get().allowDesign[threadId];
-          if (r.allowDesign) set((s) => ({ allowDesign: { ...s.allowDesign, [threadId]: false } }));
           const snap = await snapshots(roots);
           patchTurn(threadId, turnId, { checkpoints: snap.out });
           if (snap.failed) addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: "Sin git: no se podrá deshacer" });
 
           let status: Turn["status"] = "error";
           try {
-            const previews = await modelImages(roots.game, images);
-            const firstInput = [{ role: "user", content: [{ type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
-            status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, text, previews, choice) : await runTurn(threadId, turnId, firstInput, choice);
+            const [previews, style] = await Promise.all([modelImages(roots.game, images), projectStyle(roots.game, r.cfg.style)]);
+            r.style = style;
+            const styleLead = style.length
+              ? [{ type: "input_text", text: "Las imágenes anteriores son el estilo de arte global del proyecto. Míralas antes de escribir cualquier prompt de arte, sprite, fondo o interfaz. No lo reduzcas a una palabra como «anime»." }]
+              : [];
+            const firstInput = [{ role: "user", content: [...style.map((u) => ({ type: "input_image", image_url: u })), ...styleLead, { type: "input_text", text }, ...previews.map((u) => ({ type: "input_image", image_url: u }))] }];
+            status = choice.engine === "codex" ? await runCodexTurn(threadId, turnId, text, [...style, ...previews], choice)
+              : choice.engine === "claude" ? await runClaudeTurn(threadId, turnId, text, choice)
+              : await runTurn(threadId, turnId, firstInput, choice);
           } catch (e) {
             addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: String(e) });
           }
@@ -419,16 +455,8 @@ export const useChats = create<ChatState>()(
           const closed = [];
           for (const c of checkpoints) {
             try {
-              let after = await checkpoint.snapshot(c.repo);
-              let changed = await checkpoint.changes(c.repo, c.before, after);
-              // Design protection: undo edits/deletes of existing protected files (any engine).
-              const bad = c.repo === roots.game && !r.allowDesign ? violations(changed, r.cfg.protected) : [];
-              if (bad.length) {
-                await checkpoint.restore(c.repo, c.before, bad);
-                addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: `Protección de diseño: se revirtieron ${bad.length} ${bad.length === 1 ? "cambio" : "cambios"} en archivos protegidos (${bad.slice(0, 4).map((b) => b.path).join(", ")}${bad.length > 4 ? "…" : ""}). Activa «Permitir cambios de diseño» si querías cambiarlos.` });
-                after = await checkpoint.snapshot(c.repo);
-                changed = await checkpoint.changes(c.repo, c.before, after);
-              }
+              const after = await checkpoint.snapshot(c.repo);
+              const changed = await checkpoint.changes(c.repo, c.before, after);
               files += changed.length;
               closed.push({ ...c, after });
             } catch {
