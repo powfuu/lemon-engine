@@ -917,6 +917,9 @@ fn spawn_cloudflared(bin: &Path, port: u16) -> Option<Child> {
         .arg("--url")
         .arg(format!("http://127.0.0.1:{port}"))
         .arg("--no-autoupdate")
+        // Force HTTP/2 (TCP). The default QUIC (UDP 7844) is often blocked/slow and makes the
+        // quick tunnel take ~60-80 s to become reachable — with http2 it routes in ~1 s.
+        .arg("--protocol").arg("http2")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
