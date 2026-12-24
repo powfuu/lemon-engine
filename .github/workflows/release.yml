@@ -20,7 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Intel runner (macos-13) has far better availability than the arm64 macos-latest pool,
+          # yet still cross-builds the universal (Apple Silicon + Intel) .dmg.
+          - os: macos-13
             args: --target universal-apple-darwin --bundles dmg
             installer: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
@@ -36,7 +38,7 @@ jobs:
       - run: npm ci
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.os, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -55,6 +57,8 @@ jobs:
 
   publish:
     needs: installers
+    # Publish whatever built, even if one platform's runner was unavailable (don't lose the whole release).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +80,13 @@ jobs:
               RELEASE_TAG="build-$GITHUB_RUN_NUMBER"
             fi
           fi
-          gh release create "$RELEASE_TAG" installers/*.dmg installers/*.exe installers/*.msi \
+          shopt -s nullglob
+          files=(installers/*.dmg installers/*.exe installers/*.msi)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No installers were produced (both runners failed)." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Lemon Studio $RELEASE_TAG" \
             --notes "Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."
