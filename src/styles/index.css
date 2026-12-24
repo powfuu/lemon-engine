@@ -106,7 +106,7 @@ html.is-resizing { user-select: none; }
 .panel-header { background: color-mix(in srgb, var(--color-surface) 55%, transparent); border-bottom: 1px solid var(--color-line-soft); }
 
 /* Primary action: lemon with a soft glow. */
-.btn-primary { background: var(--color-accent); color: #101400; font-weight: 600; box-shadow: var(--shadow-glow); transition: filter .15s, transform .15s; }
+.btn-primary { background: var(--color-accent); color: var(--color-on-accent, #101400); font-weight: 600; box-shadow: var(--shadow-glow); transition: filter .15s, transform .15s; }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-primary:active { transform: translateY(1px); }
 

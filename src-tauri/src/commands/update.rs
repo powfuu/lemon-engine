@@ -72,9 +72,11 @@ open "$DEST"
         );
         let sh = dir.join("install.sh");
         std::fs::write(&sh, script).map_err(|e| e.to_string())?;
+        // `nohup` + `&` detaches the installer so it survives this app quitting. (`setsid` does not
+        // exist on macOS, which silently broke the whole update — the app quit without installing.)
         std::process::Command::new("sh")
             .arg("-c")
-            .arg(format!("setsid sh '{}' </dev/null >/tmp/lemon-update.log 2>&1 &", sh.display()))
+            .arg(format!("nohup sh '{}' </dev/null >/tmp/lemon-update.log 2>&1 &", sh.display()))
             .spawn()
             .map_err(|e| format!("No se pudo instalar: {e}"))?;
     }

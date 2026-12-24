@@ -18,6 +18,13 @@ function mix(a: string, b: string, t: number) {
   return "#" + [0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t).toString(16).padStart(2, "0")).join("");
 }
 
+/** Black or white text that reads on top of the accent colour, whatever it is (some are near-black). */
+function onAccent(hex: string): string {
+  const n = (i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) || 0;
+  const lum = 0.299 * n(0) + 0.587 * n(1) + 0.114 * n(2);
+  return lum > 150 ? "#101400" : "#ffffff";
+}
+
 /**
  * Light themes read as white, not grey: page and cards are white (cards keep a whisper of the
  * theme's tint), and hover/raised fills stay light but visible. Lines keep the theme's hue.
@@ -52,6 +59,8 @@ function apply(t: ThemeDef) {
   painted = true;
   const colors = t.mode === "light" ? whiten(t.colors) : t.colors;
   for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--color-${k}`, v);
+  // Readable text on top of the accent, whatever the theme's accent is (some are near-black).
+  root.style.setProperty("--color-on-accent", onAccent(colors.accent));
   root.style.colorScheme = t.mode;
   root.dataset.theme = t.id;
   root.classList.toggle("dark", t.mode === "dark");
