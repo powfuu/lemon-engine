@@ -30,7 +30,52 @@ fn startup_ready(app: tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Where crash traces are appended so a freeze/panic is never lost (read it after a crash).
+fn crash_log_path() -> Option<std::path::PathBuf> {
+    let base = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library/Logs"))
+    } else {
+        std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/state"))
+    }?;
+    Some(base.join("LemonStudio").join("crash.log"))
+}
+
+/// Log every Rust panic (thread, location, message, backtrace) to disk and stderr instead of dying
+/// silently, so recurring crashes can be diagnosed. Does not change behaviour otherwise.
+fn install_panic_logger() {
+    if std::env::var_os("RUST_BACKTRACE").is_none() {
+        std::env::set_var("RUST_BACKTRACE", "1");
+    }
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let loc = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
+        let msg = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".into());
+        let thread = std::thread::current().name().unwrap_or("unknown").to_string();
+        let entry = format!("\n==== PANIC ====\nthread: {thread}\nat: {loc}\nmsg: {msg}\n{bt}\n");
+        if let Some(path) = crash_log_path() {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                use std::io::Write;
+                let _ = f.write_all(entry.as_bytes());
+            }
+        }
+        eprintln!("{entry}");
+        default(info);
+    }));
+}
+
 pub fn run() {
+    install_panic_logger();
     tauri::Builder::default()
         .on_page_load(|view, payload| {
             if view.label() != "splash" || payload.event() != tauri::webview::PageLoadEvent::Finished {
