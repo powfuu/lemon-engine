@@ -18,6 +18,7 @@ import { RemoteHost } from "../features/remote/RemoteHost";
 import { AgentConfigDialog } from "../components/agent/AgentConfigDialog";
 import { DownloadsPanel } from "../components/ui/DownloadsPanel";
 import { WindowControls } from "../components/layout/WindowControls";
+import { UpdateOverlay } from "../components/ui/UpdateOverlay";
 import { checkForUpdates } from "../services/updater";
 
 /** Library (start screen) → Editor for the opened project. Settings is a modal over both. */
@@ -52,6 +53,7 @@ export function App() {
       <ErrorBoundary quiet label="Confirmación"><ConfirmDialog /></ErrorBoundary>
       <ErrorBoundary quiet label="Tooltips"><TitleTooltips /></ErrorBoundary>
       <ErrorBoundary quiet label="Credenciales"><CredentialsDialog /></ErrorBoundary>
+      <ErrorBoundary quiet label="Actualización"><UpdateOverlay /></ErrorBoundary>
     </MotionConfig>
   );
 }

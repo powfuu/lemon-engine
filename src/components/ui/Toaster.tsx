@@ -23,9 +23,13 @@ export function Toaster() {
               className="pointer-events-auto flex items-start gap-2 rounded-lg bg-surface px-3 py-2.5 shadow-pop"
             >
               <span className={cn("w-3 shrink-0 text-center font-semibold", tones[t.kind])}>{glyph[t.kind]}</span>
-              <div className="min-w-0 flex-1">
+              <div
+                className={cn("min-w-0 flex-1", t.onClick && "cursor-pointer")}
+                onClick={t.onClick ? () => { dismiss(t.id); t.onClick!(); } : undefined}
+                role={t.onClick ? "button" : undefined}
+              >
                 <div className="break-words text-[12.5px] font-medium text-fg">{t.title}</div>
-                {t.detail && <div className="selectable mt-0.5 break-words text-[11.5px] text-muted">{t.detail}</div>}
+                {t.detail && <div className={cn("mt-0.5 break-words text-[11.5px] text-muted", !t.onClick && "selectable")}>{t.detail}</div>}
               </div>
               <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-faint hover:text-fg">
                 <X size={13} />

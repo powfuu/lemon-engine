@@ -26,8 +26,9 @@ export const useAppUpdate = create<UpdateState>()((set, get) => ({
   async install() {
     if (get().installing) return;
     set({ installing: true });
-    toast({ kind: "info", title: "Descargando la actualización", detail: "La app se cerrará y volverá a abrirse sola." });
     try {
+      // Let the full-screen "Actualizando…" overlay paint and be seen before the app quits.
+      await new Promise((r) => setTimeout(r, 650));
       await invoke("app_install_update");
     } catch (e) {
       set({ installing: false });
@@ -54,6 +55,6 @@ export async function checkForUpdates() {
     useAppUpdate.setState({ latest });
     if (told === latest) return;
     told = latest;
-    toast({ kind: "info", title: `Lemon Studio ${latest} disponible`, detail: "Ábrelo en Ajustes, abajo, y pulsa Actualizar." });
+    toast({ kind: "info", title: `Lemon Studio ${latest} disponible`, detail: "Pulsa aquí para actualizar.", sticky: true, onClick: () => void useAppUpdate.getState().install() });
   } catch { /* Offline startup should remain silent. */ }
 }

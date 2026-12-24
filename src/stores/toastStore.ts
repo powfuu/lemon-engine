@@ -6,6 +6,10 @@ export interface Toast {
   kind: "info" | "success" | "error";
   title: string;
   detail?: string;
+  /** Click action for the whole toast (e.g. "update now"). */
+  onClick?: () => void;
+  /** Stay until dismissed or clicked (no auto-hide). */
+  sticky?: boolean;
 }
 
 interface ToastState {
@@ -19,7 +23,7 @@ export const useToasts = create<ToastState>()((set, get) => ({
   push: (t) => {
     const toast = { ...t, id: uid() };
     set((s) => ({ toasts: [...s.toasts.slice(-3), toast] }));
-    window.setTimeout(() => get().dismiss(toast.id), t.kind === "error" ? 7000 : 4000);
+    if (!t.sticky) window.setTimeout(() => get().dismiss(toast.id), t.kind === "error" ? 7000 : 4000);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
