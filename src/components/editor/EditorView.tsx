@@ -40,7 +40,7 @@ import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
-import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen, PanelRightOpen } from "lucide-react";
+import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Zap, ExternalLink } from "lucide-react";
 import { modKey } from "../../lib/platform";
 import { useRemote } from "../../features/remote/remote";
 
@@ -67,31 +67,11 @@ function HSplit({ size, min, max, onCommit }: { size: number; min: number; max: 
   return <div role="separator" aria-orientation="horizontal" onPointerDown={down} className="group relative h-1.5 shrink-0 cursor-row-resize"><span className="absolute inset-x-3 top-1/2 h-px -translate-y-1/2 rounded bg-transparent transition-colors group-hover:bg-accent/70" /></div>;
 }
 
-function StudioToggle({ on, label, title, disabled, onChange }: { on: boolean; label: string; title: string; disabled?: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      title={title}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={cn(
-        "flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[12px] font-medium transition-colors disabled:opacity-35",
-        on ? "text-fg" : "text-muted hover:text-fg-2",
-      )}
-    >
-      <span aria-hidden className={cn("relative h-[18px] w-8 shrink-0 overflow-hidden rounded-full transition-colors duration-200", on ? "bg-accent" : "bg-white/10")}>
-        <span className={cn("absolute top-[2px] left-[2px] size-[14px] rounded-full transition-transform duration-200", on ? "translate-x-[14px] bg-[#101400]" : "translate-x-0 bg-[#8d8d8d]")} />
-      </span>
-      {label}
-    </button>
-  );
-}
-
 function Toolbar({ path }: { path: string }) {
   const g = useGodot(useShallow(({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop }) => ({ mode, status, hotReload, detached, reload, setMode, setHotReload, setDetached, stop })));
   const leftOpen = useUi((s) => s.leftOpen);
   const rightOpen = useUi((s) => s.rightOpen);
+  const remoteOn = useRemote((s) => s.session !== null);
   const playing = g.status === "running" || g.status === "exporting";
   return (
     <header {...windowDragProps} style={windowControlsPad} className="flex h-12 shrink-0 items-center gap-1 px-2.5">
@@ -111,8 +91,6 @@ function Toolbar({ path }: { path: string }) {
         <div className="mx-0.5 h-4 w-px bg-line" />
         <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
         <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
-        <StudioToggle on={g.hotReload} label="Hot reload" title="Aplica los cambios en el juego en marcha, sin reiniciar Godot" onChange={g.setHotReload} />
-        <StudioToggle on={g.detached} label="Ventana aparte" title="El juego se abre en su propia ventana, para moverlo a otra pantalla" disabled={!isTauri} onChange={g.setDetached} />
       </div>
       <div className="flex-1" />
 
@@ -121,34 +99,20 @@ function Toolbar({ path }: { path: string }) {
           <PanelRightOpen size={15} /> Asistente
         </button>
       )}
-      <RemoteButton />
       <Menu
         label="Más opciones"
         trigger={<MoreHorizontal size={16} />}
         items={[
           { icon: <Command size={14} />, label: "Paleta de comandos", hint: `${modKey}K`, onSelect: () => useUi.setState({ paletteOpen: true }) },
-          { icon: <Smartphone size={14} />, label: "Control desde el móvil", onSelect: () => useRemote.getState().open() },
+          { icon: <Zap size={14} />, label: "Hot reload", active: g.hotReload, onSelect: () => g.setHotReload(!g.hotReload) },
+          { icon: <ExternalLink size={14} />, label: "Ventana aparte", active: g.detached, disabled: !isTauri, onSelect: () => g.setDetached(!g.detached) },
+          { icon: <Smartphone size={14} />, label: "Control desde el móvil", active: remoteOn, onSelect: () => useRemote.getState().open() },
           { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
           { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
         ]}
       />
     </header>
-  );
-}
-
-function RemoteButton() {
-  const on = useRemote((s) => s.session !== null);
-  return (
-    <button
-      title="Control desde el móvil"
-      aria-label="Control desde el móvil"
-      onClick={() => useRemote.getState().open()}
-      className="relative grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
-    >
-      <Smartphone size={16} />
-      {on && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
-    </button>
   );
 }
 

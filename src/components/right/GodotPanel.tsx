@@ -9,6 +9,7 @@ import { flushDetachedPatches, noteLiveResult, noteSetupPending, rememberBounds,
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
+import { useSettings } from "../../stores/settingsStore";
 import { Select } from "../ui/Select";
 import { nativeVisible, showsRestartPending } from "../../features/godot/urls";
 import { useUi } from "../../stores/uiStore";
@@ -88,8 +89,11 @@ export function GodotPanel({ root }: { root: string | null }) {
       const s = useGodot.getState();
       if (s.gameRoot !== root) return;
       booted.current = root;
-      // Already up (started before the viewport existed): restart it. Otherwise start it.
-      void s.reload(s.status === "running" || s.status === "exporting");
+      const alreadyUp = s.status === "running" || s.status === "exporting";
+      // Don't auto-start the game on launch unless the user opted in (Ajustes → Godot). A game that
+      // is already up (started before the viewport existed) is just re-attached to the viewport.
+      if (!alreadyUp && !useSettings.getState().autoLaunchGame) return;
+      void s.reload(alreadyUp);
     });
     return () => { cancel = true; cancelAnimationFrame(id); };
   }, [root, g.gameRoot, g.detached, boxSize.w, boxSize.h]);
@@ -264,6 +268,9 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     // or the editor is minimised). Windows embeds it as a child window, which follows the parent itself.
     let minimized = false;
     let last = "";
+    // True while the window is being dragged (the native game can't keep up; hide it meanwhile).
+    let dragging = false;
+    let dragTimer = 0;
     const sync = () => {
       raf = 0;
       if (document.documentElement.classList.contains("is-resizing")) return;
@@ -283,7 +290,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
       const b = {
         x: r.x, y: r.y, width: r.width, height: r.height,
         // Hidden while a hot reload restart restores the game: the last frame stays on screen.
-        visible: !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
+        visible: !dragging && !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,
         holes,
       };
@@ -311,7 +318,17 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     if (ref.current) ro.observe(ref.current);
     const un: Array<() => void> = [];
     const track = (p: Promise<() => void>) => void p.then((f) => (alive ? un.push(f) : f()));
-    track(win.onMoved(schedule));
+    // The native game window (child on Windows, separate window on macOS) can't keep up with a fast
+    // window drag and lags visibly behind. Hide the game while the window moves and re-place it
+    // when the drag settles — on both platforms.
+    const onMove = () => {
+      const first = !dragging;
+      dragging = true;
+      window.clearTimeout(dragTimer);
+      dragTimer = window.setTimeout(() => { dragging = false; last = ""; schedule(); }, 160);
+      if (first) { last = ""; schedule(); } // hide immediately when the drag starts
+    };
+    track(win.onMoved(onMove));
     track(win.onResized(schedule));
     track(win.onScaleChanged(schedule));
     // Re-place even when the panel has not moved. On Mac the game layer falls off the
@@ -336,6 +353,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     return () => {
       alive = false;
       window.clearInterval(tick);
+      window.clearTimeout(dragTimer);
       ro.disconnect();
       cancelAnimationFrame(raf);
       un.forEach((f) => f());

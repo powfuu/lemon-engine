@@ -46,7 +46,7 @@ function AppUpdate() {
   );
 }
 
-function Toggle({ k }: { k: "notifications" }) {
+function Toggle({ k }: { k: "notifications" | "autoLaunchGame" }) {
   const value = useSettings((s) => s[k]);
   const set = useSettings((s) => s.set);
   return (
@@ -105,6 +105,9 @@ export function SettingsView() {
               Detectar
             </button>
           </div>
+        </Row>
+        <Row label="Abrir el último juego al iniciar" hint="Lanza automáticamente el último juego abierto al arrancar Lemon Studio. Desactivado por defecto; con esto apagado solo arranca al pulsar Jugar.">
+          <Toggle k="autoLaunchGame" />
         </Row>
       </Section>
     ) },

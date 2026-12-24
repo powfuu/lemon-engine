@@ -27,6 +27,8 @@ export interface Settings {
   claudeModel: string;
   /** Claude model per task type ("" = the general Claude choice). Sprites always use OpenAI. */
   claudeModels: Partial<Record<Role, string>>;
+  /** Auto-launch the last opened game when the app starts. Off by default (manual Play). */
+  autoLaunchGame: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codexModel: "",
   claudeModel: "",
   claudeModels: {},
+  autoLaunchGame: false,
 };
 
 interface SettingsState extends Settings {
