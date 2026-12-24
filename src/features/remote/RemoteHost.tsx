@@ -4,6 +4,7 @@ import { useChats } from "../chat/chatStore";
 import { useSettings } from "../../stores/settingsStore";
 import { useUi } from "../../stores/uiStore";
 import { useAssets } from "../studio/assets";
+import { useGit } from "../git/gitStore";
 import { isTauri } from "../../lib/platform";
 import { Modal } from "../../components/ui/Modal";
 import { qrSvg } from "./qr";
@@ -44,7 +45,7 @@ export function RemoteHost() {
     };
     void tick();
     const id = window.setInterval(() => void tick(), FALLBACK_MS);
-    const unsubs = [useChats.subscribe(soon), useSettings.subscribe(soon), useUi.subscribe(soon), useAssets.subscribe(soon)];
+    const unsubs = [useChats.subscribe(soon), useSettings.subscribe(soon), useUi.subscribe(soon), useAssets.subscribe(soon), useGit.subscribe(soon)];
     let unlisten: (() => void) | undefined;
     if (isTauri) void listen("remote-job", () => void tick()).then((u) => { if (stop) u(); else unlisten = u; });
     return () => {

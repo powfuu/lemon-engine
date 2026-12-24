@@ -15,7 +15,9 @@ import { THEMES } from "../theme/themes";
 import { ASSISTANTS, findAgent } from "../agents/seed";
 import { modelOptions } from "../agents/models";
 import { useAccountModels } from "../agents/accountModels";
-import { phoneFiles, phoneMessages, phoneThread } from "./view";
+import { phoneFiles, phoneGit, phoneMessages, phoneThread } from "./view";
+import { useGit } from "../git/gitStore";
+import { gitService } from "../../services/git";
 import { ENGINES, ENGINE_ORDER, engineModel, isClaude } from "../chat/engine";
 import { useEngines, usableEngine } from "../chat/engines";
 import type { Engine } from "../chat/effort";
@@ -150,6 +152,7 @@ function snapshot(root: string) {
     messages: phoneMessages(thread?.messages),
     assets: assets.root === root ? phoneAssets(assets.items) : [],
     assetsLoading: !root || assets.loading || assets.root !== root,
+    git: root ? phoneGit(useGit.getState().byPath[root]) : phoneGit(null),
     composer: {
       engine,
       engineLabel: engineName(engine),
@@ -286,6 +289,40 @@ async function act(job: Job, root: string): Promise<string> {
     return job.kind === "editqueue" ? JSON.stringify({ ok: true, text, files }) : ok;
   }
   if (job.kind === "theme" && THEME_IDS.has(job.extra)) { useSettings.getState().set("theme", job.extra); return ok; }
+  // ── Git from the phone. Every op runs on the desktop's git (cached credentials); errors surface as text. ──
+  if (job.kind.startsWith("git-")) {
+    if (!root) throw new Error("Abre un proyecto");
+    const git = useGit.getState();
+    const refresh = () => git.refresh(root);
+    if (job.kind === "git-refresh") { await refresh(); return ok; }
+    if (job.kind === "git-diff") {
+      const diff = await gitService.diff(root, job.extra, job.text === "staged", job.text === "untracked");
+      return JSON.stringify({ ok: true, diff });
+    }
+    if (job.kind === "git-stage") { await gitService.stage(root, [job.extra]); await refresh(); return ok; }
+    if (job.kind === "git-unstage") { await gitService.unstage(root, [job.extra]); await refresh(); return ok; }
+    if (job.kind === "git-discard") {
+      const f = git.byPath[root]?.files?.find((x) => x.path === job.extra);
+      if (f?.untracked) await gitService.discard(root, [], [], [job.extra]);
+      else await gitService.discard(root, [job.extra], [], []);
+      await refresh();
+      return ok;
+    }
+    if (job.kind === "git-commit") {
+      const msg = job.text.trim();
+      if (!msg) throw new Error("Escribe un mensaje de commit");
+      const st = git.byPath[root];
+      if (!st?.files?.length) throw new Error("No hay cambios que confirmar");
+      if (!st.files.some((f) => f.staged)) await gitService.stage(root, []); // stage everything, like the desktop
+      await gitService.commit(root, msg);
+      await refresh();
+      return ok;
+    }
+    if (job.kind === "git-push") { const out = await gitService.push(root); await refresh(); return JSON.stringify({ ok: true, out: (out || "Push completado").slice(0, 300) }); }
+    if (job.kind === "git-pull") { const out = await gitService.pull(root); await refresh(); return JSON.stringify({ ok: true, out: (out || "Pull completado").slice(0, 300) }); }
+    if (job.kind === "git-pullrebase") { const out = await gitService.pullRebase(root); await refresh(); return JSON.stringify({ ok: true, out: (out || "Pull completado").slice(0, 300) }); }
+    throw new Error("Acción git desconocida");
+  }
   if (job.kind === "end") return ok;
   throw new Error("Acción desconocida");
 }

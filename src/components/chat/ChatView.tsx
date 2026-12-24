@@ -11,6 +11,7 @@ import { projectName } from "../../features/library/libraryStore";
 import { createContext, memo, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { findAgent } from "../../features/agents/seed";
 import { useChats, type ChatMessage, type Turn } from "../../features/chat/chatStore";
+import { ENGINES } from "../../features/chat/engine";
 import { turnProgress } from "../../features/chat/progress";
 import { highlight } from "../../lib/syntax";
 import type { ID } from "../../types";
@@ -166,7 +167,7 @@ function Message({ m, root }: { m: ChatMessage; root: string }) {
             </div>
           )}
           <p className="selectable whitespace-pre-wrap break-words">{m.text}</p>
-          {m.choice && <div className="mt-1 text-right text-[11px] text-muted">{m.choice.model || "Codex"} · Effort {m.choice.effort ?? "Auto"}{m.choice.fast && " · ⚡ Rápida"}</div>}
+          {m.choice && <div className="mt-1 text-right text-[11px] text-muted">{m.choice.model || ENGINES[m.choice.engine]?.label || "Predeterminado"} · Effort {m.choice.effort ?? "Auto"}{m.choice.fast && " · ⚡ Rápida"}</div>}
         </motion.div>
       );
     case "assistant":

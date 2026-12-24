@@ -1,4 +1,5 @@
 import type { ChatMessage, ChatThread } from "../chat/chatStore";
+import type { GitStatus } from "../../services/git";
 import { parseMediaUrl } from "../studio/media.ts";
 
 /** Previews in lists (one line). */
@@ -8,10 +9,9 @@ const ASSISTANT_MAX = 6000;
 const USER_MAX = 2000;
 
 export interface PhoneFile { kind: string; name: string; path?: string }
-export interface PhoneChoice { model: string; effort: string; fast: boolean }
 /** A tool step, ready to draw as a compact animated row: "Editó · scenes/main.gd". */
 export interface PhoneTool { verb: string; target: string; status: string }
-export interface PhoneMessage { id?: string; role: string; text: string; files?: PhoneFile[]; choice?: PhoneChoice; tool?: PhoneTool }
+export interface PhoneMessage { id?: string; role: string; text: string; files?: PhoneFile[]; tool?: PhoneTool }
 export interface PhoneChat {
   id: string;
   title: string;
@@ -115,7 +115,6 @@ function one(m: ChatMessage): PhoneMessage | null {
   if (!text && !files.length) return null;
   const msg: PhoneMessage = { id: m.id, role: m.kind === "error" ? "note" : m.kind, text };
   if (files.length) msg.files = files;
-  if (m.kind === "user" && m.choice) msg.choice = { model: m.choice.model || "", effort: m.choice.effort ?? "", fast: !!m.choice.fast };
   return msg;
 }
 
@@ -130,4 +129,33 @@ function clip(s: string): string {
   const t = s.replace(/\s+/g, " ").trim();
   if (!t || t.startsWith("data:")) return "";
   return t.length > CLIP ? `${t.slice(0, CLIP)}…` : t;
+}
+
+export interface PhoneGitFile { path: string; name: string; status: string; staged: boolean; conflicted: boolean; untracked: boolean }
+export interface PhoneGit {
+  repo: boolean; branch: string; upstream: string; ahead: number; behind: number;
+  files: PhoneGitFile[]; staged: number; lastCommit: string;
+}
+
+/** Working-tree state the phone can draw: branch, sync counts and changed files. */
+export function phoneGit(status: GitStatus | null | undefined): PhoneGit {
+  if (!status) return { repo: false, branch: "", upstream: "", ahead: 0, behind: 0, files: [], staged: 0, lastCommit: "" };
+  const files: PhoneGitFile[] = (status.files || []).slice(0, 300).map((f) => ({
+    path: f.path,
+    name: f.path.split("/").pop() || f.path,
+    status: f.conflicted ? "!" : f.untracked ? "?" : (f.index && f.index !== "." ? f.index : f.worktree || "M"),
+    staged: f.staged,
+    conflicted: f.conflicted,
+    untracked: f.untracked,
+  }));
+  return {
+    repo: true,
+    branch: status.branch || "",
+    upstream: status.upstream || "",
+    ahead: status.ahead || 0,
+    behind: status.behind || 0,
+    files,
+    staged: files.filter((f) => f.staged).length,
+    lastCommit: status.lastCommit ? status.lastCommit.subject : "",
+  };
 }

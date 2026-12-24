@@ -13,6 +13,7 @@ use std::time::Duration;
 use tauri::Emitter;
 
 const PAGE: &str = include_str!("../../resources/remote.html");
+const LOGO: &[u8] = include_bytes!("../../resources/logo.webp");
 const MAX_FILE: u64 = 8 * 1024 * 1024;
 const MAX_SERVE: u64 = 20 * 1024 * 1024;
 
@@ -54,12 +55,29 @@ impl Inner {
 pub struct Remote {
     inner: Mutex<Option<Arc<Inner>>>,
     tunnel: Arc<Mutex<Option<Child>>>,
+    /// Holds a power assertion (caffeinate) so the Mac stays reachable while a session is live.
+    awake: Mutex<Option<Child>>,
 }
 
 impl Default for Remote {
     fn default() -> Self {
-        Self { inner: Mutex::new(None), tunnel: Arc::new(Mutex::new(None)) }
+        Self { inner: Mutex::new(None), tunnel: Arc::new(Mutex::new(None)), awake: Mutex::new(None) }
     }
+}
+
+/// Keep the machine awake and reachable for the whole remote session (idle + disk + system sleep).
+/// Returns the assertion holder; dropping/killing it releases the assertion.
+fn keep_awake() -> Option<Child> {
+    #[cfg(target_os = "macos")]
+    {
+        return Command::new("caffeinate")
+            .arg("-i").arg("-m").arg("-s")
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .spawn()
+            .ok();
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
 #[derive(Serialize)]
@@ -175,6 +193,7 @@ pub fn remote_start(app: tauri::AppHandle, state: tauri::State<Remote>) -> Resul
     let slot = Arc::clone(&state.tunnel);
     std::thread::spawn(move || serve(listener, inner));
     start_tunnel(port, token, published, slot);
+    *state.awake.lock().unwrap() = keep_awake(); // don't let the Mac doze off mid-session
     let guard = state.inner.lock().unwrap();
     Ok(info(guard.as_ref().unwrap()))
 }
@@ -217,6 +236,7 @@ pub fn remote_stop(state: tauri::State<Remote>) -> Result<(), String> {
         let _ = TcpStream::connect(("127.0.0.1", inner.port));
     }
     drop_tunnel(&state.tunnel);
+    drop_tunnel(&state.awake); // release the keep-awake assertion
     Ok(())
 }
 
@@ -403,6 +423,10 @@ fn handle(mut sock: TcpStream, inner: &Inner) -> std::io::Result<()> {
     }
     let auth = header(&headers, "authorization").and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("");
     let tok = if auth.is_empty() { query_token(&target) } else { auth.to_string() };
+    if path == "/logo.webp" && method == "GET" {
+        respond(&mut sock, 200, "image/webp", LOGO);
+        return Ok(());
+    }
     if path == "/" && method == "GET" {
         if !token_ok(&tok, &inner.token) {
             respond(&mut sock, 401, "text/html; charset=utf-8", b"<!doctype html><meta charset=utf-8><body style=background:#000;color:#fff;font-family:sans-serif;padding:32px>Abre el enlace del codigo QR de Lemon Studio.</body>");
@@ -423,6 +447,7 @@ fn handle(mut sock: TcpStream, inner: &Inner) -> std::io::Result<()> {
             let body = attach_public(&snap, &public);
             respond(&mut sock, 200, "application/json", body.as_bytes());
         }
+        ("GET", "/ws") => ws_session(&mut sock, inner, &headers),
         ("GET", "/api/events") => events(&mut sock, inner),
         ("GET", "/api/file") => serve_file(&mut sock, inner, &target),
         ("POST", "/api/upload") => save_upload(&mut sock, inner, &target, &body),
@@ -651,6 +676,149 @@ fn events(sock: &mut TcpStream, inner: &Inner) {
     }
 }
 
+// ── WebSocket (RFC 6455): one persistent two-way channel. Replaces SSE + long-poll + /api/act
+// so state lands the instant it changes and actions skip a fresh HTTP round-trip each time. ──
+fn ws_accept(key: &str) -> String {
+    use base64::Engine;
+    use sha1::{Digest, Sha1};
+    let mut h = Sha1::new();
+    h.update(key.as_bytes());
+    h.update(b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+    base64::engine::general_purpose::STANDARD.encode(h.finalize())
+}
+
+/// A server→client frame (never masked). opcode 0x1 text, 0x8 close, 0x9 ping, 0xA pong.
+fn ws_frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
+    let mut f = Vec::with_capacity(payload.len() + 10);
+    f.push(0x80 | opcode);
+    let n = payload.len();
+    if n < 126 {
+        f.push(n as u8);
+    } else if n <= 65535 {
+        f.push(126);
+        f.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        f.push(127);
+        f.extend_from_slice(&(n as u64).to_be_bytes());
+    }
+    f.extend_from_slice(payload);
+    f
+}
+
+/// Read one client frame (client→server is always masked). Returns (opcode, payload).
+fn ws_read(sock: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
+    let mut h = [0u8; 2];
+    sock.read_exact(&mut h)?;
+    let opcode = h[0] & 0x0f;
+    let masked = h[1] & 0x80 != 0;
+    let mut len = (h[1] & 0x7f) as usize;
+    if len == 126 {
+        let mut e = [0u8; 2];
+        sock.read_exact(&mut e)?;
+        len = u16::from_be_bytes(e) as usize;
+    } else if len == 127 {
+        let mut e = [0u8; 8];
+        sock.read_exact(&mut e)?;
+        len = u64::from_be_bytes(e) as usize;
+    }
+    if len > 2_000_000 {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "ws frame"));
+    }
+    let mut mask = [0u8; 4];
+    if masked { sock.read_exact(&mut mask)?; }
+    let mut data = vec![0u8; len];
+    sock.read_exact(&mut data)?;
+    if masked { for i in 0..len { data[i] ^= mask[i & 3]; } }
+    Ok((opcode, data))
+}
+
+/// Queue a phone action onto the same job pipe the desktop drains, and return the channel that
+/// receives the desktop's answer plus the phone's correlation id.
+fn ws_enqueue(inner: &Inner, data: &[u8]) -> Option<(i64, u64, mpsc::Receiver<String>)> {
+    let v: serde_json::Value = serde_json::from_slice(data).ok()?;
+    let kind = v.get("kind")?.as_str()?.to_string();
+    if kind.is_empty() || kind.len() > 32 { return None; }
+    let cid = v.get("id").and_then(|x| x.as_i64()).unwrap_or(0);
+    let text: String = v.get("text").and_then(|x| x.as_str()).unwrap_or("").chars().take(4000).collect();
+    let extra: String = v.get("extra").and_then(|x| x.as_str()).unwrap_or("").chars().take(4000).collect();
+    let sid = inner.seq.fetch_add(1, Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel();
+    inner.waiters.lock().unwrap().insert(sid, tx);
+    inner.queue.lock().unwrap().push(Job { id: sid, kind, text, extra });
+    if let Some(app) = &inner.app { let _ = app.emit("remote-job", ()); }
+    Some((cid, sid, rx))
+}
+
+fn ws_session(sock: &mut TcpStream, inner: &Inner, headers: &str) {
+    let Some(key) = header(headers, "sec-websocket-key") else {
+        json_msg(sock, 400, "WebSocket");
+        return;
+    };
+    let accept = ws_accept(key);
+    let resp = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+    );
+    if sock.write_all(resp.as_bytes()).is_err() || sock.flush().is_err() { return; }
+    let _ = sock.set_nodelay(true);
+    let _ = sock.set_read_timeout(None);
+    let Ok(mut wsock) = sock.try_clone() else { return };
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let live = AtomicBool::new(true);
+    std::thread::scope(|s| {
+        // Writer owns the socket for output; every other thread sends frames through the channel.
+        s.spawn(move || {
+            while let Ok(frame) = rx.recv() {
+                if frame.is_empty() { break; } // close sentinel
+                if wsock.write_all(&frame).is_err() || wsock.flush().is_err() { break; }
+            }
+        });
+        // Watcher pushes the snapshot the instant the desktop bumps the version; pings when idle.
+        let txw = tx.clone();
+        let live_ref = &live;
+        s.spawn(move || {
+            let mut seen = u64::MAX;
+            while inner.alive.load(Ordering::SeqCst) && live_ref.load(Ordering::SeqCst) {
+                let current = *inner.version.lock().unwrap();
+                if current != seen {
+                    seen = current;
+                    let snap = inner.snapshot.lock().unwrap().clone();
+                    let public = inner.public_url.lock().unwrap().clone();
+                    let msg = format!("{{\"t\":\"state\",\"data\":{}}}", attach_public(&snap, &public));
+                    if txw.send(ws_frame(0x1, msg.as_bytes())).is_err() { break; }
+                    continue;
+                }
+                let guard = inner.version.lock().unwrap();
+                let (g, timeout) = inner
+                    .changed
+                    .wait_timeout_while(guard, Duration::from_secs(25), |v| *v == seen && live_ref.load(Ordering::SeqCst))
+                    .unwrap();
+                drop(g);
+                if timeout.timed_out() && txw.send(ws_frame(0x9, b"")).is_err() { break; }
+            }
+        });
+        // Reader handles incoming frames on this thread.
+        loop {
+            match ws_read(sock) {
+                Ok((0x1, data)) | Ok((0x0, data)) => {
+                    if let Some((cid, sid, rx)) = ws_enqueue(inner, &data) {
+                        let body = rx.recv_timeout(Duration::from_secs(12)).ok();
+                        inner.waiters.lock().unwrap().remove(&sid);
+                        let body = body.unwrap_or_else(|| "{\"ok\":false,\"error\":\"sin respuesta\"}".into());
+                        let msg = format!("{{\"t\":\"ack\",\"id\":{cid},\"body\":{body}}}");
+                        if tx.send(ws_frame(0x1, msg.as_bytes())).is_err() { break; }
+                    }
+                }
+                Ok((0x9, data)) => { if tx.send(ws_frame(0xA, &data)).is_err() { break; } }
+                Ok((0x8, _)) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        live.store(false, Ordering::SeqCst);
+        inner.changed.notify_all(); // release the watcher's wait so the scope can join
+        let _ = tx.send(Vec::new()); // stop the writer
+    });
+}
+
 fn attach_public(snapshot: &str, public: &str) -> String {
     if public.is_empty() { return snapshot.to_string(); }
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(snapshot) else { return snapshot.to_string(); };
@@ -659,11 +827,12 @@ fn attach_public(snapshot: &str, public: &str) -> String {
     value.to_string()
 }
 
-/// First https address in an ssh banner. Skips the tunnel service's own site.
+/// The quick-tunnel address from a cloudflared log line. cloudflared also prints cloudflare.com and
+/// github.com links in its banner, so match the tunnel domain exactly — never a generic https URL.
 fn public_url(line: &str) -> Option<String> {
     for word in line.split_whitespace() {
-        let w = word.trim_matches(|c: char| matches!(c, ',' | '"' | '\'' | ')' | '(' | '<' | '>'));
-        if w.starts_with("https://") && w.contains('.') && !w.contains("localhost.run") && !w.contains("pinggy.io") {
+        let w = word.trim_matches(|c: char| matches!(c, ',' | '"' | '\'' | ')' | '(' | '<' | '>' | '|'));
+        if w.starts_with("https://") && w.contains(".trycloudflare.com") {
             return Some(w.trim_end_matches('/').to_string());
         }
     }
@@ -682,23 +851,77 @@ fn drop_tunnel(slot: &Mutex<Option<Child>>) {
     }
 }
 
-fn spawn_ssh(remote: &str, ssh_port: &str, target: &str) -> Option<Child> {
-    let known = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let mut cmd = Command::new("ssh");
-    cmd.arg("-o").arg("BatchMode=yes")
-        .arg("-o").arg("StrictHostKeyChecking=no")
-        .arg("-o").arg(format!("UserKnownHostsFile={known}"))
-        .arg("-o").arg(format!("GlobalKnownHostsFile={known}"))
-        .arg("-o").arg("IdentitiesOnly=yes")
-        .arg("-o").arg("ExitOnForwardFailure=yes")
-        .arg("-o").arg("ServerAliveInterval=20")
-        .arg("-o").arg("ConnectTimeout=8")
-        .arg("-o").arg("LogLevel=ERROR")
-        .arg("-T");
-    if !ssh_port.is_empty() {
-        cmd.arg("-p").arg(ssh_port);
+/// Where the cloudflared binary lives between runs (downloaded once, never asks the user to install).
+fn cache_dir() -> PathBuf {
+    let base = if cfg!(windows) {
+        std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir())
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Library/Caches")
+    } else {
+        std::env::var("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".cache"))
+    };
+    base.join("LemonStudio")
+}
+
+/// The cloudflared release asset for this platform, and whether it ships as a .tgz.
+fn cf_asset() -> (&'static str, bool) {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    { return ("cloudflared-darwin-arm64.tgz", true); }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    { return ("cloudflared-darwin-amd64.tgz", true); }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    { return ("cloudflared-linux-arm64", false); }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    { return ("cloudflared-linux-amd64", false); }
+    #[cfg(windows)]
+    { return ("cloudflared-windows-amd64.exe", false); }
+    #[allow(unreachable_code)]
+    { ("cloudflared-linux-amd64", false) }
+}
+
+fn curl_to(url: &str, out: &Path) -> bool {
+    Command::new("curl").arg("-fsSL").arg("-o").arg(out).arg(url).status().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Make sure cloudflared is on disk, downloading it the first time. Returns its path.
+fn ensure_cloudflared() -> Option<PathBuf> {
+    let dir = cache_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let bin = dir.join(if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" });
+    if bin.exists() { return Some(bin); }
+    let (asset, tgz) = cf_asset();
+    let url = format!("https://github.com/cloudflare/cloudflared/releases/latest/download/{asset}");
+    if tgz {
+        let archive = dir.join("cloudflared.tgz");
+        if !curl_to(&url, &archive) { return None; }
+        // The tarball holds a single `cloudflared`; the system tar unpacks it (no new crates).
+        let ok = Command::new("tar").arg("-xzf").arg(&archive).arg("-C").arg(&dir).status().map(|s| s.success()).unwrap_or(false);
+        let _ = std::fs::remove_file(&archive);
+        if !ok || !bin.exists() { return None; }
+    } else if !curl_to(&url, &bin) {
+        return None;
     }
-    cmd.arg("-R").arg(remote).arg(target).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755));
+    }
+    Some(bin)
+}
+
+fn spawn_cloudflared(bin: &Path, port: u16) -> Option<Child> {
+    Command::new(bin)
+        .arg("tunnel")
+        .arg("--url")
+        .arg(format!("http://127.0.0.1:{port}"))
+        .arg("--no-autoupdate")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()
 }
 
 fn watch_pipe<R: Read + Send + 'static>(pipe: R, tx: Sender<String>) {
@@ -714,19 +937,45 @@ fn watch_pipe<R: Read + Send + 'static>(pipe: R, tx: Sender<String>) {
     });
 }
 
+/// Block until the running ssh child exits (the tunnel dropped) or the session stops.
+fn wait_child(slot: &Mutex<Option<Child>>, inner: &Inner) {
+    loop {
+        if !inner.alive.load(Ordering::SeqCst) { return; }
+        {
+            let mut guard = slot.lock().unwrap();
+            match guard.as_mut() {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(_)) | Err(_) => return, // ssh exited
+                    Ok(None) => {}                  // still up
+                },
+                None => return, // stopped from elsewhere
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
 fn start_tunnel(port: u16, token: String, inner: Arc<Inner>, slot: Arc<Mutex<Option<Child>>>) {
     std::thread::spawn(move || {
-        let local = format!("80:127.0.0.1:{port}");
-        let any = format!("0:127.0.0.1:{port}");
-        let attempts = [(local.as_str(), "", "nokey@localhost.run"), (any.as_str(), "443", "nokey@free.pinggy.io")];
-        for (remote, ssh_port, target) in attempts {
-            if !inner.alive.load(Ordering::SeqCst) { return; }
-            let Some(mut child) = spawn_ssh(remote, ssh_port, target) else { continue };
+        // cloudflared (trycloudflare) carries WebSockets reliably from anywhere — unlike the old free
+        // ssh tunnels that buffered the stream and dropped. Downloaded once; the user installs nothing.
+        let Some(bin) = ensure_cloudflared() else {
+            if inner.public_url.lock().unwrap().is_empty() {
+                *inner.reach.lock().unwrap() = "lan".into(); // no tunnel available; LAN still works
+            }
+            return;
+        };
+        while inner.alive.load(Ordering::SeqCst) {
+            let Some(mut child) = spawn_cloudflared(&bin, port) else {
+                std::thread::sleep(Duration::from_secs(4));
+                continue;
+            };
             let (tx, rx) = mpsc::channel();
             if let Some(out) = child.stdout.take() { watch_pipe(out, tx.clone()); }
             if let Some(err) = child.stderr.take() { watch_pipe(err, tx); }
             *slot.lock().unwrap() = Some(child);
-            let found = rx.recv_timeout(Duration::from_secs(14)).ok();
+            // cloudflared negotiates and prints the https URL within a few seconds.
+            let found = rx.recv_timeout(Duration::from_secs(25)).ok();
             if !inner.alive.load(Ordering::SeqCst) {
                 drop_tunnel(&slot);
                 return;
@@ -735,12 +984,18 @@ fn start_tunnel(port: u16, token: String, inner: Arc<Inner>, slot: Arc<Mutex<Opt
                 *inner.public_url.lock().unwrap() = page_of(&url, &token);
                 *inner.reach.lock().unwrap() = "public".into();
                 inner.bump(); // phones learn the public address at once
-                return;
+                wait_child(&slot, &inner); // hold it open; returns if cloudflared exits
+                drop_tunnel(&slot);
+            } else {
+                drop_tunnel(&slot);
+                if inner.public_url.lock().unwrap().is_empty() {
+                    *inner.reach.lock().unwrap() = "lan".into();
+                }
             }
-            drop_tunnel(&slot);
-        }
-        if inner.public_url.lock().unwrap().is_empty() {
-            *inner.reach.lock().unwrap() = "lan".into();
+            // Short pause before re-establishing so a flap doesn't spin the CPU.
+            if inner.alive.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_secs(2));
+            }
         }
     });
 }
@@ -750,16 +1005,16 @@ mod tunnel_tests {
     use super::{attach_public, page_of, public_url, safe_upload_name, sse_frame};
 
     #[test]
-    fn tunnel_url_skips_the_service_site() {
-        assert_eq!(public_url("https://abcd1234.lhr.life tunneled").as_deref(), Some("https://abcd1234.lhr.life"));
+    fn tunnel_url_is_the_trycloudflare_address() {
+        // The real cloudflared box line; the address sits between pipes and spaces.
         assert_eq!(
-            public_url("abcd.app.lhr.life tunneled with tls termination, https://abcd.app.lhr.life").as_deref(),
-            Some("https://abcd.app.lhr.life"),
+            public_url("INF |  https://owner-audience-reload-composed.trycloudflare.com    |").as_deref(),
+            Some("https://owner-audience-reload-composed.trycloudflare.com"),
         );
-        assert!(public_url("see https://admin.localhost.run/").is_none());
-        assert_eq!(public_url("https://fakqxz.a.pinggy.link").as_deref(), Some("https://fakqxz.a.pinggy.link"));
-        assert!(public_url("see https://localhost.run/docs").is_none());
-        assert_eq!(page_of("https://abcd1234.lhr.life", "ab"), "https://abcd1234.lhr.life/?t=ab");
+        // The banner's own cloudflare.com / github links must never be mistaken for the tunnel.
+        assert!(public_url("terms (https://www.cloudflare.com/website-terms/) and https://developers.cloudflare.com/x").is_none());
+        assert!(public_url("see https://github.com/cloudflare/cloudflared/issues").is_none());
+        assert_eq!(page_of("https://abc.trycloudflare.com", "ab"), "https://abc.trycloudflare.com/?t=ab");
     }
 
     #[test]
@@ -806,6 +1061,34 @@ mod tunnel_tests {
         let b = b64url("art/hero.png");
         assert_eq!(file_rel(&format!("/api/file?b={b}")).as_deref(), Some("art/hero.png"));
         assert_eq!(file_rel("/api/file?p=art%2Fhero.png").as_deref(), Some("art/hero.png"));
+    }
+
+    #[test]
+    fn ws_accept_matches_rfc6455() {
+        // The spec's worked example: key "dGhlIHNhbXBsZSBub25jZQ==" → this exact accept value.
+        assert_eq!(super::ws_accept("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    }
+
+    #[test]
+    fn ws_framing_round_trip() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || l.accept().unwrap().0);
+        let mut client = TcpStream::connect(("127.0.0.1", p)).unwrap();
+        let mut server = h.join().unwrap();
+        server.set_read_timeout(Some(Duration::from_secs(2))).ok();
+        // Client → server frames are masked; ws_read must unmask them.
+        let payload = b"hola";
+        let mask = [9u8, 7, 5, 3];
+        let mut frame = vec![0x81u8, 0x80 | payload.len() as u8];
+        frame.extend_from_slice(&mask);
+        for (i, c) in payload.iter().enumerate() { frame.push(c ^ mask[i & 3]); }
+        client.write_all(&frame).unwrap();
+        let (op, data) = super::ws_read(&mut server).unwrap();
+        assert_eq!(op, 0x1);
+        assert_eq!(data, b"hola");
+        // Server → client frames are never masked.
+        assert_eq!(super::ws_frame(0x1, b"ok"), vec![0x81u8, 0x02, b'o', b'k']);
     }
 
     fn inner_at(root: &str) -> Arc<Inner> {
