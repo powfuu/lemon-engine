@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: release
-  cancel-in-progress: false
+  # A fresh push cancels any earlier release run stuck waiting for a runner, instead of queueing
+  # behind it forever (that deadlocked publishing for hours).
+  cancel-in-progress: true
 
 jobs:
   installers:
