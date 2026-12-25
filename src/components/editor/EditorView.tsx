@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { ProjectTerminal } from "./ProjectTerminal";
-import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2, Minimize2 } from "lucide-react";
+import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
 import { gameBounds, useGodot } from "../../features/godot/godotStore";
@@ -313,8 +313,7 @@ function BottomDock({ path, embedded = false, floating = false, bodyReady = true
         </div>
         <div className="flex-1" />
         {floating ? <>
-          <button type="button" onClick={() => set({ bottomFloat: false, bottomOpen: true })} title="Volver a acoplar abajo" aria-label="Volver a acoplar abajo" className="my-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><Minimize2 size={14} /></button>
-          <button type="button" onClick={() => set({ bottomFloat: false })} title="Cerrar (Esc)" aria-label="Cerrar" className="my-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><X size={15} /></button>
+          <button type="button" onClick={() => set({ bottomFloat: false, bottomOpen: true })} title="Cerrar (Esc)" aria-label="Cerrar" className="my-auto grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><ChevronDown size={18} /></button>
         </> : !embedded && <>
           <button type="button" onClick={(e) => { e.stopPropagation(); void openFloatingDock(); }} title="Ampliar en ventana flotante" aria-label="Ampliar en ventana flotante" className="cursor-default px-2 text-muted hover:text-fg"><Maximize2 size={13} /></button>
           <button type="button" onClick={() => set({ bottomOpen: false })} title="Ocultar panel" className="cursor-default px-2 text-muted hover:text-fg"><ChevronDown size={14} /></button>
