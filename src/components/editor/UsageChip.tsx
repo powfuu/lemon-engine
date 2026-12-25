@@ -13,7 +13,7 @@ import { formatAge, formatReset, isStale } from "../../features/usage/format";
 import { startUsagePolling, type UsagePoll } from "../../features/usage/usagePoll";
 import { useOverlay } from "../../lib/useOverlay";
 import { useClaudeLimits } from "../../features/chat/claudeLimits";
-import { ENGINES, isClaude as isClaudeEngine, pickEngine } from "../../features/chat/engine";
+import { isClaude as isClaudeEngine, pickEngine } from "../../features/chat/engine";
 import { useEngines } from "../../features/chat/engines";
 
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
@@ -34,9 +34,49 @@ function Bar({ w }: { w: LimitWindow }) {
   );
 }
 
-/** Bottom-bar usage chip; hover shows plan limits (from Codex's own logs) and engine details. */
+/** One account's usage column (Claude or ChatGPT/Codex). */
+function ClaudeColumn({ bars, updatedAt }: { bars: LimitWindow[]; updatedAt?: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">Claude · Cuenta</span>
+        {updatedAt && <span className={cn("text-[10.5px]", isStale(updatedAt) ? "text-warning" : "text-faint")} title="Claude informa del consumo con cada respuesta">{formatAge(updatedAt)}</span>}
+      </div>
+      {bars.length ? bars.map((w) => <Bar key={w.windowMinutes} w={w} />) : <p className="whitespace-normal text-[12px] text-muted">Sin datos aún. Aparecen tras la primera respuesta.</p>}
+      <button onClick={() => void openUrl("https://claude.ai/settings/usage")} className="mt-auto flex w-fit items-center gap-1 pt-1 text-[11.5px] text-accent hover:underline">Uso en claude.ai <ExternalLink size={10} /></button>
+    </div>
+  );
+}
+
+function CodexColumn({ limits, refreshing, note, onRefresh }: { limits: CodexLimits | null; refreshing: boolean; note: string | null; onRefresh: () => void }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">ChatGPT{limits?.plan ? ` ${limits.plan}` : ""} · Codex</span>
+        <div className="flex items-center gap-1.5">
+          {limits?.updatedAt && <span className={cn("text-[10.5px]", isStale(limits.updatedAt) ? "text-warning" : "text-faint")} title="Codex guarda el consumo al hacer una petición; se actualiza con tu próximo mensaje">{formatAge(limits.updatedAt)}</span>}
+          <button type="button" title="Actualizar consumo" aria-label="Actualizar consumo" onClick={onRefresh} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={refreshing ? "animate-spin" : undefined} /></button>
+        </div>
+      </div>
+      {note && <p className="whitespace-normal text-[11px] text-warning">{note}</p>}
+      {limits?.primary || limits?.secondary ? (
+        <>
+          {limits.primary && <Bar w={limits.primary} />}
+          {limits.secondary && <Bar w={limits.secondary} />}
+          <div className="flex justify-between border-t border-line-soft pt-2 text-[11.5px] text-muted">
+            <span>Tokens última sesión</span>
+            <span className="font-mono text-fg-2">{fmtTokens(limits.sessionTokens)}</span>
+          </div>
+        </>
+      ) : <p className="whitespace-normal text-[12px] text-muted">Sin datos aún. Aparecen tras la primera respuesta.</p>}
+      <button onClick={() => void openUrl("https://platform.openai.com/usage")} className="mt-auto flex w-fit items-center gap-1 pt-1 text-[11.5px] text-accent hover:underline">Uso en OpenAI <ExternalLink size={10} /></button>
+    </div>
+  );
+}
+
+/** Bottom-bar usage chip; hover shows the usage of every signed-in account side by side. */
 export function UsageChip() {
-  // The active chat's engine (each chat can use its own), else the default from Ajustes.
+  // The active chat's engine (each chat can use its own), else the default from Ajustes — only for the chip label.
   const project = useLibrary((s) => s.current);
   const activeId = useUi((s) => (project ? s.activeThread[project] : undefined));
   const chatEngine = useChats((s) => (activeId ? s.threads[activeId]?.engine : undefined));
@@ -45,13 +85,12 @@ export function UsageChip() {
   const engine = engines.loaded
     ? pickEngine(chatEngine, defaultEngine, Object.fromEntries(Object.entries(engines.byEngine).map(([k, v]) => [k, !!v?.ready])))
     : chatEngine ?? defaultEngine;
-  const codexModel = useSettings((s) => s.codexModel);
-  const claudeModel = useSettings((s) => s.claudeModel);
-  const isCodex = engine === "codex";
   const claudeLimits = useClaudeLimits((s) => s.limits);
-  const isClaude = isClaudeEngine(engine);
+  // Signed-in accounts (not API keys): ChatGPT via Codex, and the Claude account.
+  const codexReady = !!engines.byEngine.codex?.ready;
+  const claudeReady = !!engines.byEngine.claude?.ready;
   // Claude Code reports usage with every turn: 5-hour window and weekly window.
-  const claudeBars: LimitWindow[] = isClaude && claudeLimits
+  const claudeBars: LimitWindow[] = claudeLimits
     ? [claudeLimits.fiveHour && { usedPercent: claudeLimits.fiveHour.utilization * 100, windowMinutes: 300, resetsAt: claudeLimits.fiveHour.resetsAt }, claudeLimits.sevenDay && { usedPercent: claudeLimits.sevenDay.utilization * 100, windowMinutes: 10_080, resetsAt: claudeLimits.sevenDay.resetsAt }].filter((w): w is LimitWindow => !!w)
     : [];
   const busyCount = useChats((s) => Object.values(s.threads).filter((t) => t.busy).length);
@@ -62,39 +101,40 @@ export function UsageChip() {
   const [refreshing, setRefreshing] = useState(false);
   const poll = useRef<UsagePoll | null>(null);
   const popover = useRef<HTMLDivElement>(null);
-  // Short grace period so moving from the chip to the popover (or its buttons) never closes it.
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelClose = () => { if (closeTimer.current) clearTimeout(closeTimer.current); closeTimer.current = null; };
   const show = () => { cancelClose(); setOpen(true); };
   const hide = () => { cancelClose(); closeTimer.current = setTimeout(() => setOpen(false), 250); };
   useEffect(() => cancelClose, []);
-  useOverlay(open, popover); // native game is above the page: step aside only if the popover overlaps it
+  useOverlay(open, popover);
+  // Poll Codex usage whenever the ChatGPT account is signed in, so it shows even when Claude is active.
   useEffect(() => {
-    if (!isTauri || engine !== "codex") return;
-    const current = startUsagePolling({
-      load: () => codex.limits(),
-      onData: setLimits,
-      onRefreshing: setRefreshing,
-    });
+    if (!isTauri || !codexReady) return;
+    const current = startUsagePolling({ load: () => codex.limits(), onData: setLimits, onRefreshing: setRefreshing });
     poll.current = current;
     return () => { current.stop(); poll.current = null; };
-  }, [busyCount, engine]);
+  }, [busyCount, codexReady]);
   const [note, setNote] = useState<string | null>(null);
   const refresh = async () => {
     const before = limits?.updatedAt;
     await (poll.current?.refresh() ?? Promise.resolve());
-    // Codex only writes usage when it answers a request, so a reload often finds the same reading.
     setNote(before && useLimitsRef.current?.updatedAt === before ? "Sin datos nuevos: Codex actualiza el consumo al responder tu próximo mensaje." : null);
   };
-  const p = engine === "codex" ? limits?.primary : claudeBars[0];
-  const label = engine === "codex" ? (p ? `${limits?.plan ? `${limits.plan[0]!.toUpperCase()}${limits.plan.slice(1)} · ` : ""}${Math.round(p.usedPercent)} %` : "ChatGPT") : isClaude ? (p ? `Claude · ${Math.round(p.usedPercent)} %` : "Claude") : "API";
+
+  // Chip label uses the active account's usage.
+  const activeBar = engine === "codex" ? limits?.primary : isClaudeEngine(engine) ? claudeBars[0] : undefined;
+  const label = engine === "codex"
+    ? (activeBar ? `${limits?.plan ? `${limits.plan[0]!.toUpperCase()}${limits.plan.slice(1)} · ` : ""}${Math.round(activeBar.usedPercent)} %` : "ChatGPT")
+    : isClaudeEngine(engine) ? (activeBar ? `Claude · ${Math.round(activeBar.usedPercent)} %` : "Claude") : "Consumo";
+
+  const count = (claudeReady ? 1 : 0) + (codexReady ? 1 : 0);
 
   return (
     <div className="relative" onMouseEnter={show} onMouseLeave={hide}>
       <button type="button" onClick={() => setOpen(!open)} className="flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-faint hover:bg-surface-2 hover:text-fg-2">
         <Gauge size={11} />
         <span>{label}</span>
-        {p && <span className="h-1 w-8 overflow-hidden rounded-full bg-surface-2"><span className={cn("block h-full", tone(p.usedPercent))} style={{ width: `${p.usedPercent}%` }} /></span>}
+        {activeBar && <span className="h-1 w-8 overflow-hidden rounded-full bg-surface-2"><span className={cn("block h-full", tone(activeBar.usedPercent))} style={{ width: `${activeBar.usedPercent}%` }} /></span>}
       </button>
       <AnimatePresence>
         {open && (
@@ -104,38 +144,22 @@ export function UsageChip() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.14 }}
-            className="absolute bottom-7 left-0 z-50 w-80 whitespace-nowrap rounded-xl bg-surface/95 p-3.5 font-sans tracking-normal shadow-pop backdrop-blur-xl"
+            className={cn("absolute bottom-7 left-0 z-50 whitespace-nowrap rounded-xl bg-surface/95 p-3.5 font-sans tracking-normal shadow-pop backdrop-blur-xl", count >= 2 ? "w-[38rem]" : "w-80")}
           >
             <span aria-hidden className="absolute inset-x-0 -bottom-3 h-3" />
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2"><span className="text-[12.5px] font-semibold text-fg">Consumo</span>{isCodex && <button type="button" title="Actualizar consumo" aria-label="Actualizar consumo" onClick={() => void refresh()} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={refreshing ? "animate-spin" : undefined} /></button>}{isClaude && claudeLimits?.updatedAt && <span className={cn("text-[10.5px]", isStale(claudeLimits.updatedAt) ? "text-warning" : "text-faint")} title="Claude informa del consumo con cada respuesta">{formatAge(claudeLimits.updatedAt)}</span>}{isCodex && limits?.updatedAt && <span className={cn("text-[10.5px]", isStale(limits.updatedAt) ? "text-warning" : "text-faint")} title="Codex solo guarda el consumo cuando hace una petición; se actualizará con tu próximo mensaje">{formatAge(limits.updatedAt)}</span>}</div>
-              <span className="min-w-0 truncate rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">{isCodex ? `ChatGPT${limits?.plan ? ` ${limits.plan}` : ""} · Codex` : ENGINES[engine].name}</span>
-            </div>
-            {note && <p className="mb-2 whitespace-normal text-[11px] text-warning">{note}</p>}
-            {isClaude ? (
-              claudeBars.length ? <div className="flex flex-col gap-3">{claudeBars.map((w) => <Bar key={w.windowMinutes} w={w} />)}</div>
-                : <p className="whitespace-normal text-[12px] text-muted">Aún no hay datos de consumo de Claude. Aparecerán tras la primera respuesta.</p>
-            ) : !isCodex ? (
-              <p className="whitespace-normal text-[12px] text-muted">Con API key se paga por uso; consulta el gasto en OpenAI.</p>
-            ) : limits?.primary || limits?.secondary ? (
-              <div className="flex flex-col gap-3">
-                {limits.primary && <Bar w={limits.primary} />}
-                {limits.secondary && <Bar w={limits.secondary} />}
-                <div className="flex justify-between border-t border-line-soft pt-2 text-[11.5px] text-muted">
-                  <span>Tokens en la última sesión</span>
-                  <span className="font-mono text-fg-2">{fmtTokens(limits.sessionTokens)}</span>
-                </div>
+            <div className="mb-3 text-[12.5px] font-semibold text-fg">Consumo</div>
+            {count === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-6 text-center">
+                <Gauge size={22} className="text-faint" />
+                <p className="whitespace-normal text-[12px] text-muted">No hay cuentas iniciadas.<br />Inicia sesión en ChatGPT o Claude (Ajustes → Cuentas) para ver el consumo.</p>
               </div>
             ) : (
-              <p className="whitespace-normal text-[12px] text-muted">Aún no hay datos de límites de Codex. Aparecerán tras la primera respuesta con tu cuenta de ChatGPT.</p>
+              <div className="flex gap-4">
+                {claudeReady && <ClaudeColumn bars={claudeBars} updatedAt={claudeLimits?.updatedAt} />}
+                {claudeReady && codexReady && <div className="w-px shrink-0 bg-line-soft" />}
+                {codexReady && <CodexColumn limits={limits} refreshing={refreshing} note={note} onRefresh={() => void refresh()} />}
+              </div>
             )}
-            <div className="mt-3 flex flex-col gap-1 border-t border-line-soft pt-2 text-[11.5px] text-muted">
-              <div className="flex justify-between"><span>Motor del asistente</span><span className="text-fg-2">{ENGINES[engine].name}</span></div>
-              {engine !== "api" && <div className="flex justify-between"><span>Modelo</span><span className="font-mono text-fg-2">{(isCodex ? codexModel : claudeModel) || "predeterminado"}</span></div>}
-              {isClaude
-                ? <button onClick={() => void openUrl("https://claude.ai/settings/usage")} className="mt-1 flex w-fit items-center gap-1 text-accent hover:underline">Uso en claude.ai <ExternalLink size={10} /></button>
-                : <button onClick={() => void openUrl("https://platform.openai.com/usage")} className="mt-1 flex w-fit items-center gap-1 text-accent hover:underline">Uso de la API en OpenAI <ExternalLink size={10} /></button>}
-            </div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -21,7 +21,8 @@ import { gitService } from "../../services/git";
 import { ENGINES, ENGINE_ORDER, engineModel, isClaude } from "../chat/engine";
 import { useEngines, usableEngine } from "../chat/engines";
 import type { Engine } from "../chat/effort";
-import { CLAUDE_MODELS } from "../../components/chat/ModelPickers";
+import { claudeModelOptions } from "../../components/chat/ModelPickers";
+import { useClaudeModels } from "../agents/claudeModels";
 
 /** The engine a chat really uses (its own, else the default, else the first connected). */
 const chatEngine = (thread: { engine?: Engine } | undefined) => usableEngine(thread?.engine, useSettings.getState().engine);
@@ -138,7 +139,7 @@ function snapshot(root: string) {
   const models = engine === "codex"
     ? (status?.models ?? [])
     : isClaude(engine)
-      ? CLAUDE_MODELS.map((m) => m.value).filter(Boolean)
+      ? claudeModelOptions(useClaudeModels.getState().models).map((m) => m.value).filter(Boolean)
       : modelOptions(useAccountModels.getState().ids ?? [], agent.role);
   const connected = ENGINE_ORDER.filter((e) => useEngines.getState().byEngine[e]?.ready);
   const queue = (view.threadId ? chats.queues[view.threadId] : undefined) ?? [];
@@ -246,7 +247,7 @@ async function act(job: Job, root: string): Promise<string> {
     if (!thread) throw new Error("Abre un proyecto");
     const engine = chatEngine(thread);
     if (isClaude(engine)) {
-      if (job.extra && !CLAUDE_MODELS.some((m) => m.value === job.extra)) throw new Error("Modelo no disponible");
+      if (job.extra && !claudeModelOptions(useClaudeModels.getState().models).some((m) => m.value === job.extra)) throw new Error("Modelo no disponible");
       const role = findAgent(thread.agentId).role;
       if (role === "general") settings.set("claudeModel", job.extra);
       else settings.set("claudeModels", { ...settings.claudeModels, [role]: job.extra });
@@ -346,6 +347,7 @@ export async function pumpRemote() {
   if (isTauri && !useEngines.getState().loaded) void useEngines.getState().refresh();
   if (isTauri && engine === "codex" && !useCodexStatus.getState().status && !useCodexStatus.getState().loading) void useCodexStatus.getState().load();
   if (engine === "api" && useAccountModels.getState().ids === null && !useAccountModels.getState().busy) void useAccountModels.getState().load();
+  if (isClaude(engine) && useClaudeModels.getState().models === null && !useClaudeModels.getState().busy) void useClaudeModels.getState().load();
   await invoke("remote_publish", { snapshot: JSON.stringify(snapshot(root)), root }).catch(() => undefined);
   const jobs = await invoke<Job[]>("remote_take").catch(() => [] as Job[]);
   for (const job of jobs) {

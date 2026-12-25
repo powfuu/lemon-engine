@@ -1,8 +1,9 @@
 import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { isTauri } from "../lib/platform";
 import { toast } from "../stores/toastStore";
+import { useDownloads, type Download } from "../features/installer/installer";
 
 const API = "https://api.github.com/repos/powfuu/lemon-engine/releases/latest";
 
@@ -26,12 +27,15 @@ export const useAppUpdate = create<UpdateState>()((set, get) => ({
   async install() {
     if (get().installing) return;
     set({ installing: true });
+    const label = `Actualizando a ${get().latest ?? "la última versión"}`;
     try {
-      // Let the full-screen "Actualizando…" overlay paint and be seen before the app quits.
-      await new Promise((r) => setTimeout(r, 650));
-      await invoke("app_install_update");
+      // Stream progress into the downloads panel (same UX as installing Godot); the app quits at the end.
+      const ch = new Channel<Download>();
+      ch.onmessage = (d) => useDownloads.getState().set(d);
+      await invoke("app_install_update", { label, onProgress: ch });
     } catch (e) {
       set({ installing: false });
+      useDownloads.getState().set({ id: "update", label, phase: "error", received: 0, total: null, message: String(e) });
       toast({ kind: "error", title: "No se pudo actualizar", detail: String(e) });
     }
   },

@@ -89,6 +89,48 @@ pub async fn claude_status() -> Result<ClaudeStatus, String> {
     .map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+pub struct ClaudeModel {
+    id: String,
+    name: String,
+}
+
+/// Every Claude model the stored Anthropic API key can see, newest first — so the picker shows new
+/// releases (e.g. a fresh Opus) instead of a hardcoded list. Empty when no Anthropic key is set
+/// (the account engine then falls back to the opus/sonnet/haiku aliases, which track the latest).
+#[tauri::command]
+pub async fn claude_models() -> Result<Vec<ClaudeModel>, String> {
+    let Some(key) = super::secrets::secret_get("anthropic") else { return Ok(vec![]) };
+    let r = reqwest::Client::new()
+        .get("https://api.anthropic.com/v1/models?limit=100")
+        .header("x-api-key", &key)
+        .header("anthropic-version", "2023-06-01")
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo conectar con Anthropic: {}", e.without_url()))?;
+    let status = r.status().as_u16();
+    let body = r.text().await.map_err(|e| e.to_string())?;
+    if status >= 400 {
+        return Err(format!("Anthropic respondió {status}"));
+    }
+    let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let mut rows: Vec<(String, String, String)> = v["data"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str()?.to_string();
+                    let name = m["display_name"].as_str().unwrap_or(&id).to_string();
+                    let created = m["created_at"].as_str().unwrap_or("").to_string();
+                    Some((id, name, created))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    rows.sort_by(|a, b| b.2.cmp(&a.2)); // newest first
+    Ok(rows.into_iter().map(|(id, name, _)| ClaudeModel { id, name }).collect())
+}
+
 /// Opens the account sign-in (`claude auth login`) and waits for it to finish.
 #[tauri::command]
 pub async fn claude_login() -> Result<(), String> {

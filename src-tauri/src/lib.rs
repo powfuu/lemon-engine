@@ -236,6 +236,7 @@ pub fn run() {
             commands::codex::codex_kill,
             commands::codex::codex_limits,
             commands::claude::claude_status,
+            commands::claude::claude_models,
             commands::claude::claude_login,
             commands::claude::claude_run,
             commands::claude::claude_kill,

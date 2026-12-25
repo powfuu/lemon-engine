@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSettings } from "../../stores/settingsStore";
 import { useAccountModels } from "../../features/agents/accountModels";
+import { useClaudeModels, type ClaudeModel } from "../../features/agents/claudeModels";
 import { modelOptions } from "../../features/agents/models";
 import { useCodexStatus } from "../../features/chat/codexStatus";
 import { Select } from "../ui/Select";
@@ -23,7 +24,7 @@ export function CodexModelPicker() {
   );
 }
 
-/** Claude engine: Claude Code model aliases (always the latest of each family). */
+/** Base aliases — always the latest of each family in Claude Code. */
 export const CLAUDE_MODELS = [
   { value: "", label: "Predeterminado" },
   { value: "opus", label: "Opus" },
@@ -31,16 +32,27 @@ export const CLAUDE_MODELS = [
   { value: "haiku", label: "Haiku" },
 ];
 
+/** Aliases plus the exact models the Anthropic key exposes (newest first) — new releases show up. */
+export function claudeModelOptions(models: ClaudeModel[] | null) {
+  return [...CLAUDE_MODELS, ...(models ?? []).map((m) => ({ value: m.id, label: m.name }))];
+}
+
 /** Claude model for this task type: General sets the default, other tasks their own (Ajustes → Modelos). */
 export function ClaudeModelPicker({ role }: { role: Role }) {
   const general = useSettings((s) => s.claudeModel);
   const own = useSettings((s) => s.claudeModels[role]);
+  const { models, load } = useClaudeModels();
+  useEffect(() => { if (models === null) void load(); }, [models, load]);
+  const value = role === "general" ? general : own || general;
+  const options = claudeModelOptions(models);
+  // Keep the current choice visible even if it's not in the (still loading) list.
+  const list = value && !options.some((o) => o.value === value) ? [...options, { value, label: value }] : options;
   return (
     <Select
       ariaLabel="Modelo de Claude"
       className="composer-model-name"
-      value={role === "general" ? general : own || general}
-      options={CLAUDE_MODELS}
+      value={value}
+      options={list}
       onChange={(v) => {
         const s = useSettings.getState();
         if (role === "general") s.set("claudeModel", v);
