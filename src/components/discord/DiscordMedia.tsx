@@ -1,3 +1,4 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Copy, ImageIcon, Loader2, Paperclip, X } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
@@ -105,6 +106,7 @@ export function FileRow({ a }: { a: DAttachment }) {
 
 /** Full-screen image viewer: ←/→ between images, Esc to close, copy the current one. */
 export function Lightbox({ images, index, channelId, onIndex, onClose }: { images: DAttachment[]; index: number | null; channelId?: string; onIndex: (i: number) => void; onClose: () => void }) {
+  useOverlay(index !== null);
   const a = index === null ? null : images[index];
   useEffect(() => {
     if (index === null) return;

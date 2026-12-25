@@ -13,6 +13,7 @@ import { ModelsSection } from "./ModelsSection";
 import { StudioSection } from "./StudioSection";
 import { godot } from "../../services/workspace";
 import { useAppUpdate, checkForUpdates } from "../../services/updater";
+import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
@@ -30,7 +31,6 @@ function AppUpdate() {
   const current = useAppUpdate((s) => s.current);
   const latest = useAppUpdate((s) => s.latest);
   const installing = useAppUpdate((s) => s.installing);
-  const install = useAppUpdate((s) => s.install);
   const [checking, setChecking] = useState(false);
   const [upToDate, setUpToDate] = useState(false);
   const check = async () => {
@@ -44,7 +44,7 @@ function AppUpdate() {
     <div className="mb-1 rounded-lg px-2.5 py-2">
       <div className="text-[11px] text-faint">Lemon Studio {current || "…"}</div>
       {latest ? (
-        <button type="button" disabled={installing} onClick={() => void install()} className="btn-primary mt-1.5 flex min-h-8 w-full items-center justify-center rounded-md px-2 py-1.5 text-center text-[12px] font-medium leading-tight">
+        <button type="button" disabled={installing} onClick={() => { useUi.getState().setSettingsOpen(false); void useAppUpdate.getState().install(); }} className="btn-primary mt-1.5 flex min-h-8 w-full items-center justify-center rounded-md px-2 py-1.5 text-center text-[12px] font-medium leading-tight">
           {installing ? "Instalando…" : `Actualizar a ${latest}`}
         </button>
       ) : (

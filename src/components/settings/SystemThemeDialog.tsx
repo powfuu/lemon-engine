@@ -1,3 +1,4 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -8,6 +9,7 @@ import { cn } from "../../lib/cn";
 
 /** "Match system": pick which theme the app uses in OS dark mode and in light mode. */
 export function SystemThemeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useOverlay(open);
   const [dark, setDark] = useState(() => useSettings.getState().systemDark);
   const [light, setLight] = useState(() => useSettings.getState().systemLight);
 

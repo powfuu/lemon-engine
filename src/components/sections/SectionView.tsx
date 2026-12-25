@@ -1,3 +1,4 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { motion } from "framer-motion";
 import { FilePlus, GitBranch, Hash, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -74,6 +75,7 @@ export function SectionView({ scope, id }: { scope: SectionScope; id: SectionId 
   const [files, setFiles] = useState<FsEntry[]>([]);
   const [channel, setChannel] = useState("");
   const [zoom, setZoom] = useState<string | null>(null);
+  useOverlay(!!zoom);
   const Icon = SECTION_ICON[id];
   const ready = !!studio && (scope === "global" || !!slug);
   const roots: Roots = { game: null, studio: studio || null };

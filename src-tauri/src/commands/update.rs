@@ -117,14 +117,58 @@ open "$DEST"
     }
     #[cfg(windows)]
     {
-        let silent = if path.to_lowercase().ends_with(".msi") {
-            format!("msiexec /i \"{path}\" /qn")
+        use std::os::windows::process::CommandExt;
+        // Passing the whole chain as one `cmd /C` argument broke: Rust escapes the inner quotes
+        // as \" (which cmd does not understand), so the installer never ran — the app just quit.
+        // A script on disk has no quoting to get wrong. It waits for this process to exit (the
+        // installer cannot replace a running exe), installs silently, then reopens the app.
+        let pid = std::process::id();
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let install = if path.to_lowercase().ends_with(".msi") {
+            format!("start \"\" /wait msiexec /i \"{path}\" /qn")
         } else {
-            format!("\"{path}\" /S")
+            format!("start \"\" /wait \"{path}\" /S")
         };
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", "/MIN", "cmd", "/C", &format!("timeout /t 2 /nobreak >nul & {silent}")])
-            .spawn()
+        let log = dir.join("install.log");
+        let script = format!(
+            "@echo off\r\n\
+             chcp 65001 >nul\r\n\
+             setlocal\r\n\
+             set n=0\r\n\
+             :wait\r\n\
+             tasklist /FI \"PID eq {pid}\" /NH 2>nul | find \"{pid}\" >nul || goto install\r\n\
+             set /a n+=1\r\n\
+             if %n% geq 60 goto install\r\n\
+             ping -n 2 127.0.0.1 >nul\r\n\
+             goto wait\r\n\
+             :install\r\n\
+             echo installing > \"{log}\"\r\n\
+             {install}\r\n\
+             echo exit %errorlevel% >> \"{log}\"\r\n\
+             start \"\" \"{exe}\"\r\n\
+             exit /b 0\r\n",
+            log = log.display(),
+            exe = exe.display(),
+        );
+        let cmd = dir.join("install.cmd");
+        std::fs::write(&cmd, script).map_err(|e| e.to_string())?;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        let spawn = |flags: u32| {
+            std::process::Command::new("cmd")
+                .arg("/C")
+                .raw_arg(format!("\"\"{}\"\"", cmd.display()))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .creation_flags(flags)
+                .spawn()
+        };
+        // Break away from any job this app runs in, so the updater survives the app exiting.
+        // Not every job allows it: then start it normally.
+        spawn(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB)
+            .or_else(|_| spawn(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP))
             .map_err(|e| format!("No se pudo instalar: {e}"))?;
     }
     #[cfg(not(any(target_os = "macos", windows)))]

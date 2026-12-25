@@ -119,12 +119,22 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: Rect
         let mut last = LAST.lock().unwrap();
         let first = last.as_ref().map_or(true, |(w, ..)| *w != raw);
         let state = (raw, r, visible, holes.to_vec());
+        let want = (r.0, r.1, r.2.max(1), r.3.max(1));
+        // Godot moves/restyles its own window after we placed it (borderless toggle in the bridge,
+        // `--position` relative to the multi-monitor origin, DPI changes). Check what Windows
+        // actually has, not only what we last asked for, or the game stays off the panel for good.
+        let mut actual = windows::Win32::Foundation::RECT::default();
+        let _ = GetWindowRect(h, &mut actual);
+        let drifted = visible && (actual.left, actual.top, actual.right - actual.left, actual.bottom - actual.top) != want;
+        let style = GetWindowLongPtrW(h, GWL_STYLE) as u32;
+        let restyled = style & (WS_CAPTION.0 | WS_THICKFRAME.0 | WS_CHILD.0) != 0
+            || GetWindowLongPtrW(h, GWLP_HWNDPARENT) != parent;
         // Same window, same place, same visibility (and Windows agrees): nothing to do.
-        if !first && last.as_ref() == Some(&state) && IsWindowVisible(h).as_bool() == visible {
+        if !first && !drifted && !restyled && last.as_ref() == Some(&state) && IsWindowVisible(h).as_bool() == visible {
             return Ok(true);
         }
-        let holes_changed = first || last.as_ref().map_or(true, |l| l.3 != holes || l.1.2 != r.2 || l.1.3 != r.3);
-        if first {
+        let holes_changed = first || drifted || restyled || last.as_ref().map_or(true, |l| l.3 != holes || l.1.2 != r.2 || l.1.3 != r.3);
+        if first || restyled {
             overlay(h, hwnd(parent));
         }
         if !visible {
@@ -133,8 +143,8 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: Rect
             return Ok(true);
         }
         // An owned popup always stays above its owner: only raise it / refresh its frame the first time.
-        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | if first { SWP_FRAMECHANGED } else { SWP_NOZORDER };
-        SetWindowPos(h, Some(HWND_TOP), r.0, r.1, r.2.max(1), r.3.max(1), flags)
+        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | if first || restyled { SWP_FRAMECHANGED } else { SWP_NOZORDER };
+        SetWindowPos(h, Some(HWND_TOP), want.0, want.1, want.2, want.3, flags)
             .map_err(|e| e.to_string())?;
         if holes_changed {
             set_holes(h, (r.2.max(1), r.3.max(1)), holes);

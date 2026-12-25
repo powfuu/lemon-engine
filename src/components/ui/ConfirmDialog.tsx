@@ -1,3 +1,4 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { AnimatePresence, motion } from "framer-motion";
 import { backdrop, dialog } from "../../lib/motion";
 import { AlertTriangle } from "lucide-react";
@@ -36,6 +37,7 @@ export function confirmChoices({ title, message, okLabel = "Aceptar", danger = t
 
 export function ConfirmDialog() {
   const req = useConfirmStore((s) => s.req);
+  useOverlay(!!req); // keep it above the native game window
   const ok = useRef<HTMLButtonElement>(null);
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const close = (v: boolean) => {

@@ -1,9 +1,11 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { X } from "lucide-react";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
 /** Image, video or audio over the whole window. Esc or the backdrop closes it. */
 export function FullscreenMedia({ src, name, kind = "image", onClose }: { src: string; name: string; kind?: "image" | "video" | "audio"; onClose: () => void }) {
+  useOverlay(true);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;

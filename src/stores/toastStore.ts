@@ -10,6 +10,8 @@ export interface Toast {
   onClick?: () => void;
   /** Stay until dismissed or clicked (no auto-hide). */
   sticky?: boolean;
+  /** Auto-hide after this many ms (default 4 s, 7 s for errors). */
+  duration?: number;
 }
 
 interface ToastState {
@@ -23,7 +25,7 @@ export const useToasts = create<ToastState>()((set, get) => ({
   push: (t) => {
     const toast = { ...t, id: uid() };
     set((s) => ({ toasts: [...s.toasts.slice(-3), toast] }));
-    if (!t.sticky) window.setTimeout(() => get().dismiss(toast.id), t.kind === "error" ? 7000 : 4000);
+    if (!t.sticky) window.setTimeout(() => get().dismiss(toast.id), t.duration ?? (t.kind === "error" ? 7000 : 4000));
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));

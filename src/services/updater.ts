@@ -2,7 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { isTauri } from "../lib/platform";
-import { toast } from "../stores/toastStore";
+import { toast, useToasts } from "../stores/toastStore";
 import { useDownloads, type Download } from "../features/installer/installer";
 
 const API = "https://api.github.com/repos/powfuu/lemon-engine/releases/latest";
@@ -27,6 +27,9 @@ export const useAppUpdate = create<UpdateState>()((set, get) => ({
   async install() {
     if (get().installing) return;
     set({ installing: true });
+    // The download shows in the bottom panel: the "available" notice is no longer needed.
+    const { toasts, dismiss } = useToasts.getState();
+    toasts.filter((t) => t.title === toastTitle(get().latest ?? "")).forEach((t) => dismiss(t.id));
     const label = `Actualizando a ${get().latest ?? "la última versión"}`;
     try {
       // Stream progress into the downloads panel (same UX as installing Godot); the app quits at the end.
@@ -59,6 +62,13 @@ export async function checkForUpdates() {
     useAppUpdate.setState({ latest });
     if (told === latest) return;
     told = latest;
-    toast({ kind: "info", title: `Lemon Studio ${latest} disponible`, detail: "Pulsa aquí para actualizar.", sticky: true, onClick: () => void useAppUpdate.getState().install() });
+    showUpdateToast(latest);
   } catch { /* Offline startup should remain silent. */ }
+}
+
+const toastTitle = (latest: string) => `Lemon Studio ${latest} disponible`;
+
+/** "Update available" notice: hides by itself; clicking it starts the update. */
+function showUpdateToast(latest: string) {
+  toast({ kind: "info", title: toastTitle(latest), detail: "Pulsa aquí para actualizar.", duration: 10000, onClick: () => void useAppUpdate.getState().install() });
 }

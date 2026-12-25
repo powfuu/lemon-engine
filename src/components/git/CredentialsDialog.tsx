@@ -1,3 +1,4 @@
+import { useOverlay } from "../../lib/useOverlay";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, KeyRound, Loader2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -31,6 +32,7 @@ const HINT: Record<string, string> = {
 
 export function CredentialsDialog() {
   const req = useCredStore((s) => s.req);
+  useOverlay(!!req);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [manual, setManual] = useState(false);
