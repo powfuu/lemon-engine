@@ -22,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Intel runner (macos-13) has far better availability than the arm64 macos-latest pool,
-          # yet still cross-builds the universal (Apple Silicon + Intel) .dmg.
-          - os: macos-13
+          # Intel runner: macos-13 was retired (jobs queued forever) and the arm64 pool is capacity
+          # constrained. macos-15-intel still cross-builds the universal (Apple Silicon + Intel) .dmg.
+          - os: macos-15-intel
             args: --target universal-apple-darwin --bundles dmg
             installer: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
@@ -84,11 +84,17 @@ jobs:
           fi
           shopt -s nullglob
           files=(installers/*.dmg installers/*.exe installers/*.msi)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No installers were produced (both runners failed)." >&2
+          dmg=(installers/*.dmg); exe=(installers/*.exe)
+          # Both or nothing: the in-app updater picks the .dmg on Mac and the .exe on Windows from
+          # the latest release, so a one-platform release breaks updates on the other.
+          if [ ${#dmg[@]} -eq 0 ] || [ ${#exe[@]} -eq 0 ]; then
+            echo "Missing installers (dmg: ${#dmg[@]}, exe: ${#exe[@]}): not publishing a partial release." >&2
             exit 1
           fi
+          changes=$(git log -1 --grep='^Release ' --format=%B "$GITHUB_SHA" | grep '^- ' || true)
           gh release create "$RELEASE_TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Lemon Studio $RELEASE_TAG" \
-            --notes "Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."
+            --notes "${changes:+$changes
+
+}Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."
