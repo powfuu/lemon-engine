@@ -13,6 +13,7 @@ import { formatAge, formatReset, isStale } from "../../features/usage/format";
 import { startUsagePolling, type UsagePoll } from "../../features/usage/usagePoll";
 import { useOverlay } from "../../lib/useOverlay";
 import { useClaudeLimits } from "../../features/chat/claudeLimits";
+import { useClaudeModels } from "../../features/agents/claudeModels";
 import { isClaude as isClaudeEngine, pickEngine } from "../../features/chat/engine";
 import { useEngines } from "../../features/chat/engines";
 
@@ -41,10 +42,16 @@ function Bar({ w }: { w: LimitWindow }) {
 /** One account's usage column (Claude or ChatGPT/Codex). */
 function ClaudeColumn({ bars, updatedAt }: { bars: LimitWindow[]; updatedAt?: string }) {
   const live = fresh(updatedAt);
+  const loadModels = useClaudeModels((s) => s.load);
+  const [spin, setSpin] = useState(false);
+  const refresh = async () => { setSpin(true); await loadModels(); window.setTimeout(() => setSpin(false), 400); };
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">Claude · Cuenta</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">Claude · Cuenta</span>
+          <button type="button" title="Actualizar datos y modelos de Claude" aria-label="Actualizar" onClick={() => void refresh()} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={12} className={spin ? "animate-spin" : undefined} /></button>
+        </div>
         {updatedAt && <span className={cn("text-[10.5px]", isStale(updatedAt) ? "text-warning" : "text-faint")} title="Claude informa del consumo con cada respuesta">{formatAge(updatedAt)}</span>}
       </div>
       {live && bars.length ? bars.map((w) => <Bar key={w.windowMinutes} w={w} />) : <p className="whitespace-normal text-[12px] text-muted">Sin datos aún. Aparecen tras la primera respuesta.</p>}

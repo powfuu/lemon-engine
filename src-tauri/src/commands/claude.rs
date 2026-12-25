@@ -95,11 +95,37 @@ pub struct ClaudeModel {
     name: String,
 }
 
-/// Every Claude model the stored Anthropic API key can see, newest first — so the picker shows new
-/// releases (e.g. a fresh Opus) instead of a hardcoded list. Empty when no Anthropic key is set
-/// (the account engine then falls back to the opus/sonnet/haiku aliases, which track the latest).
+/// Claude Code caches the exact models the signed-in account can use (id + display name). Reading it
+/// gives the real list — the new Opus/Sonnet included — for the account engine, no API key needed.
+fn catalog_models() -> Option<Vec<ClaudeModel>> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    let dir = PathBuf::from(home).join(".claude").join("cache").join("model-catalog");
+    let newest = std::fs::read_dir(&dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?
+        .path();
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(newest).ok()?).ok()?;
+    let models = v.get("catalog")?.get("config")?.get("models")?.as_array()?;
+    let out: Vec<ClaudeModel> = models
+        .iter()
+        .filter_map(|m| {
+            let id = m.get("id")?.as_str()?.to_string();
+            let name = m.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+            Some(ClaudeModel { id, name })
+        })
+        .collect();
+    (!out.is_empty()).then_some(out)
+}
+
+/// Every Claude model the account can use, from Claude Code's own catalog (preferred) or, failing
+/// that, the stored Anthropic API key — so the picker shows new releases, never a hardcoded list.
 #[tauri::command]
 pub async fn claude_models() -> Result<Vec<ClaudeModel>, String> {
+    if let Some(m) = catalog_models() {
+        return Ok(m);
+    }
     let Some(key) = super::secrets::secret_get("anthropic") else { return Ok(vec![]) };
     let r = reqwest::Client::new()
         .get("https://api.anthropic.com/v1/models?limit=100")
