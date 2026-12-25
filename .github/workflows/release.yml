@@ -92,9 +92,9 @@ jobs:
             exit 1
           fi
           changes=$(git log -1 --grep='^Release ' --format=%B "$GITHUB_SHA" | grep '^- ' || true)
+          notes="Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."
+          if [ -n "$changes" ]; then notes="$changes"$'\n\n'"$notes"; fi
           gh release create "$RELEASE_TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Lemon Studio $RELEASE_TAG" \
-            --notes "${changes:+$changes
-
-}Windows x64: descarga el instalador .exe o .msi. Para macOS (Intel y Apple Silicon), descarga el .dmg."
+            --notes "$notes"
