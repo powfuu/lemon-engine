@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { spring, swap } from "../../lib/motion";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Bot, FolderGit2, Gamepad2, KeyRound, Palette, RotateCcw, Sparkles } from "lucide-react";
+import { Bot, FolderGit2, Gamepad2, KeyRound, Palette, RefreshCw, Sparkles } from "lucide-react";
 import { useSettings } from "../../stores/settingsStore";
 import { cn } from "../../lib/cn";
 import { ThemePicker } from "./ThemePicker";
@@ -12,7 +12,7 @@ import { EngineSection } from "./EngineSection";
 import { ModelsSection } from "./ModelsSection";
 import { StudioSection } from "./StudioSection";
 import { godot } from "../../services/workspace";
-import { useAppUpdate } from "../../services/updater";
+import { useAppUpdate, checkForUpdates } from "../../services/updater";
 import { toast } from "../../stores/toastStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
@@ -31,17 +31,28 @@ function AppUpdate() {
   const latest = useAppUpdate((s) => s.latest);
   const installing = useAppUpdate((s) => s.installing);
   const install = useAppUpdate((s) => s.install);
+  const [checking, setChecking] = useState(false);
+  const [upToDate, setUpToDate] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    setUpToDate(false);
+    await checkForUpdates();
+    setChecking(false);
+    if (!useAppUpdate.getState().latest) { setUpToDate(true); window.setTimeout(() => setUpToDate(false), 3000); }
+  };
   return (
     <div className="mb-1 rounded-lg px-2.5 py-2">
       <div className="text-[11px] text-faint">Lemon Studio {current || "…"}</div>
-      <button
-        type="button"
-        disabled={!latest || installing}
-        onClick={() => void install()}
-        className={cn("mt-1.5 flex min-h-8 w-full items-center justify-center rounded-md px-2 py-1.5 text-center text-[12px] font-medium leading-tight", latest ? "btn-primary" : "bg-surface-2 text-muted")}
-      >
-        {installing ? "Instalando…" : latest ? `Actualizar a ${latest}` : "no hay actualizaciones disponibles"}
-      </button>
+      {latest ? (
+        <button type="button" disabled={installing} onClick={() => void install()} className="btn-primary mt-1.5 flex min-h-8 w-full items-center justify-center rounded-md px-2 py-1.5 text-center text-[12px] font-medium leading-tight">
+          {installing ? "Instalando…" : `Actualizar a ${latest}`}
+        </button>
+      ) : (
+        <button type="button" disabled={checking} onClick={() => void check()} className="mt-1.5 flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md bg-surface-2 px-2 py-1.5 text-center text-[12px] font-medium leading-tight text-muted hover:text-fg disabled:opacity-60">
+          <RefreshCw size={12} className={checking ? "animate-spin" : undefined} />
+          {checking ? "Buscando…" : upToDate ? "Ya tienes la última versión" : "Buscar actualizaciones"}
+        </button>
+      )}
     </div>
   );
 }
@@ -163,9 +174,6 @@ export function SettingsView() {
         ))}
         <div className="flex-1" />
         <AppUpdate />
-        <button onClick={s.reset} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] text-muted hover:bg-surface hover:text-fg">
-          <RotateCcw size={13} /> Restablecer ajustes
-        </button>
       </nav>
       <div className="relative min-w-0 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false}>
