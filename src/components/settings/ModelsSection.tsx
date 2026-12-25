@@ -8,7 +8,8 @@ import { useEngines } from "../../features/chat/engines";
 import { ACCESS_LABEL, ENGINES, type Access } from "../../features/chat/engine";
 import type { Engine } from "../../features/chat/effort";
 import { useSettings } from "../../stores/settingsStore";
-import { CLAUDE_MODELS } from "../chat/ModelPickers";
+import { claudeModelOptions } from "../chat/ModelPickers";
+import { useClaudeModels } from "../../features/agents/claudeModels";
 import { ENGINE_ICON } from "./EngineSection";
 import { Select } from "../ui/Select";
 import { Row } from "./rows";
@@ -144,7 +145,10 @@ function ClaudeModels({ shared }: { shared: boolean }) {
   const general = useSettings((s) => s.claudeModel);
   const perRole = useSettings((s) => s.claudeModels);
   const set = useSettings((s) => s.set);
-  const generalLabel = CLAUDE_MODELS.find((m) => m.value === general)?.label.toLowerCase() ?? "predeterminado";
+  const { models, load } = useClaudeModels();
+  useEffect(() => { if (models === null) void load(); }, [models, load]);
+  const options = claudeModelOptions(models);
+  const generalLabel = options.find((m) => m.value === general)?.label.toLowerCase() ?? (general || "predeterminado");
   return (
     <>
       {ROLES.filter((r) => r !== "sprites").map((r) => {
@@ -155,7 +159,7 @@ function ClaudeModels({ shared }: { shared: boolean }) {
               ariaLabel={`Modelo de Claude para ${ROLE_LABEL[r]}`}
               className="w-60"
               value={isGeneral ? general : perRole[r] ?? ""}
-              options={isGeneral ? CLAUDE_MODELS : [{ value: "", label: `Como General (${generalLabel})` }, ...CLAUDE_MODELS.filter((m) => m.value)]}
+              options={isGeneral ? options : [{ value: "", label: `Como General (${generalLabel})` }, ...options.filter((m) => m.value)]}
               onChange={(v) => (isGeneral ? set("claudeModel", v) : set("claudeModels", { ...perRole, [r]: v }))}
             />
           </Row>

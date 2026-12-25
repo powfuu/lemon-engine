@@ -16,6 +16,10 @@ import { useClaudeLimits } from "../../features/chat/claudeLimits";
 import { isClaude as isClaudeEngine, pickEngine } from "../../features/chat/engine";
 import { useEngines } from "../../features/chat/engines";
 
+// App-launch time: usage only counts as "live" once there's a reading from this session, so neither
+// account shows stale persisted numbers before you send a message (matches Claude's behaviour).
+const SESSION_START = Date.now();
+const fresh = (iso?: string | null) => !!iso && new Date(iso).getTime() >= SESSION_START - 60_000;
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 const windowName = (m: number) => (m >= 10_000 ? "Semanal" : m >= 1_440 ? `${Math.round(m / 1440)} días` : `${Math.round(m / 60)} horas`);
 const tone = (p: number) => (p >= 90 ? "bg-error" : p >= 70 ? "bg-warning" : "bg-accent");
@@ -36,13 +40,14 @@ function Bar({ w }: { w: LimitWindow }) {
 
 /** One account's usage column (Claude or ChatGPT/Codex). */
 function ClaudeColumn({ bars, updatedAt }: { bars: LimitWindow[]; updatedAt?: string }) {
+  const live = fresh(updatedAt);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-muted">Claude · Cuenta</span>
         {updatedAt && <span className={cn("text-[10.5px]", isStale(updatedAt) ? "text-warning" : "text-faint")} title="Claude informa del consumo con cada respuesta">{formatAge(updatedAt)}</span>}
       </div>
-      {bars.length ? bars.map((w) => <Bar key={w.windowMinutes} w={w} />) : <p className="whitespace-normal text-[12px] text-muted">Sin datos aún. Aparecen tras la primera respuesta.</p>}
+      {live && bars.length ? bars.map((w) => <Bar key={w.windowMinutes} w={w} />) : <p className="whitespace-normal text-[12px] text-muted">Sin datos aún. Aparecen tras la primera respuesta.</p>}
       <button onClick={() => void openUrl("https://claude.ai/settings/usage")} className="mt-auto flex w-fit items-center gap-1 pt-1 text-[11.5px] text-accent hover:underline">Uso en claude.ai <ExternalLink size={10} /></button>
     </div>
   );
@@ -59,7 +64,7 @@ function CodexColumn({ limits, refreshing, note, onRefresh }: { limits: CodexLim
         </div>
       </div>
       {note && <p className="whitespace-normal text-[11px] text-warning">{note}</p>}
-      {limits?.primary || limits?.secondary ? (
+      {fresh(limits?.updatedAt) && (limits?.primary || limits?.secondary) ? (
         <>
           {limits.primary && <Bar w={limits.primary} />}
           {limits.secondary && <Bar w={limits.secondary} />}
@@ -121,8 +126,8 @@ export function UsageChip() {
     setNote(before && useLimitsRef.current?.updatedAt === before ? "Sin datos nuevos: Codex actualiza el consumo al responder tu próximo mensaje." : null);
   };
 
-  // Chip label uses the active account's usage.
-  const activeBar = engine === "codex" ? limits?.primary : isClaudeEngine(engine) ? claudeBars[0] : undefined;
+  // Chip label uses the active account's usage — only once it's live this session.
+  const activeBar = engine === "codex" ? (fresh(limits?.updatedAt) ? limits?.primary : undefined) : isClaudeEngine(engine) ? (fresh(claudeLimits?.updatedAt) ? claudeBars[0] : undefined) : undefined;
   const label = engine === "codex"
     ? (activeBar ? `${limits?.plan ? `${limits.plan[0]!.toUpperCase()}${limits.plan.slice(1)} · ` : ""}${Math.round(activeBar.usedPercent)} %` : "ChatGPT")
     : isClaudeEngine(engine) ? (activeBar ? `Claude · ${Math.round(activeBar.usedPercent)} %` : "Claude") : "Consumo";
