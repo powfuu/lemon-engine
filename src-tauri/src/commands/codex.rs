@@ -347,6 +347,11 @@ pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
     }
     let list = writable.iter().map(|p| format!("{p:?}")).collect::<Vec<_>>().join(",");
     v.extend(["-c".into(), format!("sandbox_workspace_write.writable_roots=[{list}]")]);
+    // Web access, like the ChatGPT desktop app: the agent can search the web and read any link the
+    // user pastes (pages, docs, images, YouTube…). workspace-write blocks the network by default, so
+    // open it and enable the native web_search tool (live mode).
+    v.extend(["-c".into(), "sandbox_workspace_write.network_access=true".into()]);
+    v.extend(["-c".into(), "web_search=\"live\"".into()]);
     if a.session.is_none() {
         v.extend(["-C".into(), a.root.clone()]);
     }

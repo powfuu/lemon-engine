@@ -208,7 +208,10 @@ pub fn build_args(a: &ClaudeRunArgs, image_dir: Option<&Path>) -> Vec<String> {
     let mut v: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]
         .map(String::from)
         .to_vec();
-    v.extend(["--allowedTools".into(), "Bash".into()]);
+    // Web access, like the ChatGPT desktop app: let the agent search the web and read any link the
+    // user pastes (pages, docs, images, YouTube…) without a permission prompt. (Variadic, but it stops
+    // at the next `--flag`, so --add-dir below is unaffected.)
+    v.extend(["--allowedTools".into(), "Bash".into(), "WebSearch".into(), "WebFetch".into()]);
     if let Some(s) = a.studio.as_ref().filter(|s| !s.is_empty()) {
         v.extend(["--add-dir".into(), s.clone()]);
     }
