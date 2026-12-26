@@ -46,6 +46,10 @@ struct Shared {
     scale: f64,
 }
 
+/// Cloning shares the same `shared` state (Arc): callers clone it to release the `GodotNative`
+/// lock before placing the game, so a slow/dying game socket can never stall the lock the
+/// restart path (`stop`/`run`) needs — which froze the whole app.
+#[derive(Clone)]
 pub struct Host {
     shared: Arc<Mutex<Shared>>,
     win: WebviewWindow,

@@ -473,7 +473,15 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
     }
     #[cfg(not(windows))]
     {
-        if let Some(h) = &n.embed {
+        // Release the lock before touching the game: place() writes to the game socket (up to 500 ms
+        // if it is dying) and dispatches to the webview's main thread. Holding `state.0` across that
+        // made a replay deadlock — stop()/run() block on the same lock while the UI thread waits for
+        // the dispatched work — and froze the whole app. The embed Host shares its state via Arc, so
+        // a clone places the same game.
+        let embed = n.embed.clone();
+        let port = n.port;
+        drop(g);
+        if let Some(h) = embed {
             let s = win.scale_factor().map_err(|e| e.to_string())?;
             h.place((b.x, b.y, b.width, b.height), b.visible, s);
             return Ok(());
@@ -482,7 +490,7 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
         let (x, y, w, h) = rect(win, &b, true)?;
         let msg = serde_json::json!({"x": x, "y": y, "w": w, "h": h, "visible": b.visible, "top": b.top});
         std::net::UdpSocket::bind("127.0.0.1:0")
-            .and_then(|s| s.send_to(msg.to_string().as_bytes(), ("127.0.0.1", n.port)))
+            .and_then(|s| s.send_to(msg.to_string().as_bytes(), ("127.0.0.1", port)))
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
