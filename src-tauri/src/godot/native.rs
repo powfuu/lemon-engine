@@ -223,6 +223,25 @@ pub fn stop(state: &GodotNative, _ptys: &PtyManager) {
     }
 }
 
+/// macOS: block until `pid` is fully gone (reaped), up to `max`. On a restart the next Godot must not
+/// launch while the old one is still registered with LaunchServices/the Process Manager, or the new
+/// one aborts in `_RegisterApplication` (Abort trap 6) — the crash seen when hitting restart repeatedly.
+#[cfg(target_os = "macos")]
+fn wait_process_gone(pid: u32, max: std::time::Duration) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < max {
+        let alive = std::process::Command::new("/bin/kill")
+            .args(["-0", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !alive { return; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+}
+
 pub fn run(
     state: &GodotNative,
     ptys: &PtyManager,
@@ -241,7 +260,16 @@ pub fn run(
         None => workspace.path().to_str().ok_or("Ruta temporal no válida")?.to_string(),
     };
     let root = root_owned.as_str();
+    // On a restart, let the previous Godot die and deregister before launching the next one, or the
+    // new instance aborts in _RegisterApplication on macOS. First launch has no old pid, so no wait.
+    #[cfg(target_os = "macos")]
+    let old_pid = state.0.lock().unwrap().as_ref().and_then(|n| n.pid);
     stop(state, ptys);
+    #[cfg(target_os = "macos")]
+    if let Some(pid) = old_pid {
+        wait_process_gone(pid, std::time::Duration::from_millis(1200));
+        std::thread::sleep(std::time::Duration::from_millis(180));
+    }
     let port = std::net::UdpSocket::bind("127.0.0.1:0")
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
