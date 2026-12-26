@@ -289,6 +289,8 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
         : [];
       const b = {
         x: r.x, y: r.y, width: r.width, height: r.height,
+        // The webview's real CSS→physical ratio, so Windows places the game exactly on this rect.
+        dpr: window.devicePixelRatio || 1,
         // Hidden while a hot reload restart restores the game: the last frame stays on screen.
         visible: !dragging && !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,

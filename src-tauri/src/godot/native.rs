@@ -82,6 +82,11 @@ pub struct Bounds {
     /// of the game window so the game stays visible around them instead of hiding.
     #[serde(default)]
     pub holes: Vec<Hole>,
+    /// The webview's own CSS-px → physical-px ratio (window.devicePixelRatio). Used instead of the
+    /// OS scale factor on Windows, where fractional DPI / multi-monitor make them diverge and the
+    /// game window drifts off its container.
+    #[serde(default)]
+    pub dpr: f64,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -445,7 +450,9 @@ pub fn set_bounds(state: &GodotNative, win: &WebviewWindow, b: Bounds) -> Result
     {
         // CSS pixels in the webview, turned into screen pixels. The game is an owned
         // popup over that rectangle: parenting it under the window paints it behind WebView2.
-        let scale = win.scale_factor().unwrap_or(1.0);
+        // Prefer the webview's own devicePixelRatio (what getBoundingClientRect uses); the OS scale
+        // factor can disagree on fractional / multi-monitor DPI and push the game off its box.
+        let scale = if b.dpr > 0.1 { b.dpr } else { win.scale_factor().unwrap_or(1.0) };
         let origin = win.inner_position().map_err(|e| e.to_string())?;
         let x = origin.x + (b.x * scale).round() as i32;
         let y = origin.y + (b.y * scale).round() as i32;
