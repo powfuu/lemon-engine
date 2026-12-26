@@ -225,14 +225,20 @@ export const useGodot = create<GodotState>()(
               exited = true;
               endRestoring();
               const failed = e.data.code !== 0;
-              // Transient launch crash (e.g. the macOS `_RegisterApplication` abort): the game died
-              // in the first seconds, before it could draw. Relaunch once instead of showing an error.
-              if (failed && !stale() && nativeRetries < 1 && Date.now() - launchedAt < 4000) {
+              // Transient launch crash (the macOS `_RegisterApplication` abort in NSApplication init,
+              // Abort trap 6): the game died in the first seconds, before it could draw. It is a
+              // LaunchServices registration race and relaunching works — it just sometimes needs a few
+              // tries, especially on restart (the previous instance's registration is still tearing
+              // down). Retry several times with growing backoff to let LaunchServices settle before
+              // surfacing an error. A real project error does not crash AppKit init, so an early abort
+              // is specifically this, not a user bug we would hide.
+              if (failed && !stale() && nativeRetries < 5 && Date.now() - launchedAt < 4000) {
                 nativeRetries += 1;
-                pushLog([`# El juego se cerró al arrancar (código ${e.data.code ?? "?"}); reintentando…`]);
+                const backoff = Math.min(300 + nativeRetries * 350, 1800);
+                pushLog([`# El juego se cerró al arrancar (código ${e.data.code ?? "?"}); reintento ${nativeRetries}/5…`]);
                 flushLog();
                 set({ status: "exporting", ptyId: undefined, message: "Reintentando iniciar el juego…" });
-                setTimeout(() => { if (!stale()) void get().runNative(true); }, 350);
+                setTimeout(() => { if (!stale()) void get().runNative(true); }, backoff);
                 return;
               }
               nativeRetries = 0;

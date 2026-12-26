@@ -87,6 +87,12 @@ impl PtyManager {
                 cmd.env_remove(&key);
             }
         }
+        // A child GUI app (Godot) inherits our __CFBundleIdentifier and then registers with
+        // LaunchServices under Lemon Studio's identity, which races/aborts in NSApplication init
+        // (_RegisterApplication, Abort trap 6) — the crash we saw on launch/restart. Clearing it lets
+        // Godot register as itself. Harmless for shells, which do not register with LaunchServices.
+        #[cfg(target_os = "macos")]
+        cmd.env_remove("__CFBundleIdentifier");
         // Pick up tools installed while Lemon Studio is running (e.g. winget install Neovim).
         #[cfg(windows)]
         if let Some(path) = crate::process::fresh_path() {

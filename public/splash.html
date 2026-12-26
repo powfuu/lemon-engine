@@ -7,27 +7,33 @@
     <style>
       :root { color-scheme: dark; background: #000; color: #fff; font: 13px "Avenir Next", "Segoe UI", system-ui, sans-serif; }
       body { margin: 0; overflow: hidden; user-select: none; background: #000; }
+      /* Center the brand; pin the progress block to the bottom. No margin-top:auto trick, which
+         drifted on Windows fractional DPI and pushed the mark up/oversized. */
       main {
         position: relative; isolation: isolate; height: 100vh; box-sizing: border-box;
-        padding: 18px 40px 16px; display: flex; flex-direction: column; align-items: center;
+        padding: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
       }
       main::before {
-        content: ""; position: absolute; z-index: -1; bottom: 110px; width: 200px; height: 200px; border-radius: 50%;
+        content: ""; position: absolute; z-index: -1; top: 50%; translate: 0 -62%;
+        width: 260px; height: 260px; border-radius: 50%;
         background: radial-gradient(circle, #b5fa2926, transparent 68%);
       }
-      .mark { width: 62px; height: 62px; margin-top: auto; }
+      .mark { width: 60px; height: 60px; }
       h1 {
-        display: flex; align-items: center; margin: 12px 0 0;
-        font-size: 36px; font-weight: 750; letter-spacing: -0.05em; line-height: 1; color: #fff;
+        display: flex; align-items: center; margin: 16px 0 0;
+        font-size: 34px; font-weight: 750; letter-spacing: -0.05em; line-height: 1; color: #fff;
       }
       .o { display: grid; width: 0.68em; height: 0.68em; margin: 0 0.02em 0.02em; overflow: hidden; border-radius: 50%; }
       .o img { width: 122%; height: 122%; margin: -11%; object-fit: cover; }
-      #version { min-height: 15px; margin-top: 8px; color: #8a8a8a; font-size: 12px; font-variant-numeric: tabular-nums; }
-      #startup-status { margin: 38px 0 10px; width: min(300px, 100%); color: #e8e8e8; }
+      #version { min-height: 15px; margin-top: 10px; color: #8a8a8a; font-size: 12px; font-variant-numeric: tabular-nums; }
+      /* Pinned to the bottom with the same side padding as main, so the brand above stays centered
+         and the layout holds at any window height or DPI. */
+      .bottom { position: absolute; left: 56px; right: 56px; bottom: 44px; }
+      #startup-status { margin: 0 0 10px; color: #e8e8e8; }
       #progress-value { float: right; color: #b5fa29; font-variant-numeric: tabular-nums; }
-      .progress { width: min(300px, 100%); height: 2px; background: #1c1c1c; overflow: hidden; }
+      .progress { height: 2px; background: #1c1c1c; overflow: hidden; border-radius: 2px; }
       .progress-fill { display: block; height: 100%; width: 0%; background: #b5fa29; transition: width 180ms linear; box-shadow: 0 0 12px #b5fa2988; }
-      footer { margin-top: 12px; width: 100%; color: #8a8a8a; font-size: 11px; display: flex; align-items: center; justify-content: flex-end; }
+      footer { margin-top: 14px; color: #8a8a8a; font-size: 11px; display: flex; align-items: center; justify-content: flex-end; }
       @media (prefers-reduced-motion: reduce) { .progress-fill { transition: none; } }
     </style>
   </head>
@@ -36,9 +42,11 @@
       <img class="mark" src="./lemonstudio.webp" alt="" />
       <h1>Lem<span class="o"><img src="./lemonstudio.webp" alt="" /></span>n Studio</h1>
       <div id="version"></div>
-      <p id="startup-status" role="status">Iniciando Lemon Studio… <span id="progress-value">0%</span></p>
-      <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
-      <footer><span id="platform"></span></footer>
+      <div class="bottom">
+        <p id="startup-status" role="status">Iniciando Lemon Studio… <span id="progress-value">0%</span></p>
+        <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
+        <footer><span id="platform"></span></footer>
+      </div>
     </main>
   </body>
   <script>
