@@ -49,7 +49,7 @@ export interface GodotState {
   open: (gameRoot: string | null) => Promise<void>;
   exportWeb: () => Promise<void>;
   reload: (force?: boolean) => Promise<void>;
-  runNative: () => Promise<void>;
+  runNative: (isRetry?: boolean) => Promise<void>;
   stop: () => void;
 }
 
@@ -57,6 +57,11 @@ let dirty = false;
 let webRun = 0;
 let lastBounds: NativeBounds | null = null;
 let nativeRun = 0;
+/** Auto-retries used for the current launch. On macOS Godot aborts in `_RegisterApplication`
+ *  (NSApplication init) when the studio was itself launched from a non-Aqua session (terminal,
+ *  agent) and loses the race to register with LaunchServices. It is transient — relaunching works.
+ *  We silently retry one early crash before surfacing an error. */
+let nativeRetries = 0;
 /** Project waiting to launch until the viewport is actually on screen. */
 let pendingNative: string | null = null;
 
@@ -173,9 +178,10 @@ export const useGodot = create<GodotState>()(
         if (!restartsEngine(s.hotReload, s.status === "running", force)) return;
         return s.mode === "web" ? get().exportWeb() : get().runNative();
       },
-      runNative: async () => {
+      runNative: async (isRetry = false) => {
         const { gameRoot } = get();
         if (!gameRoot || !isTauri) return;
+        if (!isRetry) nativeRetries = 0;
         const detached = get().detached;
         // A launch before the panel is laid out uses a hidden 0×0 window and stays black.
         // A detached window does not need the panel: it is a normal OS window.
@@ -190,6 +196,7 @@ export const useGodot = create<GodotState>()(
         const run = ++nativeRun;
         const stale = () => run !== nativeRun || get().gameRoot !== gameRoot || !isNativeMode(get().mode);
         set({ status: "exporting", pendingChange: undefined, message: undefined, ptyId: undefined });
+        const launchedAt = Date.now();
         try {
           const bin = await ensureGodot();
           if (stale()) return;
@@ -217,9 +224,20 @@ export const useGodot = create<GodotState>()(
             else {
               exited = true;
               endRestoring();
+              const failed = e.data.code !== 0;
+              // Transient launch crash (e.g. the macOS `_RegisterApplication` abort): the game died
+              // in the first seconds, before it could draw. Relaunch once instead of showing an error.
+              if (failed && !stale() && nativeRetries < 1 && Date.now() - launchedAt < 4000) {
+                nativeRetries += 1;
+                pushLog([`# El juego se cerró al arrancar (código ${e.data.code ?? "?"}); reintentando…`]);
+                flushLog();
+                set({ status: "exporting", ptyId: undefined, message: "Reintentando iniciar el juego…" });
+                setTimeout(() => { if (!stale()) void get().runNative(true); }, 350);
+                return;
+              }
+              nativeRetries = 0;
               pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
               flushLog();
-              const failed = e.data.code !== 0;
               set({ status: failed ? "error" : "idle", ptyId: undefined, message: failed ? get().log.slice(-15).join("\n") : undefined });
             }
           };
