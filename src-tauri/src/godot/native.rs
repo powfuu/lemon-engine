@@ -215,30 +215,19 @@ fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32,
 pub fn stop(state: &GodotNative, _ptys: &PtyManager) {
     if let Some(n) = state.0.lock().unwrap().take() {
         #[cfg(target_os = "macos")]
-        if let Some(h) = &n.embed { h.stop() }
-        #[cfg(not(windows))]
+        {
+            if let Some(h) = &n.embed { h.stop() }
+            // `open` detached the game from us, so there is no child to kill via the pty — kill it by
+            // its unique --lemon-port marker (this also catches the `open -W` that is waiting on it).
+            let _ = std::process::Command::new("/usr/bin/pkill")
+                .args(["-f", &format!("lemon-port={}", n.port)])
+                .status();
+            let _ = _ptys.kill(n.pty_id);
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         let _ = _ptys.kill(n.pty_id);
         #[cfg(windows)]
         stop_windows_child(&n);
-    }
-}
-
-/// macOS: block until `pid` is fully gone (reaped), up to `max`. On a restart the next Godot must not
-/// launch while the old one is still registered with LaunchServices/the Process Manager, or the new
-/// one aborts in `_RegisterApplication` (Abort trap 6) — the crash seen when hitting restart repeatedly.
-#[cfg(target_os = "macos")]
-fn wait_process_gone(pid: u32, max: std::time::Duration) {
-    let start = std::time::Instant::now();
-    while start.elapsed() < max {
-        let alive = std::process::Command::new("/bin/kill")
-            .args(["-0", &pid.to_string()])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !alive { return; }
-        std::thread::sleep(std::time::Duration::from_millis(25));
     }
 }
 
@@ -260,16 +249,7 @@ pub fn run(
         None => workspace.path().to_str().ok_or("Ruta temporal no válida")?.to_string(),
     };
     let root = root_owned.as_str();
-    // On a restart, let the previous Godot die and deregister before launching the next one, or the
-    // new instance aborts in _RegisterApplication on macOS. First launch has no old pid, so no wait.
-    #[cfg(target_os = "macos")]
-    let old_pid = state.0.lock().unwrap().as_ref().and_then(|n| n.pid);
     stop(state, ptys);
-    #[cfg(target_os = "macos")]
-    if let Some(pid) = old_pid {
-        wait_process_gone(pid, std::time::Duration::from_millis(1200));
-        std::thread::sleep(std::time::Duration::from_millis(180));
-    }
     let port = std::net::UdpSocket::bind("127.0.0.1:0")
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
@@ -323,7 +303,11 @@ pub fn run(
     }
     args.push("--".into());
     args.extend(user);
-    #[cfg(not(windows))]
+    // macOS: launch through LaunchServices (`open -n`) instead of exec'ing the binary, so a second
+    // Godot instance (e.g. one the agent is running) never makes ours abort in _RegisterApplication.
+    #[cfg(target_os = "macos")]
+    let (id, pid) = spawn_macos(ptys, godot, root, &args, port, ch)?;
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let (id, pid) = ptys.spawn(SpawnOptions {
         program: godot.to_string(),
         args,
@@ -393,6 +377,62 @@ fn tie_to_app(child: &std::process::Child) {
     if let Some(job) = job {
         let _ = unsafe { AssignProcessToJobObject(HANDLE(*job as *mut core::ffi::c_void), HANDLE(child.as_raw_handle() as *mut core::ffi::c_void)) };
     }
+}
+
+/// macOS: run Godot via LaunchServices (`open -n`). Exec'ing the app's binary directly aborts in
+/// `_RegisterApplication` (Abort trap 6) when another Godot is already registered — e.g. one the
+/// agent is running — because LaunchServices serializes instance registration and raw exec does not.
+/// `open -W` stays alive until the game exits (so the pty's Exit event still fires); the game's own
+/// stdout/stderr go to a FIFO we drain into the console, and it is killed by its unique port marker
+/// (`open` detaches it from us, so there is no child handle to kill).
+#[cfg(target_os = "macos")]
+fn spawn_macos(
+    ptys: &PtyManager,
+    godot: &str,
+    root: &str,
+    args: &[String],
+    port: u16,
+    channel: Channel<PtyEvent>,
+) -> Result<(u32, Option<u32>), String> {
+    use std::io::BufRead;
+    let app = Path::new(godot)
+        .ancestors()
+        .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .ok_or("No se encontró el bundle .app de Godot")?;
+    let fifo = std::env::temp_dir().join(format!("lemon-godot-{port}.log"));
+    let fifo_s = fifo.to_string_lossy().into_owned();
+    let _ = std::fs::remove_file(&fifo);
+    let _ = std::process::Command::new("/usr/bin/mkfifo").arg(&fifo_s).status();
+    // Drain the game's output (FIFO) into the console. open blocks until a reader opens the FIFO.
+    {
+        let (channel, fifo) = (channel.clone(), fifo.clone());
+        std::thread::spawn(move || {
+            if let Ok(f) = std::fs::File::open(&fifo) {
+                for line in std::io::BufReader::new(f).split(b'\n').map_while(Result::ok) {
+                    if channel.send(PtyEvent::Output(String::from_utf8_lossy(&line).into_owned())).is_err() { break; }
+                }
+            }
+            let _ = std::fs::remove_file(&fifo);
+        });
+    }
+    let mut open_args = vec![
+        "-n".into(), "-W".into(),
+        "--stdout".into(), fifo_s.clone(), "--stderr".into(), fifo_s,
+        "-a".into(), app, "--args".into(),
+    ];
+    open_args.extend(args.iter().cloned());
+    // The pty runs `open -W`, so its Exit event fires when the game exits.
+    let (id, _open_pid) = ptys.spawn(SpawnOptions {
+        program: "/usr/bin/open".into(),
+        args: open_args,
+        cwd: Some(root.to_string()),
+        env: Default::default(),
+        cols: 120,
+        rows: 40,
+    }, channel).map_err(|e| e.to_string())?;
+    // No child handle (open detached the game); it is killed by its --lemon-port marker in stop().
+    Ok((id, None))
 }
 
 #[cfg(windows)]
