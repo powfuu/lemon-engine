@@ -1,5 +1,10 @@
 import { dropZone, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { FullscreenMedia } from "../ui/FullscreenMedia";
+import { assetUrl } from "../../features/studio/assets";
+import { mimeFor } from "../../features/studio/media";
+import { fs } from "../../services/workspace";
+import { openFile } from "../../lib/openFile";
 import { AnimatePresence, motion } from "framer-motion";
 import { rise } from "../../lib/motion";
 import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
@@ -24,16 +29,78 @@ const enter = { initial: rise().initial, animate: rise().animate };
 const InitialIds = createContext<ReadonlySet<string>>(new Set());
 const enterFor = (fresh: boolean) => (fresh ? enter : { initial: false as const, animate: rise().animate });
 
-/** Inline markdown: **bold**, `code`, *italic*. */
+/** Project folder of the chat, so the agent's markdown can show the files it made. */
+const ChatRoot = createContext("");
+
+/** A markdown target as a project-relative path (null for web links and paths outside the project). */
+function projectRel(root: string, target: string): string | null {
+  let t = target.trim().replace(/^<|>$/g, "");
+  try { t = decodeURI(t); } catch { /* keep as written */ }
+  if (/^[a-z][\w+.-]*:\/\//i.test(t) && !/^file:/i.test(t)) return null;
+  t = t.replace(/^file:\/\/\/?/i, "").replace(/\\/g, "/");
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^([a-z]:)?\//i.test(t)) {
+    if (!base || !t.toLowerCase().startsWith(base.toLowerCase() + "/")) return null;
+    t = t.slice(base.length + 1);
+  }
+  t = t.replace(/^\.\//, "");
+  return t && !t.split("/").includes("..") ? t : null;
+}
+
+/** An image the agent referenced with ![alt](path): a project file or a web URL. Click to enlarge. */
+function ChatImage({ target, alt }: { target: string; alt: string }) {
+  const root = useContext(ChatRoot);
+  const rel = projectRel(root, target);
+  const [url, setUrl] = useState(rel ? "" : target);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!rel) { setUrl(target); return; }
+    if (!root) return;
+    let live = true;
+    setFailed(false);
+    void (async () => {
+      const served = await assetUrl(root, rel).catch(() => "");
+      const next = served || `data:${mimeFor(rel)};base64,${await fs.readBase64({ game: root, studio: null }, rel)}`;
+      if (live) setUrl(next);
+    })().catch(() => live && setFailed(true));
+    return () => { live = false; };
+  }, [root, rel, target]);
+  const name = (rel ?? target).split("/").pop() ?? alt;
+  if (failed) return <span className="text-[12px] text-faint">Imagen no encontrada: <code className="font-mono">{rel ?? target}</code></span>;
+  return (
+    <span className="block">
+      {open && url && <FullscreenMedia src={url} name={name} onClose={() => setOpen(false)} />}
+      {url
+        ? <img src={url} alt={alt} title={alt || name} onClick={() => setOpen(true)} onError={() => setFailed(true)} className="max-h-80 max-w-full cursor-zoom-in rounded-lg bg-surface-2/60 object-contain" />
+        : <span className="block h-40 w-64 animate-pulse rounded-lg bg-surface-2" />}
+      {alt && <span className="mt-1 block text-[11.5px] text-faint">{alt}</span>}
+    </span>
+  );
+}
+
+/** [text](target): web links open in the browser, project files with their default app. */
+function MdLink({ label, target }: { label: React.ReactNode; target: string }) {
+  const root = useContext(ChatRoot);
+  const rel = projectRel(root, target);
+  const go = () => { if (rel) void openFile(root, rel); else if (/^https?:\/\//i.test(target)) void openUrl(target); };
+  return <button type="button" onClick={go} title={rel ?? target} className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent">{label}</button>;
+}
+
+/** Inline markdown: **bold**, `code`, *italic*, ![image](path), [link](target). */
 function inline(text: string, key: string) {
   const out: React.ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
+  const re = /(!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\)|\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
   let last = 0;
   let i = 0;
   for (const m of text.matchAll(re)) {
     if (m.index! > last) out.push(text.slice(last, m.index));
     const t = m[0];
-    if (t.startsWith("**")) out.push(<strong key={`${key}b${i++}`} className="font-semibold text-fg">{t.slice(2, -2)}</strong>);
+    const img = /^!\[([^\]]*)\]\(([^)\s]+)/.exec(t);
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t);
+    if (img) out.push(<ChatImage key={`${key}g${i++}`} alt={img[1]!} target={img[2]!} />);
+    else if (link) out.push(<MdLink key={`${key}a${i++}`} label={inline(link[1]!, `${key}a${i}`)} target={link[2]!} />);
+    else if (t.startsWith("**")) out.push(<strong key={`${key}b${i++}`} className="font-semibold text-fg">{t.slice(2, -2)}</strong>);
     else if (t.startsWith("`")) out.push(<code key={`${key}c${i++}`} className="rounded-[5px] bg-surface-2 px-1.5 py-px font-mono text-[11.5px] text-accent/90">{t.slice(1, -1)}</code>);
     else out.push(<em key={`${key}i${i++}`}>{t.slice(1, -1)}</em>);
     last = m.index! + t.length;
@@ -171,7 +238,7 @@ function Message({ m, root }: { m: ChatMessage; root: string }) {
         </motion.div>
       );
     case "assistant":
-      return <motion.div {...motionProps} className="text-[13.5px] leading-[1.7] text-fg/90"><Rich text={m.text} /></motion.div>;
+      return <motion.div {...motionProps} className="text-[13.5px] leading-[1.7] text-fg/90"><ChatRoot.Provider value={root}><Rich text={m.text} /></ChatRoot.Provider></motion.div>;
     case "tool":
       return <ToolCard m={m} />;
     case "error":

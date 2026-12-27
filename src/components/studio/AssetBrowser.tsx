@@ -14,6 +14,7 @@ import { useUi } from "../../stores/uiStore";
 import { toast } from "../../stores/toastStore";
 import { openFile } from "../../lib/openFile";
 import { cn } from "../../lib/cn";
+import { create } from "zustand";
 
 const ICON: Record<AssetKind, typeof File> = {
   sprite: ImageIcon, background: ImageIcon, tileset: LayoutGrid, ui: ImageIcon, animation: Film, audio: Music, video: Video, font: Type, scene: Clapperboard, file: File,
@@ -108,11 +109,15 @@ export async function importDropped(root: string, entries: FileSystemEntry[] | F
   return { dest, names: [...renamed.values()], count: files.length - skipped.length, skipped };
 }
 
+/** Filter, search and thumbnail size outlive the tab: leaving Assets and coming back keeps them. */
+const useAssetView = create<{ kind: AssetKind | "all"; q: string; size: number }>()(() => ({ kind: "all", q: "", size: 112 }));
+const setKind = (kind: AssetKind | "all") => useAssetView.setState({ kind });
+const setQ = (q: string) => useAssetView.setState({ q });
+const setSize = (size: number) => useAssetView.setState({ size });
+
 export function AssetBrowser({ root }: { root: string }) {
   const { items, loading, load } = useAssets();
-  const [kind, setKind] = useState<AssetKind | "all">("all");
-  const [q, setQ] = useState("");
-  const [size, setSize] = useState(112);
+  const { kind, q, size } = useAssetView();
   const tick = useStudio((s) => s.tick);
   const [selected, setSelected] = useState<string>();
   const sel = items.find((item) => item.path === selected);
