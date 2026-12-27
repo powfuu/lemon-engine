@@ -73,7 +73,8 @@ fn start_freeze_watchdog(app: tauri::AppHandle) {
 fn startup_status(app: tauri::AppHandle, message: String) {
     if let Some(splash) = app.get_webview_window("splash") {
         let text = serde_json::Value::String(message);
-        let _ = splash.eval(format!("document.getElementById('startup-status').textContent = {text}"));
+        // Only the label: replacing the whole line also deleted the percentage beside it.
+        let _ = splash.eval(format!("(document.querySelector('#startup-status .label') || document.getElementById('startup-status')).textContent = {text}"));
     }
 }
 
@@ -290,6 +291,7 @@ pub fn run() {
             commands::recording::godot_record_stop,
             commands::assets::assets_index,
             commands::assets::project_files,
+            commands::assets::test_scripts,
             commands::discord::discord_bot,
             commands::codex::codex_status,
             commands::codex::codex_login,

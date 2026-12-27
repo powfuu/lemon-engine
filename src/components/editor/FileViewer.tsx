@@ -9,6 +9,7 @@ import { SheetPlayer } from "../studio/SheetPlayer";
 import { ImageViewer } from "./ImageViewer";
 import { assetUrl } from "../../features/studio/assets";
 import { mediaKind, mimeFor } from "../../features/studio/media";
+import { RunButton, RunOutput, runnableScript } from "./ScriptRunner";
 
 /** View picked per file, so switching tabs keeps it. Images open as "Imagen" by default. */
 const pickedView = new Map<string, "image" | "anim">();
@@ -56,6 +57,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
             ))}
           </div>
         )}
+        {runnableScript(file, state.text) && <RunButton root={root} file={file} text={state.text} />}
         <button onClick={() => void openFile(root, file)} title="Abrir con la app del sistema" className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><ExternalLink size={12} /> Abrir</button>
       </div>
       <div className="relative min-h-0 flex-1 overflow-auto">
@@ -88,6 +90,7 @@ export function FileViewer({ root, file }: { root: string; file: string }) {
           <div className="p-6 text-[12.5px] text-faint">Cargando…</div>
         )}
       </div>
+      {runnableScript(file, state.text) && <RunOutput root={root} file={file} />}
     </div>
   );
 }

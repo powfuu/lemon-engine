@@ -41,6 +41,8 @@ export interface GodotState {
   /** Last HTML opened in the Web panel, per game root. */
   webFile: Record<string, string>;
   gameRoot: string | null;
+  /** Script (project-relative .gd) running in the Tests tab instead of the game; null = the game. */
+  testScript: string | null;
   log: string[];
   setMode: (m: GodotMode) => void;
   setHotReload: (on: boolean) => void;
@@ -50,6 +52,8 @@ export interface GodotState {
   exportWeb: () => Promise<void>;
   reload: (force?: boolean) => Promise<void>;
   runNative: (isRetry?: boolean) => Promise<void>;
+  /** Runs a script (extends SceneTree) embedded in the Tests tab, in place of the game. */
+  runScript: (rel: string) => Promise<void>;
   stop: () => void;
   /** The native watchdog killed the game because the view stopped repainting. Show a retry error and
    *  cancel the in-flight run so its auto-retry does not relaunch straight back into the freeze. */
@@ -109,6 +113,7 @@ export const useGodot = create<GodotState>()(
       studioChanged: 0,
       webFile: {},
       gameRoot: null,
+      testScript: null,
       log: [],
       setMode: (requested) => {
         const mode = requested === "native" ? "integrated" : requested;
@@ -178,8 +183,19 @@ export const useGodot = create<GodotState>()(
         }
         if (dirty) { dirty = false; void get().exportWeb(); }
       },
+      runScript: async (rel) => {
+        const { gameRoot } = get();
+        if (!gameRoot || !isTauri) return;
+        startScript = `res://${rel.replace(/\\/g, "/").replace(/^\/+/, "")}`;
+        // Embedded native runtime, in the panel (not the web export, not a separate window).
+        set({ testScript: rel, mode: isNativeMode(get().mode) ? get().mode : "integrated", detached: false });
+        pushLog([`# Ejecutando ${rel}`]);
+        await get().runNative();
+      },
       reload: async (force = false) => {
         const s = get();
+        // A test is on screen: file changes must not swap it for the game.
+        if (s.testScript && !force) return;
         if (!restartsEngine(s.hotReload, s.status === "running", force)) return;
         return s.mode === "web" ? get().exportWeb() : get().runNative();
       },
@@ -200,6 +216,10 @@ export const useGodot = create<GodotState>()(
         pendingNative = null;
         const run = ++nativeRun;
         const stale = () => run !== nativeRun || get().gameRoot !== gameRoot || !isNativeMode(get().mode);
+        // Play (no script queued) goes back to the game.
+        const script = startScript;
+        startScript = null;
+        if (!script && get().testScript) set({ testScript: null });
         set({ status: "exporting", pendingChange: undefined, message: undefined, ptyId: undefined });
         const launchedAt = Date.now();
         try {
@@ -207,6 +227,7 @@ export const useGodot = create<GodotState>()(
           if (stale()) return;
           if (!get().detached && !viewportReady(lastBounds)) {
             pendingNative = gameRoot;
+            startScript = script; // keep it for the deferred start
             return;
           }
           const ch = new Channel<NativeEvent>();
@@ -237,7 +258,7 @@ export const useGodot = create<GodotState>()(
               // down). Retry several times with growing backoff to let LaunchServices settle before
               // surfacing an error. A real project error does not crash AppKit init, so an early abort
               // is specifically this, not a user bug we would hide.
-              if (failed && !frozeRecover && !stale() && nativeRetries < 5 && Date.now() - launchedAt < 4000) {
+              if (failed && !script && !frozeRecover && !stale() && nativeRetries < 5 && Date.now() - launchedAt < 4000) {
                 nativeRetries += 1;
                 const backoff = Math.min(300 + nativeRetries * 350, 1800);
                 pushLog([`# El juego se cerró al arrancar (código ${e.data.code ?? "?"}); reintento ${nativeRetries}/5…`]);
@@ -247,7 +268,7 @@ export const useGodot = create<GodotState>()(
                 return;
               }
               nativeRetries = 0;
-              pushLog([`# El juego terminó (código ${e.data.code ?? "?"})`]);
+              pushLog([script ? `# El script terminó (código ${e.data.code ?? "?"})` : `# El juego terminó (código ${e.data.code ?? "?"})`]);
               flushLog();
               set({ status: failed ? "error" : "idle", ptyId: undefined, message: failed ? get().log.slice(-15).join("\n") : undefined });
             }
@@ -257,7 +278,7 @@ export const useGodot = create<GodotState>()(
             : (lastBounds ?? { x: 0, y: 0, width: 640, height: 480, visible: true, top: true });
           const scene = startScene;
           startScene = null;
-          const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", scene, hidden: !!get().restoring, onEvent: ch });
+          const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", scene, hidden: !!get().restoring, script, onEvent: ch });
           if (stale()) return;
           if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id });
         } catch (e) {
@@ -364,6 +385,8 @@ export function flushDetachedPatches(clear: boolean) {
 let restartTimer: ReturnType<typeof setTimeout> | undefined;
 /** Scene the next native start opens straight into (hot reload restart), then cleared. */
 let startScene: string | null = null;
+/** Script the next native start runs (Tests tab), then cleared. */
+let startScript: string | null = null;
 let restoringTimer: ReturnType<typeof setTimeout> | undefined;
 function endRestoring() {
   clearTimeout(restoringTimer);

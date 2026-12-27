@@ -7,6 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { ProjectTerminal } from "./ProjectTerminal";
+import { Check, FlaskConical } from "lucide-react";
 import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
@@ -34,6 +35,7 @@ import { GitPanel } from "../git/GitPanel";
 import { AssistantDock } from "../chat/AssistantDock";
 import { Dock, DockTabs, ToolButton } from "./Dock";
 import { FileViewer } from "./FileViewer";
+import { TestsList } from "./ScriptRunner";
 import { useAssets } from "../../features/studio/assets";
 import { AssetBrowser, importDropped } from "../studio/AssetBrowser";
 import { discordTarget } from "../../features/studio/discordDrop";
@@ -208,11 +210,15 @@ function DetachedFill({ path }: { path: string }) {
 }
 
 function CenterDock() {
-  const { docs, activeDoc, setActiveDoc, closeDoc } = useUi();
+  const { docs: opened, activeDoc, setActiveDoc, closeDoc } = useUi();
+  // Tests is always there, right after Juego (pinned like it, not closable).
+  const docs: CenterDoc[] = [opened[0]!, { kind: "tests" }, ...opened.slice(1).filter((d) => d.kind !== "tests")];
   const detached = useGodot((s) => s.detached);
   const path = useLibrary((s) => s.current);
   const doc = docs.find((d) => docKey(d) === activeDoc) ?? docs[0]!;
-  const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "assets" ? "Assets" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
+  const testScript = useGodot((s) => s.testScript);
+  const testStatus = useGodot((s) => s.status);
+  const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "tests" ? "Tests" : d.kind === "assets" ? "Assets" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
   return (
     <section className="panel flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="panel-header no-scrollbar flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-1.5">
@@ -222,10 +228,10 @@ function CenterDock() {
             <div key={k} {...(d.kind === "assets" && path ? discordTarget(path) : {})} className={cn("group relative flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[12px] transition-colors", k === activeDoc ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}>
               {k === activeDoc && <span className="absolute inset-x-2.5 -bottom-[5px] h-px bg-accent shadow-[0_0_8px_var(--color-accent)]" />}
               <button onClick={() => setActiveDoc(k)} className="flex items-center gap-1.5">
-                {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}
+                {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "tests" ? <FlaskConical size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}
                 {label(d)}
               </button>
-              {d.kind !== "game" ? (
+              {d.kind !== "game" && d.kind !== "tests" ? (
                 <button onClick={() => closeDoc(k)} title="Cerrar" className="rounded p-0.5 opacity-0 hover:bg-surface-2 group-hover:opacity-100"><X size={11} /></button>
               ) : <span className="w-1" />}
             </div>
@@ -234,10 +240,57 @@ function CenterDock() {
       </header>
       <div className="relative min-h-0 flex-1">
         {/* The game stays mounted while in the editor so the native window never has to be rebuilt. */}
-        <div className={cn("absolute inset-0", (doc.kind !== "game" || detached) && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
-        {doc.kind === "game" && detached && path ? <DetachedFill path={path} /> : doc.kind === "game" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div data-resize-hold className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
+        {/* Tests show the same embedded runtime, under a bar naming the script that runs. */}
+        <div className={cn("absolute inset-x-0 bottom-0", doc.kind === "tests" ? "top-8" : "top-0", (!(doc.kind === "game" || (doc.kind === "tests" && testScript && (testStatus === "running" || testStatus === "exporting"))) || detached) && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
+        {doc.kind === "tests" ? <TestsBar root={path} /> : null}
+        {doc.kind === "game" && detached && path ? <DetachedFill path={path} /> : doc.kind === "game" || doc.kind === "tests" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div data-resize-hold className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
       </div>
     </section>
+  );
+}
+
+/** Tests tab header: which script runs in the embedded view, and the ways out. */
+function TestsBar({ root }: { root: string | null }) {
+  const { testScript, status, stop, runNative } = useGodot(useShallow(({ testScript, status, stop, runNative }) => ({ testScript, status, stop, runNative })));
+  const back = () => { void runNative(); useUi.getState().setActiveDoc("game"); };
+  const toList = () => { stop(); useGodot.setState({ testScript: null }); };
+  if (!testScript) return root ? <TestsList root={root} /> : <div className="p-6 text-[12.5px] text-faint">Abre un proyecto para ver sus pruebas.</div>;
+  const running = status === "running" || status === "exporting";
+  return (
+    <>
+    {!running && <TestResult script={testScript} failed={status === "error"} />}
+    <div className="absolute inset-x-0 top-0 flex h-8 items-center gap-2 border-b border-line-soft px-3 text-[11.5px] text-muted">
+      <button onClick={toList} title="Volver a la lista de pruebas" className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><ChevronRight size={12} className="rotate-180" /> Pruebas</button>
+      <FlaskConical size={12} className="text-accent" />
+      <span className="selectable truncate font-mono text-fg-2">{testScript}</span>
+      <span className={running ? "text-accent" : status === "error" ? "text-error" : "text-faint"}>{status === "exporting" ? "Iniciando…" : running ? "En marcha" : status === "error" ? "Falló (mira la consola)" : "Terminado"}</span>
+      <div className="flex-1" />
+      {running && <button onClick={stop} className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><Square size={11} /> Detener</button>}
+      {!running && <button onClick={() => void useGodot.getState().runScript(testScript)} className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><Play size={11} /> Otra vez</button>}
+      <button onClick={back} className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg"><Gamepad2 size={12} /> Volver al juego</button>
+    </div>
+    </>
+  );
+}
+
+/** What a test that already finished left behind: pass/fail and its Godot output. */
+function TestResult({ script, failed }: { script: string; failed: boolean }) {
+  const log = useGodot((s) => s.log);
+  const start = log.lastIndexOf(`# Ejecutando ${script}`);
+  const lines = (start >= 0 ? log.slice(start + 1) : log).map((l) => l.trimEnd()).filter(Boolean);
+  const end = lines.findLast?.((l) => l.startsWith("# El script terminó")) ?? "";
+  const code = /código (-?\d+|\?)/.exec(end)?.[1];
+  const bad = failed || (code !== undefined && code !== "0") || lines.some((l) => /SCRIPT ERROR|Assertion failed|Parse Error/.test(l));
+  return (
+    <div className="absolute inset-x-0 bottom-0 top-8 flex flex-col">
+      <div className={cn("flex shrink-0 items-center gap-2 px-4 py-3 text-[13px] font-medium", bad ? "bg-error/10 text-error" : "bg-success/10 text-success")}>
+        {bad ? <X size={15} /> : <Check size={15} />}
+        {bad ? "La prueba falló" : "La prueba pasó"}
+        {code !== undefined && <span className="text-[11.5px] font-normal text-faint">código {code}</span>}
+        <span className="ml-2 text-[11.5px] font-normal text-faint">Terminó. Si no viste nada es que solo comprueba (no dibuja): su resultado queda aquí.</span>
+      </div>
+      <pre data-resize-hold className="selectable m-0 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-term px-4 py-2 font-mono text-[11.5px] leading-5 text-fg-2">{lines.join("\n") || "Sin salida."}</pre>
+    </div>
   );
 }
 

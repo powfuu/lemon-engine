@@ -79,6 +79,7 @@ pub async fn godot_run_native(
     integrated: Option<bool>,
     scene: Option<String>,
     hidden: Option<bool>,
+    script: Option<String>,
     on_event: Channel<PtyEvent>,
 ) -> Result<Started, String> {
     let ticket = {
@@ -94,7 +95,7 @@ pub async fn godot_run_native(
     let generation = state.1.lock().unwrap();
     if *generation != ticket { return Err("Inicio cancelado".into()); }
     let keep = tempfile::tempdir().map_err(|e| e.to_string())?;
-    native::run(&state, &ptys, &window, &godot, keep, bounds, integrated, Some(root), scene, hidden.unwrap_or(false), on_event)
+    native::run(&state, &ptys, &window, &godot, keep, bounds, integrated, Some(root), scene, hidden.unwrap_or(false), script, on_event)
 }
 
 #[tauri::command]

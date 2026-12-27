@@ -242,6 +242,7 @@ pub fn run(
     project: Option<String>,
     start_scene: Option<String>,
     #[allow(unused_variables)] start_hidden: bool,
+    script: Option<String>,
     ch: Channel<PtyEvent>,
 ) -> Result<Started, String> {
     let root_owned = match project {
@@ -312,8 +313,13 @@ pub fn run(
         // The log showed `gust` / `advance` on Nil every frame; the editor does not stop for those.
         "--ignore-error-breaks".into(),
     ]);
+    // Tests tab: run a script (extends SceneTree) as the main loop, embedded like the game.
+    let script = script.filter(|s| s.starts_with("res://") && !s.contains("..") && s.ends_with(".gd"));
+    if let Some(s) = &script {
+        args.extend(["--script".into(), s.clone()]);
+    }
     // Hot reload restart: open straight into the scene the player was in (no intro/menu first).
-    if let Some(scene) = start_scene.filter(|s| s.starts_with("res://") && !s.contains("..") && (s.ends_with(".tscn") || s.ends_with(".scn"))) {
+    if let Some(scene) = start_scene.filter(|_| script.is_none()).filter(|s| s.starts_with("res://") && !s.contains("..") && (s.ends_with(".tscn") || s.ends_with(".scn"))) {
         args.push(scene);
     }
     args.push("--".into());

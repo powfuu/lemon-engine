@@ -167,6 +167,32 @@ pub async fn project_files(root: String) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 
+/// The project's tests (tests/*.gd) and viewers (tools/*.gd) with their modification time
+/// (ms since the epoch), for the Tests tab: newest first.
+#[tauri::command]
+pub fn test_scripts(root: String) -> Result<Vec<(String, u64)>, String> {
+    let p = std::path::PathBuf::from(&root);
+    if !p.join("project.godot").is_file() {
+        return Err("La carpeta no es un proyecto de Godot".into());
+    }
+    let mut out = Vec::new();
+    for dir in ["tests", "tools"] {
+        let Ok(rd) = std::fs::read_dir(p.join(dir)) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.to_lowercase().ends_with(".gd") { continue }
+            let Ok(md) = e.metadata() else { continue };
+            if !md.is_file() { continue }
+            let ms = md.modified().ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64).unwrap_or(0);
+            out.push((format!("{dir}/{name}"), ms));
+        }
+    }
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Ok(out)
+}
+
 /// Indexes the project's assets (images, animations, audio, fonts, scenes).
 #[tauri::command]
 pub async fn assets_index(root: String) -> Result<Vec<Asset>, String> {

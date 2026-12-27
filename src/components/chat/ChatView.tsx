@@ -74,7 +74,7 @@ function ChatImage({ target, alt }: { target: string; alt: string }) {
     <span className="block">
       {open && url && <FullscreenMedia src={url} name={name} onClose={() => setOpen(false)} />}
       {url
-        ? <img src={url} alt={alt} title={alt || name} onClick={() => setOpen(true)} onError={() => setFailed(true)} className="max-h-80 max-w-full cursor-zoom-in rounded-lg bg-surface-2/60 object-contain" />
+        ? <img src={url} alt={alt} title={rel ? `Abrir ${rel} (zoom)` : alt || name} decoding="async" onClick={() => (rel ? void resolveFile(root, rel).then((r) => openProjectFile(root, r ?? rel)) : setOpen(true))} onError={() => setFailed(true)} className="max-h-[70vh] w-auto max-w-full cursor-zoom-in rounded-lg bg-surface-2/60 object-contain" />
         : <span className="block h-40 w-64 animate-pulse rounded-lg bg-surface-2" />}
       {alt && <span className="mt-1 block text-[11.5px] text-faint">{alt}</span>}
     </span>

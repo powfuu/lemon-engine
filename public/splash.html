@@ -7,15 +7,21 @@
     <style>
       :root { color-scheme: dark; background: #000; color: #fff; font: 13px "Avenir Next", "Segoe UI", system-ui, sans-serif; }
       body { margin: 0; overflow: hidden; user-select: none; background: #000; }
-      /* Center the brand; pin the progress block to the bottom. No margin-top:auto trick, which
-         drifted on Windows fractional DPI and pushed the mark up/oversized. */
+      /* Two rows that cannot overlap: the brand centered in whatever height is left, the progress
+         block below it. The progress used to be absolutely pinned to the bottom, so on Windows
+         (Segoe UI's taller lines + fractional DPI shrinking the viewport) the version text ran
+         into "Iniciando…". */
       main {
-        position: relative; isolation: isolate; height: 100vh; box-sizing: border-box;
-        padding: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        height: 100vh; box-sizing: border-box; padding: 28px 56px 36px;
+        display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: 18px;
       }
-      main::before {
-        content: ""; position: absolute; z-index: -1; top: 50%; translate: 0 -62%;
-        width: 260px; height: 260px; border-radius: 50%;
+      .brand {
+        position: relative; isolation: isolate; min-height: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      }
+      .brand::before {
+        content: ""; position: absolute; z-index: -1; top: 50%; left: 50%; translate: -50% -58%;
+        width: 260px; height: 260px; border-radius: 50%; pointer-events: none;
         background: radial-gradient(circle, #b5fa2926, transparent 68%);
       }
       .mark { width: 60px; height: 60px; }
@@ -25,25 +31,26 @@
       }
       .o { display: grid; width: 0.68em; height: 0.68em; margin: 0 0.02em 0.02em; overflow: hidden; border-radius: 50%; }
       .o img { width: 122%; height: 122%; margin: -11%; object-fit: cover; }
-      #version { min-height: 15px; margin-top: 10px; color: #8a8a8a; font-size: 12px; font-variant-numeric: tabular-nums; }
-      /* Pinned to the bottom with the same side padding as main, so the brand above stays centered
-         and the layout holds at any window height or DPI. */
-      .bottom { position: absolute; left: 56px; right: 56px; bottom: 44px; }
-      #startup-status { margin: 0 0 10px; color: #e8e8e8; }
-      #progress-value { float: right; color: #b5fa29; font-variant-numeric: tabular-nums; }
+      #version { min-height: 15px; margin-top: 10px; color: #8a8a8a; font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; }
+      .bottom { min-width: 0; }
+      #startup-status { display: flex; gap: 12px; align-items: baseline; margin: 0 0 10px; color: #e8e8e8; line-height: 18px; }
+      #startup-status .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #progress-value { flex: none; color: #b5fa29; font-variant-numeric: tabular-nums; }
       .progress { height: 2px; background: #1c1c1c; overflow: hidden; border-radius: 2px; }
       .progress-fill { display: block; height: 100%; width: 0%; background: #b5fa29; transition: width 180ms linear; box-shadow: 0 0 12px #b5fa2988; }
-      footer { margin-top: 14px; color: #8a8a8a; font-size: 11px; display: flex; align-items: center; justify-content: flex-end; }
+      footer { margin-top: 12px; min-height: 14px; line-height: 14px; color: #8a8a8a; font-size: 11px; display: flex; align-items: center; justify-content: flex-end; }
       @media (prefers-reduced-motion: reduce) { .progress-fill { transition: none; } }
     </style>
   </head>
   <body>
     <main>
-      <img class="mark" src="./lemonstudio.webp" alt="" />
-      <h1>Lem<span class="o"><img src="./lemonstudio.webp" alt="" /></span>n Studio</h1>
-      <div id="version"></div>
+      <div class="brand">
+        <img class="mark" src="./lemonstudio.webp" alt="" />
+        <h1>Lem<span class="o"><img src="./lemonstudio.webp" alt="" /></span>n Studio</h1>
+        <div id="version"></div>
+      </div>
       <div class="bottom">
-        <p id="startup-status" role="status">Iniciando Lemon Studio… <span id="progress-value">0%</span></p>
+        <p id="startup-status" role="status"><span class="label">Iniciando Lemon Studio…</span> <span id="progress-value">0%</span></p>
         <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
         <footer><span id="platform"></span></footer>
       </div>
