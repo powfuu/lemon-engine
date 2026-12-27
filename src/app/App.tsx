@@ -1,7 +1,9 @@
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "../lib/platform";
+import { useGodot } from "../features/godot/godotStore";
 import { useLibrary } from "../features/library/libraryStore";
 import { useUi } from "../stores/uiStore";
 import { LibraryView } from "../components/library/LibraryView";
@@ -29,6 +31,21 @@ export function App() {
     void checkForUpdates();
     const updates = window.setInterval(() => void checkForUpdates(), 30 * 60 * 1000);
     return () => window.clearInterval(updates);
+  }, []);
+  // Freeze guard: beat a heartbeat from requestAnimationFrame (so it stops the moment the view stops
+  // repainting — a freeze), and recover if the native watchdog had to kill a game that froze the view.
+  useEffect(() => {
+    if (!isTauri) return;
+    let raf = 0;
+    let last = 0;
+    const beat = (t: number) => {
+      if (t - last > 400) { last = t; void invoke("studio_heartbeat").catch(() => undefined); }
+      raf = requestAnimationFrame(beat);
+    };
+    raf = requestAnimationFrame(beat);
+    let stop = () => {};
+    void listen("game-froze-recovered", () => useGodot.getState().recoverFromFreeze()).then((un) => { stop = un; });
+    return () => { cancelAnimationFrame(raf); stop(); };
   }, []);
   // Animations always on, even with the OS "reduce motion" setting (product decision).
   return (

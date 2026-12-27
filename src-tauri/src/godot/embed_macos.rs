@@ -55,13 +55,22 @@ pub struct Host {
     win: WebviewWindow,
 }
 
+/// Cap the resolution the embedded game renders at. The host presents our layer, so rendering at the
+/// full Retina device resolution (e.g. a 1920×1080 panel on a 2× screen = a 3840×2160 buffer, ×4 for
+/// MSAA) just pegs the GPU and starves the compositor — the whole studio then "freezes". A preview
+/// does not need that: render at logical resolution and let the layer upscale (a touch softer, never
+/// stalled). 1.0 keeps it cheap; raise toward the device scale if a crisper preview is wanted.
+fn render_scale(device_scale: f64) -> f64 {
+    device_scale.min(1.0)
+}
+
 impl Host {
     /// Listens on a free local port; returns the host and the port to pass to `--remote-debug`.
     pub fn start(win: &WebviewWindow) -> Result<(Host, u16), String> {
         let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         eprintln!("[lemon-embed] escuchando depurador en {:?}", l.local_addr());
         let port = l.local_addr().map_err(|e| e.to_string())?.port();
-        let shared = Arc::new(Mutex::new(Shared { thread: 1, scale: win.scale_factor().unwrap_or(2.0), ..Default::default() }));
+        let shared = Arc::new(Mutex::new(Shared { thread: 1, scale: render_scale(win.scale_factor().unwrap_or(2.0)), ..Default::default() }));
         let (s2, w2) = (shared.clone(), win.clone());
         std::thread::spawn(move || {
             let Ok((stream, _)) = l.accept() else { return };
@@ -88,6 +97,7 @@ impl Host {
 
     /// Moves/resizes the game inside the viewport and tells it its pixel size.
     pub fn place(&self, frame: (f64, f64, f64, f64), visible: bool, scale: f64) {
+        let scale = render_scale(scale);
         let px = ((frame.2 * scale).round().max(1.0) as i32, (frame.3 * scale).round().max(1.0) as i32);
         let resized = {
             let mut s = self.shared.lock().unwrap();

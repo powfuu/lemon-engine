@@ -10,6 +10,65 @@ mod terminal;
 use tauri::Manager;
 use terminal::PtyManager;
 
+/// When the frontend last reported (ms; 0 = not yet). It reports from a setInterval, which keeps
+/// running even when the window loses focus — so losing focus to the game does NOT disarm the guard.
+static LAST_REPORT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// How long (ms) since the view actually painted, as last reported (rAF stall). Grows when the
+/// compositor is starved even though the JS timer still runs.
+static PAINT_STALL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Last reported document.hidden — a hidden/minimized studio legitimately stops painting.
+static UI_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Heartbeat from the frontend's setInterval. `stalled` = ms since the last real paint (rAF), `hidden`
+/// = document.hidden. Used by the watchdog to tell a true freeze from a backgrounded window.
+#[tauri::command]
+fn studio_heartbeat(stalled: u64, hidden: bool) {
+    use std::sync::atomic::Ordering::SeqCst;
+    LAST_REPORT_MS.store(now_ms(), SeqCst);
+    PAINT_STALL_MS.store(stalled, SeqCst);
+    UI_HIDDEN.store(hidden, SeqCst);
+}
+
+/// The studio must never stay frozen because of the game. A background thread (independent of the UI
+/// event loop) watches the heartbeat: if the view is not painting (rAF stalled, or the JS timer itself
+/// stopped) while visible and a Godot is alive, it kills Godot so the compositor — and the whole
+/// studio — recover, then tells the UI to show a retry error.
+///
+/// Everything here is LOCK-FREE on purpose: the freeze can be the main thread holding the GodotNative
+/// mutex (or stuck in the windowing layer), so the watchdog must never take an app lock or it would
+/// block on the very thing it is trying to rescue. It reads atomics and kills the process directly.
+fn start_freeze_watchdog(app: tauri::AppHandle) {
+    use std::sync::atomic::Ordering::SeqCst;
+    use tauri::Emitter;
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        let report = LAST_REPORT_MS.load(SeqCst);
+        if report == 0 || UI_HIDDEN.load(SeqCst) {
+            continue; // not started / just recovered / window hidden (painting legitimately stopped)
+        }
+        // Frozen if the JS timer itself stopped reporting (whole webview stuck) OR the last report said
+        // the view had not painted for a while (compositor starved while the timer still ran).
+        let frozen = now_ms().saturating_sub(report) > 2500 || PAINT_STALL_MS.load(SeqCst) > 2000;
+        if !frozen {
+            continue;
+        }
+        let alive = std::process::Command::new("/usr/bin/pgrep").args(["-x", "Godot"]).output()
+            .map(|o| !o.stdout.is_empty()).unwrap_or(false);
+        if !alive {
+            continue;
+        }
+        // Kill the game directly (no app locks) so the compositor and the studio recover.
+        let _ = std::process::Command::new("/usr/bin/pkill").args(["-x", "Godot"]).status();
+        let _ = app.emit("game-froze-recovered", ());
+        LAST_REPORT_MS.store(0, SeqCst); // re-arm only once fresh reports resume
+        PAINT_STALL_MS.store(0, SeqCst);
+    });
+}
+
 #[tauri::command]
 fn startup_status(app: tauri::AppHandle, message: String) {
     if let Some(splash) = app.get_webview_window("splash") {
@@ -101,6 +160,7 @@ pub fn run() {
                 tokio::time::sleep(std::time::Duration::from_secs(12)).await;
                 let _ = startup_ready(handle);
             });
+            start_freeze_watchdog(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -126,6 +186,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             startup_status,
             startup_ready,
+            studio_heartbeat,
             commands::system::platform_info,
             commands::terminal::pty_spawn,
             commands::terminal::pty_write,

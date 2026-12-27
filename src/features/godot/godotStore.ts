@@ -51,9 +51,14 @@ export interface GodotState {
   reload: (force?: boolean) => Promise<void>;
   runNative: (isRetry?: boolean) => Promise<void>;
   stop: () => void;
+  /** The native watchdog killed the game because the view stopped repainting. Show a retry error and
+   *  cancel the in-flight run so its auto-retry does not relaunch straight back into the freeze. */
+  recoverFromFreeze: () => void;
 }
 
 let dirty = false;
+/** True right after a freeze recovery, so the dying game's exit does not trigger an auto-retry loop. */
+let frozeRecover = false;
 let webRun = 0;
 let lastBounds: NativeBounds | null = null;
 let nativeRun = 0;
@@ -232,7 +237,7 @@ export const useGodot = create<GodotState>()(
               // down). Retry several times with growing backoff to let LaunchServices settle before
               // surfacing an error. A real project error does not crash AppKit init, so an early abort
               // is specifically this, not a user bug we would hide.
-              if (failed && !stale() && nativeRetries < 5 && Date.now() - launchedAt < 4000) {
+              if (failed && !frozeRecover && !stale() && nativeRetries < 5 && Date.now() - launchedAt < 4000) {
                 nativeRetries += 1;
                 const backoff = Math.min(300 + nativeRetries * 350, 1800);
                 pushLog([`# El juego se cerró al arrancar (código ${e.data.code ?? "?"}); reintento ${nativeRetries}/5…`]);
@@ -268,6 +273,14 @@ export const useGodot = create<GodotState>()(
         stopNative();
         if (isTauri) void invoke("game_window_close").catch(() => undefined);
         set({ status: "idle", pendingChange: undefined, webUrl: undefined, message: undefined });
+      },
+      recoverFromFreeze: () => {
+        frozeRecover = true;
+        // stopNative() bumps the run counter, so the just-killed game's exit event (and its auto-retry)
+        // is ignored — otherwise it would relaunch straight back into the freeze.
+        stopNative();
+        set({ status: "error", pendingChange: undefined, webUrl: undefined, ptyId: undefined, message: "La vista del juego se bloqueó y Lemon Studio la detuvo para no congelarse. Pulsa Jugar para reintentar." });
+        setTimeout(() => { frozeRecover = false; }, 2000);
       },
     }),
     {
