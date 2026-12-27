@@ -169,34 +169,21 @@
 .library-project:hover { border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-line)); background: var(--color-surface); }
 
 .library-project-art {
-  --tile-fg: #e1ef8e;
-  --tile-bg: #414e21;
   position: relative;
-  isolation: isolate;
   display: grid;
   place-items: center;
   width: 76px;
   height: 76px;
   flex: none;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--tile-fg) 30%, var(--tile-bg));
-  border-radius: 11px;
-  color: var(--tile-fg);
-  background: radial-gradient(circle at 15% 0, color-mix(in srgb, var(--tile-fg) 25%, var(--tile-bg)), var(--tile-bg) 80%);
+  border: 1px solid var(--color-line-soft);
+  border-radius: 14px;
+  color: var(--color-muted);
+  background: #141414;
 }
-.library-project-art::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -45%;
-  background: repeating-radial-gradient(ellipse at 75% 5%, transparent 0 9px, color-mix(in srgb, var(--tile-fg) 29%, transparent) 10px 11px);
-  transform: rotate(-25deg);
-}
-.library-project-art.violet { --tile-fg: #ead9ff; --tile-bg: #513973; }
-.library-project-art.lagoon { --tile-fg: #a7f3e5; --tile-bg: #21564e; }
-.library-project-art.ember { --tile-fg: #ffe1b4; --tile-bg: #763c2d; }
-.library-project-art span { font-size: 26px; font-weight: 700; letter-spacing: -.06em; text-shadow: 0 2px 6px #0007; }
-.library-project-art img { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 3px 4px #0006); }
+.library-project-art span { font-size: 26px; font-weight: 700; letter-spacing: -.06em; }
+/* Real game icons fill the tile like an app icon. */
+.library-project-art img { width: 100%; height: 100%; object-fit: cover; }
 .library-project-meta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 
 .library-project-arrow {

@@ -250,6 +250,21 @@ pub fn run(
     };
     let root = root_owned.as_str();
     stop(state, ptys);
+    // Clean (re)launch: close every Godot first — ours and any the agent is running — so no lingering
+    // instance races LaunchServices registration (the _RegisterApplication abort). Then wait until
+    // they are gone. Requested explicitly: always start/restart the game from a clean slate.
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/pkill").args(["-x", "Godot"]).status();
+        for _ in 0..80 {
+            let alive = std::process::Command::new("/usr/bin/pgrep")
+                .args(["-x", "Godot"]).output()
+                .map(|o| !o.stdout.is_empty()).unwrap_or(false);
+            if !alive { break; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    }
     let port = std::net::UdpSocket::bind("127.0.0.1:0")
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?

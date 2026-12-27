@@ -18,12 +18,10 @@ const displayPath = (path: string) => path.replace(/^\\\\\?\\UNC\\/i, "\\\\").re
 
 function ProjectCard({ item, copies, onOpen, index }: { item: LibraryItem; copies: number; onOpen: () => void; index: number }) {
   const initials = item.name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join("").toUpperCase();
-  const palette = ["citrus", "violet", "lagoon", "ember"];
-  const tone = palette[[...item.name].reduce((n, ch) => n + (ch.codePointAt(0) ?? 0), 0) % palette.length];
   const [iconFailed, setIconFailed] = useState(false);
   return (
     <motion.button {...rise(index)} type="button" className="library-project group" onClick={onOpen} title={displayPath(item.path)} aria-label={`Abrir ${item.name}`}>
-      <div className={`library-project-art ${tone}`} aria-hidden="true">
+      <div className="library-project-art" aria-hidden="true">
         {item.icon && !iconFailed
           ? <img src={item.icon} loading="lazy" decoding="async" alt="" onError={() => setIconFailed(true)} />
           : <span>{initials || <Gamepad2 size={26} />}</span>}

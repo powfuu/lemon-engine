@@ -72,13 +72,16 @@ function Toolbar({ path }: { path: string }) {
   const leftOpen = useUi((s) => s.leftOpen);
   const rightOpen = useUi((s) => s.rightOpen);
   const remoteOn = useRemote((s) => s.session !== null);
+  const gameIcon = useLibrary((s) => s.items.find((i) => i.path === path)?.icon);
   const playing = g.status === "running" || g.status === "exporting";
   return (
     <header {...windowDragProps} style={windowControlsPad} className="flex h-12 shrink-0 items-center gap-1 px-2.5">
       {!leftOpen && (
         <button title={`Mostrar barra lateral (${modKey}B)`} onClick={() => useUi.getState().set({ leftOpen: true })} className="mr-1 grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"><PanelLeftOpen size={16} /></button>
       )}
-      <LogoMark size={16} />
+      {gameIcon
+        ? <img src={gameIcon} alt="" width={18} height={18} draggable={false} className="rounded-[5px] object-cover" />
+        : <LogoMark size={16} />}
       <div className="ml-1.5 flex min-w-0 flex-col leading-tight">
         <span className="max-w-60 truncate text-[13px] font-semibold tracking-tight">{projectName(path)}</span>
         <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">Lemon Studio · Godot</span>
