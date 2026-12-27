@@ -452,18 +452,12 @@ fn handle(mut sock: TcpStream, inner: &Arc<Inner>) -> std::io::Result<()> {
         respond(&mut sock, 200, "text/html; charset=utf-8", page.as_bytes());
         return Ok(());
     }
-    // The game export loads sub-resources (wasm/pck/js) relative and WITHOUT the token: index.html
-    // arrives with ?t= (authorized) and sets a cookie; serve_game accepts ?t= or that cookie. So it
-    // must run BEFORE the global token gate below.
+    // The game export loads sub-resources (wasm/pck/js) relative. Carrying the token in the PATH
+    // (/api/game/<token>/<hash>/...) — not a query or cookie — means every relative fetch inherits
+    // it automatically, so it works even where iframe cookies are blocked (iOS Safari/ITP). serve_game
+    // validates the path token itself, so this runs BEFORE the global token gate below.
     if method == "GET" && path.starts_with("/api/game/") {
-        let cookie_ok = header(&headers, "cookie")
-            .map(|c| c.split(';').any(|p| p.trim().strip_prefix("lemon_game=").is_some_and(|v| token_ok(v, &inner.token))))
-            .unwrap_or(false);
-        if !token_ok(&tok, &inner.token) && !cookie_ok {
-            json_msg(&mut sock, 401, "Sesión no válida");
-            return Ok(());
-        }
-        serve_game(&mut sock, inner, path, token_ok(&tok, &inner.token));
+        serve_game(&mut sock, inner, path);
         return Ok(());
     }
     if !token_ok(&tok, &inner.token) {
@@ -607,12 +601,17 @@ fn serve_file(sock: &mut TcpStream, inner: &Inner, target: &str) {
 /// the extension whitelist (must allow wasm/pck/js/worklet.js) and WITHOUT COOP/COEP (export is
 /// monohilo, no cross-origin isolation). `.wasm` MUST be application/wasm or instantiateStreaming
 /// black-screens. `is_index` means this response seeds the sub-resource cookie.
-fn serve_game(sock: &mut TcpStream, inner: &Inner, path: &str, has_token: bool) {
+fn serve_game(sock: &mut TcpStream, inner: &Inner, path: &str) {
     use tauri::Manager;
-    // /api/game/<hash>/<rel...>
-    let mut it = path.strip_prefix("/api/game/").unwrap_or("").splitn(2, '/');
+    // /api/game/<token>/<hash>/<rel...>
+    let mut it = path.strip_prefix("/api/game/").unwrap_or("").splitn(3, '/');
+    let tok = it.next().unwrap_or("");
     let hash = it.next().unwrap_or("");
     let rel = it.next().unwrap_or("");
+    if !token_ok(tok, &inner.token) {
+        json_msg(sock, 401, "Sesión no válida");
+        return;
+    }
     if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
         json_msg(sock, 404, "No encontrado");
         return;
@@ -648,15 +647,8 @@ fn serve_game(sock: &mut TcpStream, inner: &Inner, path: &str, has_token: bool) 
         Err(_) => { json_msg(sock, 404, "No se pudo abrir"); return; }
     };
     let ctype = crate::protocol::mime(canon.extension().and_then(|e| e.to_str()).unwrap_or(""));
-    // Only the index.html first load carries ?t=; seed a cookie so relative sub-resources authorize.
-    let is_index = rel == "index.html" && has_token;
-    let extra = if is_index {
-        format!("Set-Cookie: lemon_game={}; Path=/api/game; SameSite=None; Secure\r\n", inner.token)
-    } else {
-        String::new()
-    };
     let head = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n{extra}Connection: close\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
         bytes.len()
     );
     let _ = sock.write_all(head.as_bytes());

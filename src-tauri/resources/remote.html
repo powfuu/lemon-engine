@@ -1156,10 +1156,10 @@ function renderGame(g) {
     frame.classList.remove("on");
   }
 }
-function gameUrl(hash) { return (away || location.origin) + "/api/game/" + hash + "/index.html?t=" + encodeURIComponent(TOKEN); }
+function gameUrl(hash) { return (away || location.origin) + "/api/game/" + encodeURIComponent(TOKEN) + "/" + hash + "/index.html"; }
 $("open-game").onclick = () => { if (navigator.vibrate) navigator.vibrate(8); sheet("sheet-game", true); if (last) renderGame(last.game); };
 $("close-game").onclick = () => sheet("sheet-game", false);
-$("game-reload").onclick = () => { if (gameHash) $("game-frame").src = gameUrl(gameHash) + "&r=" + Date.now(); };
+$("game-reload").onclick = () => { if (gameHash) $("game-frame").src = gameUrl(gameHash) + "?r=" + Date.now(); };
 $("game-play").onclick = async () => {
   if (!gameCanExport) return showErr("Abre un proyecto en el ordenador");
   if (navigator.vibrate) navigator.vibrate(8);
