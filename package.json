@@ -1,7 +1,7 @@
 {
   "name": "lemon-engine",
   "private": true,
-  "version": "0.2.36",
+  "version": "0.2.37",
   "type": "module",
   "engines": {
     "node": ">=22.18"

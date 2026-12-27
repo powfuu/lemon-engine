@@ -5,6 +5,8 @@ import { assetUrl } from "../../features/studio/assets";
 import { mimeFor } from "../../features/studio/media";
 import { fs } from "../../services/workspace";
 import { openFile } from "../../lib/openFile";
+import { invoke } from "@tauri-apps/api/core";
+import { useLibrary } from "../../features/library/libraryStore";
 import { AnimatePresence, motion } from "framer-motion";
 import { rise } from "../../lib/motion";
 import { AlertTriangle, Check, Copy, ExternalLink, FileCode2, Gamepad2, ImagePlus, Info, Play, Undo2 } from "lucide-react";
@@ -79,11 +81,82 @@ function ChatImage({ target, alt }: { target: string; alt: string }) {
   );
 }
 
-/** [text](target): web links open in the browser, project files with their default app. */
+/** Every file of a project (relative paths), fetched once per project and shared by all messages. */
+const fileLists = new Map<string, Promise<string[]>>();
+function projectFiles(root: string) {
+  let list = fileLists.get(root);
+  if (!list) {
+    list = invoke<string[]>("project_files", { root }).then((l) => l.map((f) => f.replace(/\\/g, "/")));
+    fileLists.set(root, list);
+    list.catch(() => fileLists.delete(root));
+    window.setTimeout(() => fileLists.delete(root), 15000); // the agent keeps creating files: refresh soon
+  }
+  return list;
+}
+
+/** The project file a name the agent wrote points at: exact path, else a file with that name. */
+async function resolveFile(root: string, name: string): Promise<string | null> {
+  const rel = projectRel(root, name);
+  if (!rel || !root) return null;
+  const files = await projectFiles(root);
+  const low = rel.toLowerCase();
+  const exact = files.find((f) => f.toLowerCase() === low);
+  if (exact) return exact;
+  const tail = files.filter((f) => f.toLowerCase().endsWith("/" + low)).sort((a, b) => a.length - b.length);
+  return tail[0] ?? null;
+}
+
+/** Opens a project file in a Lemon Studio tab (code, docs, images…), or with the OS for another project. */
+function openProjectFile(root: string, rel: string) {
+  if (useLibrary.getState().current === root) useUi.getState().openDoc({ kind: "file", path: rel });
+  else void openFile(root, rel);
+}
+
+/** A file name in the agent's text: clickable once it is found in the project, plain text otherwise. */
+function FileRef({ name, code }: { name: string; code?: boolean }) {
+  const root = useContext(ChatRoot);
+  const [rel, setRel] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void resolveFile(root, name).then((r) => live && setRel(r), () => undefined);
+    return () => { live = false; };
+  }, [root, name]);
+  const look = code ? "rounded-[5px] bg-surface-2 px-1.5 py-px font-mono text-[11.5px] text-accent/90" : "";
+  if (!rel) return code ? <code className={look}>{name}</code> : <>{name}</>;
+  return (
+    <button type="button" onClick={() => openProjectFile(root, rel)} title={`Abrir ${rel}`} className={cn(look, "cursor-pointer underline decoration-accent/40 underline-offset-2 hover:decoration-accent", !code && "text-accent")}>
+      {name}
+    </button>
+  );
+}
+
+/** File-looking words: paths or names with a known extension (scripts, scenes, docs, media). */
+const FILE_EXT = "gd|gdshader|gdshaderinc|tscn|tres|scn|res|godot|cfg|ini|cs|md|txt|json|csv|yaml|yml|toml|html|js|ts|png|jpe?g|webp|gif|svg|bmp|ogg|wav|mp3|ttf|otf|glb|gltf|obj|mp4|webm";
+const FILE_WORD = new RegExp(`(?<![\\w/.\\\\-])((?:[\\w.-]+[/\\\\])*[\\w-][\\w.-]*\\.(?:${FILE_EXT}))(?![\\w/\\\\-])`, "gi");
+const IS_FILE = new RegExp(`^(?:[\\w.-]+[/\\\\])*[\\w-][\\w.-]*\\.(?:${FILE_EXT})$`, "i");
+
+/** Plain text with file names turned into FileRefs. */
+function withFiles(text: string, key: string): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  let i = 0;
+  for (const m of text.matchAll(FILE_WORD)) {
+    if (m.index! > last) out.push(text.slice(last, m.index));
+    out.push(<FileRef key={`${key}f${i++}`} name={m[1]!} />);
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** [text](target): web links open in the browser, project files in a Lemon Studio tab. */
 function MdLink({ label, target }: { label: React.ReactNode; target: string }) {
   const root = useContext(ChatRoot);
   const rel = projectRel(root, target);
-  const go = () => { if (rel) void openFile(root, rel); else if (/^https?:\/\//i.test(target)) void openUrl(target); };
+  const go = () => {
+    if (rel) void resolveFile(root, rel).then((r) => openProjectFile(root, r ?? rel));
+    else if (/^https?:\/\//i.test(target)) void openUrl(target);
+  };
   return <button type="button" onClick={go} title={rel ?? target} className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent">{label}</button>;
 }
 
@@ -94,18 +167,19 @@ function inline(text: string, key: string) {
   let last = 0;
   let i = 0;
   for (const m of text.matchAll(re)) {
-    if (m.index! > last) out.push(text.slice(last, m.index));
+    if (m.index! > last) out.push(...withFiles(text.slice(last, m.index), `${key}t${i++}`));
     const t = m[0];
     const img = /^!\[([^\]]*)\]\(([^)\s]+)/.exec(t);
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t);
     if (img) out.push(<ChatImage key={`${key}g${i++}`} alt={img[1]!} target={img[2]!} />);
-    else if (link) out.push(<MdLink key={`${key}a${i++}`} label={inline(link[1]!, `${key}a${i}`)} target={link[2]!} />);
+    else if (link) out.push(<MdLink key={`${key}a${i++}`} label={link[1]!} target={link[2]!} />);
     else if (t.startsWith("**")) out.push(<strong key={`${key}b${i++}`} className="font-semibold text-fg">{t.slice(2, -2)}</strong>);
+    else if (t.startsWith("`") && IS_FILE.test(t.slice(1, -1).trim())) out.push(<FileRef key={`${key}c${i++}`} name={t.slice(1, -1).trim()} code />);
     else if (t.startsWith("`")) out.push(<code key={`${key}c${i++}`} className="rounded-[5px] bg-surface-2 px-1.5 py-px font-mono text-[11.5px] text-accent/90">{t.slice(1, -1)}</code>);
     else out.push(<em key={`${key}i${i++}`}>{t.slice(1, -1)}</em>);
     last = m.index! + t.length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(...withFiles(text.slice(last), `${key}t${i}`));
   return out;
 }
 
