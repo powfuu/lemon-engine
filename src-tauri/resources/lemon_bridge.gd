@@ -904,8 +904,9 @@ func _target_fps() -> int:
 	var hz := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
 	if hz <= 0.0:
 		hz = DisplayServer.screen_get_refresh_rate() # primary screen fallback
-	# Still unknown (embedded/web): 0 = unlimited, capped by vsync / rAF to the display anyway.
-	return int(round(hz)) if hz > 0.0 else 0
+	# Unknown refresh = embedded native: there is NO vsync here (skipped for embedded) and NO rAF
+	# (web only), so 0 would render uncapped and peg the GPU, freezing the host studio. Cap to 60.
+	return int(round(hz)) if hz > 0.0 else 60
 
 func _match_editor() -> void:
 	# Keep the game's logical size at the project resolution, but render it at the real device
