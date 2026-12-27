@@ -255,23 +255,17 @@ fn web_export_args(staging: &Path, index: &Path) -> Vec<std::ffi::OsString> {
     ]
 }
 
-/// Fixes the web canvas to the project resolution instead of letting the browser render at
-/// devicePixelRatio × iframe size (2× on Retina, which dropped the game's FPS). CSS stretches
-/// the fixed buffer to the iframe and `lemon_live.js` keeps the hot-reload/capture bridge.
+/// Keeps the web canvas sharp: Godot's adaptive canvas (canvasResizePolicy 2) renders at the real
+/// panel size, but we cap `devicePixelRatio` to 1.5 so a Retina panel does not blow up to a 4K buffer
+/// (2×, which dropped FPS). Earlier builds fixed the buffer to the project resolution and let CSS
+/// upscale it — crisp was lost on big/Retina panels. `lemon_live.js` keeps the hot-reload/capture bridge.
 fn web_shell_html(html: &str, size: (u32, u32), script: &str) -> String {
-    let (w, h) = (size.0.max(1), size.1.max(1));
-    let mut out = html
-        .replacen("\"canvasResizePolicy\":2", "\"canvasResizePolicy\":0", 1)
-        .replacen("\"canvasResizePolicy\": 2", "\"canvasResizePolicy\": 0", 1);
-    if let Some(start) = out.find("<canvas") {
-        if let Some(end) = out[start..].find('>').map(|i| start + i + 1) {
-            out.replace_range(start..end, &format!(r#"<canvas id="canvas" width="{w}" height="{h}">"#));
-        }
-    }
-    // object-fit:contain scales the fixed drawing buffer to the iframe keeping its aspect (letterbox),
-    // so fullscreen / odd-sized panels fit without stretching or cropping.
-    let style = "<style>html,body{width:100%;height:100%;overflow:hidden;margin:0;background:#000}#canvas{display:block;width:100%!important;height:100%!important;object-fit:contain}</style>";
-    let head = format!("<script>{script}</script>{style}");
+    let _ = size; // the canvas now follows the container, not a fixed low-res buffer
+    // Cap devicePixelRatio BEFORE Godot's engine reads it (adaptive policy multiplies by it).
+    let dpr_cap = "<script>(function(){var r=window.devicePixelRatio||1;try{Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:function(){return Math.min(r,1.5)}})}catch(e){}})();</script>";
+    let style = "<style>html,body{width:100%;height:100%;overflow:hidden;margin:0;background:#000}#canvas{display:block;width:100%;height:100%}</style>";
+    let head = format!("{dpr_cap}<script>{script}</script>{style}");
+    let mut out = html.to_owned();
     match out.find("</head>") {
         Some(pos) => out.insert_str(pos, &head),
         None => out.insert_str(0, &head),
@@ -411,7 +405,7 @@ mod tests {
 
     // usage-web-fps-AC-4
     #[test]
-    fn web_shell_fixes_canvas_resolution() {
+    fn web_shell_caps_dpr_and_keeps_adaptive_canvas() {
         let src = concat!(
             r#"<html><head><title>x</title></head><body>"#,
             r#"<canvas id="canvas">no</canvas>"#,
@@ -419,11 +413,10 @@ mod tests {
             "</body></html>"
         );
         let out = web_shell_html(src, (1280, 720), "window.lemonReady = 1;");
-        assert!(out.contains(r#"<canvas id="canvas" width="1280" height="720">"#), "{out}");
-        assert!(out.contains(r#""canvasResizePolicy":0"#));
-        assert!(!out.contains(r#""canvasResizePolicy":2"#));
-        assert!(out.contains("width:100%!important"));
-        assert!(out.contains("height:100%!important"));
+        // Adaptive canvas kept (sharp at the real panel size), DPR capped so Retina does not hit 4K.
+        assert!(out.contains(r#""canvasResizePolicy":2"#), "{out}");
+        assert!(out.contains("Math.min(r,1.5)"));
+        assert!(out.contains("devicePixelRatio"));
         assert!(out.contains("window.lemonReady = 1;"));
     }
 
