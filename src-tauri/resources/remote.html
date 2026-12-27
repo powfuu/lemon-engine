@@ -33,6 +33,12 @@
   button:active { transform: scale(.97); }
   header { padding: calc(8px + env(safe-area-inset-top)) 14px 0; }
   .row { display: flex; align-items: center; gap: 8px; }
+  /* The header holds the brand + title + a scrollable rail of icon buttons. */
+  header .row { flex-wrap: nowrap; }
+  header h1 { flex: 1 1 auto; }
+  .iconrail { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0; margin: -2px -2px -2px 0; }
+  .iconrail::-webkit-scrollbar { display: none; }
+  .iconrail .icon { width: 42px; height: 42px; }
   .brand { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
   h1 { margin: 0; min-width: 0; flex: 1; font-size: 20px; font-weight: 720; letter-spacing: -0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #sub {
@@ -339,6 +345,76 @@
   .gitdiff .del { color: #ff9a9a; background: #ff4d4d10; }
   .gitdiff .hunk { color: #7fb4ff; }
   .gitdiff .meta { color: var(--faint); }
+  /* ── Settings panel ──────────────────────────────────────────────────────────────────── */
+  .set-group { margin: 0 0 22px; }
+  .set-group > .set-title { margin: 0 0 10px; padding: 0 2px; color: var(--muted); font-size: 11.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; }
+  .set-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 8px; }
+  .set-row .set-main { flex: 1; min-width: 0; }
+  .set-row .set-main b { display: block; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .set-row .set-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .set-row .combo { max-width: 170px; }
+  .set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+  .set-row.col .set-main small { direction: ltr; text-align: left; }
+  .set-num { width: 82px; height: 40px; flex: none; border: 0; border-radius: 12px; background: #0e0e0e; color: var(--fg); text-align: center; font-size: 16px; outline: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .set-num:focus, .set-text:focus { box-shadow: inset 0 0 0 1px #3a3a3a, 0 0 0 3px #b5fa2922; }
+  .set-text { width: 100%; height: 44px; border: 0; border-radius: 12px; background: #0e0e0e; color: var(--fg); padding: 0 12px; font-size: 15px; outline: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .set-text[readonly] { color: var(--muted); }
+  .set-text-row { display: flex; gap: 8px; }
+  .set-detect { flex: none; height: 44px; padding: 0 14px; border-radius: 12px; background: #b5fa2916; color: var(--lime); font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 1px #b5fa2940; }
+  .swch { position: relative; width: 48px; height: 29px; flex: none; border-radius: 999px; background: #0e0e0e; box-shadow: inset 0 0 0 1px var(--line); transition: background .18s var(--ease); }
+  .swch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 23px; height: 23px; border-radius: 50%; background: var(--fg-2); transition: transform .2s var(--drawer), background .18s; }
+  .swch[aria-checked="true"] { background: var(--lime); box-shadow: none; }
+  .swch[aria-checked="true"]::after { transform: translateX(19px); background: var(--ink); }
+  .set-status { margin: 0 0 12px; padding: 0 2px; font-size: 13px; color: var(--muted); min-height: 0; }
+  .set-status.bad { color: var(--err); }
+  .set-status.ok { color: var(--lime); }
+  /* ── Game sheet ──────────────────────────────────────────────────────────────────────── */
+  #sheet-game .body, #sheet-terminal .body { padding: 0; display: flex; flex-direction: column; }
+  .game-status { display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: var(--muted); font-size: 13.5px; font-weight: 650; min-height: 46px; box-shadow: inset 0 -1px 0 var(--line); }
+  .game-status.err { color: var(--err); }
+  .game-status.ready { color: var(--lime); }
+  .game-status .sp { width: 14px; height: 14px; flex: none; border: 2px solid #b5fa2933; border-top-color: var(--lime); border-radius: 50%; animation: spin .8s linear infinite; }
+  .game-status .sp[hidden] { display: none; }
+  .game-play { margin: 14px 16px; height: 52px; }
+  .game-play:disabled { opacity: .45; box-shadow: none; }
+  #game-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #000; display: none; }
+  #game-frame.on { display: block; }
+  .game-hint { flex: 1; display: grid; place-items: center; padding: 24px; color: var(--muted); text-align: center; line-height: 1.5; }
+  .game-hint[hidden] { display: none; }
+  /* ── Terminal sheet ──────────────────────────────────────────────────────────────────── */
+  #termhost { flex: 1; min-height: 0; width: 100%; background: #0e0e0e; padding: 6px 8px; }
+  .term-msg { padding: 20px 18px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .term-keys { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); box-shadow: inset 0 1px 0 var(--line); scrollbar-width: none; background: var(--bg); }
+  .term-keys::-webkit-scrollbar { display: none; }
+  .term-keys button { flex: none; height: 38px; min-width: 42px; padding: 0 12px; border-radius: 11px; background: var(--surface); color: var(--fg-2); font-size: 13px; font-weight: 700; box-shadow: inset 0 0 0 1px var(--line); font-family: ui-monospace, Menlo, monospace; }
+  .term-keys button.on { background: var(--lime); color: var(--ink); box-shadow: none; }
+  .term-reconnect { margin: 14px 16px; height: 46px; }
+  .term-reconnect[hidden] { display: none; }
+  /* ── Projects panel ──────────────────────────────────────────────────────────────────── */
+  .proj-row { width: 100%; display: flex; align-items: center; gap: 11px; text-align: left; margin: 0 0 8px; padding: 9px 10px 9px 9px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); animation: rise .28s var(--ease) both; }
+  .proj-row.on { background: #b5fa2910; box-shadow: inset 0 0 0 1px #b5fa2955; }
+  .proj-ic { width: 40px; height: 40px; flex: none; border-radius: 11px; object-fit: cover; background: linear-gradient(145deg, #1a2400, #0c1000); display: grid; place-items: center; color: var(--lime); font-weight: 750; font-size: 17px; box-shadow: inset 0 0 0 1px #b5fa2926; }
+  .proj-main { min-width: 0; flex: 1; }
+  .proj-main b { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .proj-main b .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px #b5fa29aa; flex: none; }
+  .proj-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .proj-chip { display: inline-block; margin-top: 3px; margin-right: 5px; padding: 1px 7px; border-radius: 7px; background: #ffffff0e; color: var(--fg-2); font-size: 11px; font-weight: 650; }
+  .proj-open { flex: none; height: 36px; padding: 0 14px; border-radius: 11px; background: var(--lime); color: var(--ink); font-size: 14px; font-weight: 700; box-shadow: 0 6px 16px -8px #b5fa2988; }
+  .proj-open:disabled { background: var(--surface-2); color: var(--muted); box-shadow: none; }
+  /* ── Files panel ─────────────────────────────────────────────────────────────────────── */
+  .files-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 14px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--muted); }
+  .files-path button { padding: 4px 6px; border-radius: 8px; color: var(--fg-2); font-size: 13px; font-weight: 650; }
+  .files-path button:active { background: var(--surface-2); }
+  .files-path .sep { color: var(--faint); }
+  .fs-row { width: 100%; display: flex; align-items: center; gap: 11px; text-align: left; margin: 0 0 6px; padding: 10px 10px 10px 11px; border-radius: 13px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: transform .14s var(--ease), background .16s; animation: rise .24s var(--ease) both; }
+  .fs-row:active { transform: scale(.985); background: var(--surface-2); }
+  .fs-ic { width: 26px; height: 26px; flex: none; display: grid; place-items: center; color: var(--muted); }
+  .fs-ic.dir { color: var(--lime); }
+  .fs-row b { min-width: 0; flex: 1; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fs-row small { flex: none; color: var(--faint); font-size: 12px; }
+  .fileview { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; color: var(--fg-2); }
+  .fileview span { display: block; }
+  .fileview .ln { color: var(--faint); user-select: none; display: inline-block; width: 3.2em; margin-right: 1em; text-align: right; }
 </style>
 </head>
 <body>
@@ -350,6 +426,7 @@
   <div class="row">
     <img class="brand" src="/logo.webp" alt="" draggable="false" />
     <h1 id="project">Lemon Studio</h1>
+    <div class="iconrail">
     <button type="button" class="icon" id="open-git" aria-label="Git">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 3.3-2.7 6-6 6H8.5"/></svg>
       <i id="git-dot" hidden></i>
@@ -359,6 +436,22 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16v12H4zM8 7V5h8v2"/></svg>
       <i id="asset-dot" hidden></i>
     </button>
+    <button type="button" class="icon" id="open-game" aria-label="Juego">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".6" fill="currentColor"/><circle cx="18.5" cy="14" r=".6" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="icon" id="open-settings" aria-label="Ajustes">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 2.6 15H2.5a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 7l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 11 3V2.5a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 17 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 21.4 9h.1a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
+    </button>
+    <button type="button" class="icon" id="open-terminal" aria-label="Terminal">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>
+    </button>
+    <button type="button" class="icon" id="open-projects" aria-label="Proyectos">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </button>
+    <button type="button" class="icon" id="open-files" aria-label="Archivos">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+    </div>
   </div>
   <p id="sub">Conectando…</p>
 </header>
@@ -471,6 +564,142 @@
     <h2 id="gitdiff-name" class="gitdiff-name"></h2>
   </header>
   <div class="body"><pre id="gitdiff-body" class="gitdiff"></pre></div>
+</section>
+
+<section class="sheet" id="sheet-game" aria-hidden="true">
+  <header>
+    <h2>Juego</h2>
+    <button type="button" class="icon" id="game-reload" aria-label="Recargar">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.9 4.5M20 5v6h-6"/></svg>
+    </button>
+    <button type="button" class="icon" id="close-game" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="body">
+    <div class="game-status" id="game-status"><span class="sp" id="game-spin" hidden></span><span id="game-status-txt">Listo para exportar</span></div>
+    <button type="button" class="wide game-play" id="game-play">Jugar / Exportar</button>
+    <div class="game-hint" id="game-hint" hidden></div>
+    <iframe id="game-frame" allow="autoplay; fullscreen; gamepad" sandbox="allow-scripts allow-same-origin allow-pointer-lock" title="Juego"></iframe>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-settings" aria-hidden="true">
+  <header>
+    <h2>Ajustes</h2>
+    <button type="button" class="icon" id="close-settings" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="body">
+    <p id="set-status" class="set-status"></p>
+    <div class="set-group">
+      <div class="set-title">Apariencia</div>
+      <div class="set-row">
+        <span class="set-main"><b>Tema</b></span>
+        <button type="button" class="combo" id="set-theme" aria-haspopup="listbox" aria-label="Tema"><span class="combo-v"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div class="set-row" id="row-systemdark" hidden>
+        <span class="set-main"><b>Tema oscuro</b></span>
+        <button type="button" class="combo" id="set-systemdark" aria-haspopup="listbox" aria-label="Tema oscuro"><span class="combo-v"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div class="set-row" id="row-systemlight" hidden>
+        <span class="set-main"><b>Tema claro</b></span>
+        <button type="button" class="combo" id="set-systemlight" aria-haspopup="listbox" aria-label="Tema claro"><span class="combo-v"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+    </div>
+    <div class="set-group">
+      <div class="set-title">Godot</div>
+      <div class="set-row">
+        <span class="set-main"><b>Abrir el último juego al iniciar</b></span>
+        <button type="button" class="swch" id="set-autolaunch" role="switch" aria-checked="false" aria-label="Abrir el último juego al iniciar"></button>
+      </div>
+      <div class="set-row col">
+        <span class="set-main"><b>Ejecutable de Godot</b></span>
+        <div class="set-text-row">
+          <input type="text" class="set-text" id="set-godotpath" placeholder="Ruta a Godot" spellcheck="false" autocapitalize="off" autocomplete="off" />
+          <button type="button" class="set-detect" id="set-godot-detect">Detectar</button>
+        </div>
+      </div>
+      <div class="set-row col">
+        <span class="set-main"><b>Carpeta de Lemon Studio</b></span>
+        <input type="text" class="set-text" id="set-studiopath" readonly />
+      </div>
+    </div>
+    <div class="set-group">
+      <div class="set-title">Asistente</div>
+      <div class="set-row">
+        <span class="set-main"><b>Notificaciones</b></span>
+        <button type="button" class="swch" id="set-notifications" role="switch" aria-checked="false" aria-label="Notificaciones"></button>
+      </div>
+      <div class="set-row">
+        <span class="set-main"><b>Tiempo máximo por comando</b><small>Segundos (5–600)</small></span>
+        <input type="number" class="set-num" id="set-timeout" min="5" max="600" inputmode="numeric" />
+      </div>
+      <div class="set-row">
+        <span class="set-main"><b>Motor</b></span>
+        <button type="button" class="combo" id="set-engine" aria-haspopup="listbox" aria-label="Motor"><span class="combo-v"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-terminal" aria-hidden="true">
+  <header>
+    <h2>Terminal</h2>
+    <button type="button" class="icon" id="close-terminal" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="body">
+    <div id="termhost"></div>
+    <button type="button" class="wide term-reconnect" id="term-reconnect" hidden>Reconectar</button>
+    <div class="term-keys" id="term-keys">
+      <button type="button" data-raw="">Esc</button>
+      <button type="button" data-raw="\t">Tab</button>
+      <button type="button" data-ctrl="1">Ctrl</button>
+      <button type="button" data-raw="[A">↑</button>
+      <button type="button" data-raw="[B">↓</button>
+      <button type="button" data-raw="[D">←</button>
+      <button type="button" data-raw="[C">→</button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-projects" aria-hidden="true">
+  <header>
+    <h2>Proyectos</h2>
+    <button type="button" class="icon" id="close-projects" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="body">
+    <input id="project-find" class="wide" style="background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line);margin:0 0 14px" placeholder="Buscar proyecto" enterkeyhint="search" />
+    <div id="project-list"></div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-files" aria-hidden="true">
+  <header>
+    <h2>Archivos</h2>
+    <button type="button" class="icon" id="close-files" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="body">
+    <div class="files-path" id="files-path"></div>
+    <div id="files-list"></div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-fileview" aria-hidden="true">
+  <header>
+    <button type="button" class="icon" id="close-fileview" aria-label="Volver">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h2 id="fileview-name" class="gitdiff-name"></h2>
+  </header>
+  <div class="body"><pre id="fileview-body" class="fileview"></pre></div>
 </section>
 
 <div id="viewer" aria-hidden="true">
@@ -894,6 +1123,306 @@ async function gitOp(kind) {
 }
 $("open-git").onclick = () => sheet("sheet-git", true);
 $("close-git").onclick = () => sheet("sheet-git", false);
+
+// ── Game ───────────────────────────────────────────────────────────────────────────────
+let gameHash = "";        // hash currently loaded into the iframe
+let gameStatus = "idle";
+let gameCanExport = false;
+function renderGame(g) {
+  g = g || { status: "idle", hash: "", error: "", canExport: false };
+  gameStatus = g.status; gameCanExport = !!g.canExport;
+  const bar = $("game-status"); const txt = $("game-status-txt"); const spin = $("game-spin");
+  const frame = $("game-frame"); const hint = $("game-hint"); const play = $("game-play");
+  bar.className = "game-status" + (g.status === "error" ? " err" : g.status === "ready" ? " ready" : "");
+  spin.hidden = g.status !== "exporting";
+  txt.textContent = g.status === "exporting" ? "Exportando…" : g.status === "ready" ? "Listo" : g.status === "error" ? (g.error || "Error al exportar") : "Listo para exportar";
+  if (!g.canExport) {
+    hint.hidden = false; hint.textContent = "Abre un proyecto en el ordenador para jugar.";
+    frame.classList.remove("on"); play.disabled = true; play.textContent = "Jugar / Exportar"; gameHash = "";
+    return;
+  }
+  play.disabled = g.status === "exporting";
+  play.textContent = g.status === "ready" ? "Volver a exportar" : "Jugar / Exportar";
+  if (g.status === "ready" && g.hash) {
+    hint.hidden = true;
+    if (g.hash !== gameHash) { gameHash = g.hash; frame.src = gameUrl(g.hash); }
+    frame.classList.add("on");
+  } else if (g.status === "error") {
+    hint.hidden = false; hint.textContent = g.error || "No se pudo exportar el juego.";
+    frame.classList.remove("on");
+  } else {
+    hint.hidden = g.status === "exporting" ? false : true;
+    if (g.status === "exporting") hint.textContent = "Generando el juego…";
+    frame.classList.remove("on");
+  }
+}
+function gameUrl(hash) { return (away || location.origin) + "/api/game/" + hash + "/index.html?t=" + encodeURIComponent(TOKEN); }
+$("open-game").onclick = () => { if (navigator.vibrate) navigator.vibrate(8); sheet("sheet-game", true); if (last) renderGame(last.game); };
+$("close-game").onclick = () => sheet("sheet-game", false);
+$("game-reload").onclick = () => { if (gameHash) $("game-frame").src = gameUrl(gameHash) + "&r=" + Date.now(); };
+$("game-play").onclick = async () => {
+  if (!gameCanExport) return showErr("Abre un proyecto en el ordenador");
+  if (navigator.vibrate) navigator.vibrate(8);
+  const res = await act("game-export", "", "");
+  if (!res.ok) showErr(res.error || "No se pudo exportar");
+};
+
+// ── Settings ───────────────────────────────────────────────────────────────────────────
+function setStatus(text, kind) {
+  const n = $("set-status");
+  n.textContent = text || ""; n.className = "set-status" + (kind ? " " + kind : "");
+  if (text) setTimeout(() => { if (n.textContent === text) { n.textContent = ""; n.className = "set-status"; } }, 4000);
+}
+async function setKey(key, value) {
+  const res = await act("setting", key, value);
+  if (!res.ok) { setStatus(res.error || "No se pudo guardar", "bad"); if (last) { paint.setKey = ""; paint(last); } }
+  else { if (navigator.vibrate) navigator.vibrate(6); setStatus("Guardado", "ok"); }
+  return res;
+}
+registerCombo("set-theme", "Tema", (v) => setKey("theme", v));
+registerCombo("set-systemdark", "Tema oscuro", (v) => setKey("systemDark", v));
+registerCombo("set-systemlight", "Tema claro", (v) => setKey("systemLight", v));
+registerCombo("set-engine", "Motor", (v) => setKey("engine", v));
+function bindSwitch(id, key) {
+  $(id).onclick = () => {
+    const on = $(id).getAttribute("aria-checked") !== "true";
+    $(id).setAttribute("aria-checked", on ? "true" : "false");
+    setKey(key, on ? "1" : "0");
+  };
+}
+bindSwitch("set-autolaunch", "autoLaunchGame");
+bindSwitch("set-notifications", "notifications");
+$("set-godotpath").onchange = () => setKey("godotPath", $("set-godotpath").value.trim());
+$("set-godot-detect").onclick = async () => {
+  const b = $("set-godot-detect"); const label = b.textContent; b.disabled = true; b.textContent = "…";
+  const res = await act("godot-detect", "", "");
+  b.disabled = false; b.textContent = label;
+  if (!res.ok) return setStatus(res.error || "No se encontró Godot", "bad");
+  if (res.path) $("set-godotpath").value = res.path;
+  setStatus("Godot " + (res.version || "detectado"), "ok");
+};
+$("set-timeout").onchange = () => {
+  let n = parseInt($("set-timeout").value, 10);
+  if (!isFinite(n)) return;
+  n = Math.max(5, Math.min(600, n));
+  $("set-timeout").value = String(n);
+  setKey("commandTimeoutSec", String(n));
+};
+function renderSettings(s) {
+  fillCombo("set-theme", s.theme, s.themeOptions || [], false);
+  const sys = s.theme === "system";
+  $("row-systemdark").hidden = !sys; $("row-systemlight").hidden = !sys;
+  if (sys) {
+    const darks = (s.themeOptions || []).filter((o) => o.value !== "system");
+    fillCombo("set-systemdark", s.systemDark, darks, false);
+    fillCombo("set-systemlight", s.systemLight, darks, false);
+  }
+  $("set-autolaunch").setAttribute("aria-checked", s.autoLaunchGame ? "true" : "false");
+  $("set-notifications").setAttribute("aria-checked", s.notifications ? "true" : "false");
+  if (!focusedIn("sheet-settings") || document.activeElement !== $("set-godotpath")) $("set-godotpath").value = s.godotPath || "";
+  $("set-studiopath").value = s.studioPath || "";
+  if (document.activeElement !== $("set-timeout")) $("set-timeout").value = String(s.commandTimeoutSec || 60);
+  const eng = (s.engineOptions || []).map((o) => ({ value: o.value, label: o.ready ? o.label : o.label + " · no conectado" }));
+  fillCombo("set-engine", s.engine, eng, false);
+}
+$("open-settings").onclick = () => { if (navigator.vibrate) navigator.vibrate(8); sheet("sheet-settings", true); if (last && last.settings) renderSettings(last.settings); };
+$("close-settings").onclick = () => sheet("sheet-settings", false);
+
+// ── Terminal (xterm.js over /ws, out-of-band {t:...} frames) ─────────────────────────────
+let term = null, fitAddon = null, termLoaded = false, termCtrl = false, termResizeT = 0;
+const XTERM_CSS = "https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css";
+const XTERM_JS = "https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js";
+const XTERM_FIT = "https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js";
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function wsSendTerm(obj) { if (ws && ws.readyState === 1) try { ws.send(JSON.stringify(obj)); } catch (e) {} }
+function termFit() {
+  if (!term || !fitAddon) return;
+  try { fitAddon.fit(); } catch (e) { return; }
+  wsSendTerm({ t: "term-resize", cols: term.cols, rows: term.rows });
+}
+function termFitDebounced() { clearTimeout(termResizeT); termResizeT = setTimeout(termFit, 150); }
+function termOpenSession() {
+  if (!term) return;
+  try { fitAddon.fit(); } catch (e) {}
+  $("term-reconnect").hidden = true;
+  wsSendTerm({ t: "term-open", cols: term.cols, rows: term.rows });
+}
+async function ensureTerminal() {
+  if (termLoaded) { termOpenSession(); return; }
+  termLoaded = true;
+  const host = $("termhost");
+  try {
+    if (!document.querySelector('link[href="' + XTERM_CSS + '"]')) {
+      const l = document.createElement("link"); l.rel = "stylesheet"; l.href = XTERM_CSS; document.head.appendChild(l);
+    }
+    if (!window.Terminal) await loadScript(XTERM_JS);
+    if (!(window.FitAddon && window.FitAddon.FitAddon)) await loadScript(XTERM_FIT);
+  } catch (e) {
+    termLoaded = false;
+    host.innerHTML = '<div class="term-msg">No se pudo cargar la terminal. Revisa tu conexión a internet e inténtalo de nuevo.</div>';
+    return;
+  }
+  term = new window.Terminal({
+    fontSize: 13, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', cursorBlink: true,
+    theme: { background: "#0e0e0e", foreground: "#ffffff", cursor: "#b5fa29", selectionBackground: "#b5fa2944" },
+  });
+  fitAddon = new window.FitAddon.FitAddon();
+  term.loadAddon(fitAddon);
+  term.open(host);
+  term.onData((d) => wsSendTerm({ t: "term-in", d }));
+  requestAnimationFrame(termOpenSession);
+}
+function termRaw(seq) { wsSendTerm({ t: "term-in", d: "\x1b" + seq }); }
+$("term-keys").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !term) return;
+  if (b.dataset.ctrl) { termCtrl = !termCtrl; b.classList.toggle("on", termCtrl); return; }
+  const raw = b.dataset.raw || "";
+  if (raw === "\t") wsSendTerm({ t: "term-in", d: "\t" });
+  else if (raw === "") wsSendTerm({ t: "term-in", d: "\x1b" });   // Esc
+  else termRaw(raw);
+  if (navigator.vibrate) navigator.vibrate(5);
+});
+// Ctrl modifier: next typed key becomes a control char.
+function wireCtrl() {
+  if (!term || term._ctrlWired) return; term._ctrlWired = true;
+  term.attachCustomKeyEventHandler((ev) => {
+    if (!termCtrl || ev.type !== "keydown") return true;
+    const k = ev.key.toLowerCase();
+    if (k.length === 1 && k >= "a" && k <= "z") {
+      wsSendTerm({ t: "term-in", d: String.fromCharCode(k.charCodeAt(0) - 96) });
+      termCtrl = false; document.querySelector('#term-keys [data-ctrl]').classList.remove("on");
+      return false;
+    }
+    return true;
+  });
+}
+$("open-terminal").onclick = async () => {
+  if (navigator.vibrate) navigator.vibrate(8);
+  sheet("sheet-terminal", true);
+  await ensureTerminal();
+  wireCtrl();
+  requestAnimationFrame(termFit);
+};
+$("close-terminal").onclick = () => sheet("sheet-terminal", false);
+$("term-reconnect").onclick = () => termOpenSession();
+
+// ── Projects ───────────────────────────────────────────────────────────────────────────
+function renderProjects(list) {
+  const box = $("project-list");
+  const q = ($("project-find").value || "").toLowerCase().trim();
+  const shown = list.filter((p) => !q || (p.name || "").toLowerCase().includes(q) || (p.path || "").toLowerCase().includes(q));
+  box.replaceChildren();
+  if (!shown.length) {
+    const e = document.createElement("div");
+    e.className = "git-empty";
+    e.textContent = list.length ? "Sin resultados." : "No hay proyectos. Añade una carpeta en el ordenador.";
+    box.appendChild(e);
+    return;
+  }
+  shown.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "proj-row" + (p.active ? " on" : "");
+    row.style.animationDelay = Math.min(i, 12) * 22 + "ms";
+    let ic;
+    if (p.icon) { ic = document.createElement("img"); ic.className = "proj-ic"; ic.src = p.icon; ic.alt = ""; }
+    else { ic = document.createElement("span"); ic.className = "proj-ic"; ic.textContent = (p.name || "P").trim().charAt(0).toUpperCase(); }
+    const main = document.createElement("div"); main.className = "proj-main";
+    const b = document.createElement("b");
+    if (p.active) { const dot = document.createElement("span"); dot.className = "dot"; b.appendChild(dot); }
+    b.appendChild(document.createTextNode(p.name || "Proyecto"));
+    const sm = document.createElement("small"); sm.textContent = p.path; sm.setAttribute("dir", "rtl");
+    main.append(b, sm);
+    if (p.version || p.branch) {
+      const chips = document.createElement("div");
+      if (p.version) { const c = document.createElement("span"); c.className = "proj-chip"; c.textContent = p.version; chips.appendChild(c); }
+      if (p.branch) { const c = document.createElement("span"); c.className = "proj-chip"; c.textContent = p.branch; chips.appendChild(c); }
+      main.appendChild(chips);
+    }
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "proj-open";
+    btn.textContent = p.active ? "Abierto" : "Abrir";
+    btn.disabled = !!p.active;
+    btn.onclick = async () => {
+      btn.disabled = true; btn.textContent = "…";
+      const r = await act("open-project", "", p.path);
+      if (!r.ok) { btn.disabled = false; btn.textContent = "Abrir"; return showErr(r.error || "No se pudo abrir"); }
+      if (navigator.vibrate) navigator.vibrate(8);
+      sheet("sheet-projects", false);
+    };
+    row.append(ic, main, btn);
+    box.appendChild(row);
+  });
+}
+$("open-projects").onclick = () => { if (navigator.vibrate) navigator.vibrate(8); sheet("sheet-projects", true); renderProjects((last && last.projects) || []); };
+$("close-projects").onclick = () => sheet("sheet-projects", false);
+$("project-find").addEventListener("input", () => renderProjects((last && last.projects) || []));
+
+// ── Files ──────────────────────────────────────────────────────────────────────────────
+let filesCwd = "";
+function parent(path) { const i = path.lastIndexOf("/"); return i > 0 ? path.slice(0, i) : ""; }
+function renderBreadcrumb() {
+  const bar = $("files-path"); bar.replaceChildren();
+  const root = document.createElement("button"); root.type = "button"; root.textContent = "Proyecto";
+  root.onclick = () => loadTree(""); bar.appendChild(root);
+  if (!filesCwd) return;
+  const parts = filesCwd.split("/"); let acc = "";
+  parts.forEach((seg) => {
+    acc = acc ? acc + "/" + seg : seg;
+    const sep = document.createElement("span"); sep.className = "sep"; sep.textContent = "/"; bar.appendChild(sep);
+    const b = document.createElement("button"); b.type = "button"; b.textContent = seg;
+    const target = acc; b.onclick = () => loadTree(target); bar.appendChild(b);
+  });
+}
+async function loadTree(path) {
+  const res = await act("files-tree", path, "");
+  if (!res.ok) return showErr(res.error || "No se pudo abrir");
+  filesCwd = res.path || "";
+  renderBreadcrumb();
+  renderTree(res.entries || []);
+}
+function renderTree(entries) {
+  const box = $("files-list"); box.replaceChildren();
+  if (!entries.length) { const e = document.createElement("div"); e.className = "git-empty"; e.textContent = "Carpeta vacía."; box.appendChild(e); return; }
+  const dirIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const fileIco = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>';
+  entries.forEach((en, i) => {
+    const row = document.createElement("button"); row.type = "button"; row.className = "fs-row";
+    row.style.animationDelay = Math.min(i, 16) * 16 + "ms";
+    const ic = document.createElement("span"); ic.className = "fs-ic" + (en.dir ? " dir" : "");
+    ic.innerHTML = en.dir ? dirIco : fileIco;
+    const b = document.createElement("b"); b.textContent = en.name;
+    row.append(ic, b);
+    if (en.dir) row.onclick = () => loadTree(en.path);
+    else {
+      const k = kindOf(en.name);
+      if (k === "image" || k === "video" || k === "audio") row.onclick = () => openFile(en.path, k, false);
+      else row.onclick = () => openText(en);
+    }
+    box.appendChild(row);
+  });
+}
+async function openText(en) {
+  sheet("sheet-fileview", true);
+  $("fileview-name").textContent = en.name;
+  $("fileview-body").textContent = "Cargando…";
+  const res = await act("files-read", "", en.path);
+  if (!res.ok) { $("fileview-body").textContent = res.error || "No se pudo abrir"; return; }
+  paintCode(res.text || "");
+}
+function paintCode(text) {
+  const body = $("fileview-body"); body.replaceChildren();
+  text.split("\n").slice(0, 6000).forEach((line, i) => {
+    const span = document.createElement("span");
+    const ln = document.createElement("span"); ln.className = "ln"; ln.textContent = String(i + 1);
+    span.appendChild(ln);
+    span.appendChild(document.createTextNode(line || " "));
+    body.appendChild(span);
+  });
+}
+$("open-files").onclick = () => { if (navigator.vibrate) navigator.vibrate(8); sheet("sheet-files", true); loadTree(filesCwd || ""); };
+$("close-files").onclick = () => sheet("sheet-files", false);
+$("close-fileview").onclick = () => sheet("sheet-fileview", false);
+
 $("close-gitdiff").onclick = () => sheet("sheet-gitdiff", false);
 $("git-refresh").onclick = () => gitOp("git-refresh");
 $("git-pull").onclick = () => gitOp("git-pull");
@@ -1379,6 +1908,19 @@ function paint(s) {
     });
     if ($("sheet-assets").classList.contains("on")) requestAnimationFrame(flushVisibleThumbs);
   }
+
+  // ── New panels: game / settings / projects / files visibility ──────────────────────────
+  $("open-files").hidden = offline;
+  const game = s.game || { status: "idle", hash: "", error: "", canExport: false };
+  const gameKey = JSON.stringify(game);
+  if (gameKey !== paint.gameKey) { paint.gameKey = gameKey; renderGame(game); }
+  if (s.settings) {
+    const setK = JSON.stringify(s.settings);
+    if (setK !== paint.setKey) { paint.setKey = setK; renderSettings(s.settings); }
+  }
+  const projects = s.projects || [];
+  const projKey = projects.map((p) => p.path + (p.active ? "1" : "0")).join("|");
+  if (projKey !== paint.projKey) { paint.projKey = projKey; if ($("sheet-projects").classList.contains("on")) renderProjects(projects); }
 }
 $("asset-filters").addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -1393,6 +1935,9 @@ paint.msgKey = "";
 paint.convKey = "";
 paint.assetKey = "";
 paint.gitKey = "";
+paint.gameKey = "";
+paint.setKey = "";
+paint.projKey = "";
 $("find").addEventListener("input", () => { paint.convKey = ""; if (last) paint(last); });
 $("asset-find").addEventListener("input", () => { paint.assetKey = ""; requestAnimationFrame(flushVisibleThumbs); if (last) paint(last); });
 
@@ -1425,12 +1970,21 @@ function connectWs() {
     const proto = location.protocol === "https:" ? "wss://" : "ws://";
     ws = new WebSocket(proto + location.host + "/ws?t=" + encodeURIComponent(TOKEN));
   } catch (e) { ws = null; return; }
-  ws.onopen = () => { wsAt = Date.now(); };
   ws.onmessage = (ev) => {
     wsAt = Date.now();
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.t === "state") { try { paint(m.data); } catch (e) {} $("sub").classList.add("stream"); }
     else if (m.t === "ack") { const fn = acks.get(m.id); if (fn) fn(m.body || { ok: true }); }
+    else if (m.t === "term-out") { if (term) term.write(m.d || ""); }
+    else if (m.t === "term-ready") { if (term) $("term-reconnect").hidden = true; }
+    else if (m.t === "term-exit") {
+      if (term) { term.write("\r\n\x1b[2m-- sesión terminada --\x1b[0m\r\n"); $("term-reconnect").hidden = false; }
+    }
+  };
+  ws.onopen = () => {
+    wsAt = Date.now();
+    // Reconnect: if the terminal sheet is open, re-attach to the (persistent) PTY.
+    if (term && $("sheet-terminal").classList.contains("on")) requestAnimationFrame(termOpenSession);
   };
   ws.onclose = () => { $("sub").classList.remove("stream"); ws = null; };
   ws.onerror = () => { try { ws.close(); } catch (e) {} };
@@ -1445,7 +1999,9 @@ pinKeyboard();
 if (window.visualViewport) {
   visualViewport.addEventListener("resize", pinKeyboard);
   visualViewport.addEventListener("scroll", pinKeyboard);
+  visualViewport.addEventListener("resize", () => { if (term && $("sheet-terminal").classList.contains("on")) termFitDebounced(); });
 }
+window.addEventListener("orientationchange", () => { if (term && $("sheet-terminal").classList.contains("on")) setTimeout(termFit, 250); });
 tick();
 connectWs();
 // Only while the socket is down (unsupported, dropped, tunnel hiccup): poll as a safety net and reopen it.

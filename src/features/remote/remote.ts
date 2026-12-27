@@ -23,6 +23,8 @@ import { useEngines, usableEngine } from "../chat/engines";
 import type { Engine } from "../chat/effort";
 import { claudeModelOptions } from "../../components/chat/ModelPickers";
 import { useClaudeModels } from "../agents/claudeModels";
+import { useGodot } from "../godot/godotStore";
+import { fs as fsService, godot as godotService } from "../../services/workspace";
 
 /** The engine a chat really uses (its own, else the default, else the first connected). */
 const chatEngine = (thread: { engine?: Engine } | undefined) => usableEngine(thread?.engine, useSettings.getState().engine);
@@ -124,6 +126,67 @@ async function filesForSend(text: string, extra: string): Promise<{ text: string
   return { text: [text.trim(), ...notes].filter(Boolean).join("\n"), images };
 }
 
+/** The web export the desktop served lives under `.../web/<hash>/index.html`; the phone reuses that
+ *  same hash to load `/api/game/<hash>/…`. Pull it straight off the godotStore's webUrl so both sides
+ *  agree without reimplementing the Rust hash. */
+function gameHashFromUrl(url: string | undefined): string {
+  const m = /\/web\/([0-9a-f]+)\//.exec(url ?? "");
+  return m?.[1] ?? "";
+}
+
+/** Game panel: canExport means a project is open; status maps the desktop's "running" to the phone's
+ *  "ready". The phone loads the iframe only when status is "ready" and a hash is present. */
+function phoneGame(root: string) {
+  const g = useGodot.getState();
+  const canExport = !!root && g.gameRoot === root;
+  const status = g.status === "running" ? "ready" : g.status; // idle | exporting | ready | error
+  return {
+    status: canExport ? status : "idle",
+    hash: status === "ready" ? gameHashFromUrl(g.webUrl) : "",
+    error: g.status === "error" ? (g.message ?? "No se pudo exportar el juego.").slice(0, 300) : "",
+    canExport,
+  };
+}
+
+/** Settings panel: the subset of settings the phone shows and can change. */
+function phoneSettings() {
+  const s = useSettings.getState();
+  const themeOptions = [
+    { value: "system", label: "Automático (según el sistema)" },
+    ...THEMES.map((t) => ({ value: t.id, label: t.name })),
+  ];
+  const engineOptions = ENGINE_ORDER.map((e) => ({
+    value: e,
+    label: ENGINES[e].name,
+    ready: !!useEngines.getState().byEngine[e]?.ready,
+  }));
+  return {
+    theme: s.theme,
+    themeOptions,
+    systemDark: s.systemDark,
+    systemLight: s.systemLight,
+    autoLaunchGame: s.autoLaunchGame,
+    notifications: s.notifications,
+    godotPath: s.godotPath,
+    studioPath: s.studioPath,
+    commandTimeoutSec: s.commandTimeoutSec,
+    engine: s.engine,
+    engineOptions,
+  };
+}
+
+/** Projects panel: every scanned project, with the open one flagged. */
+function phoneProjects(root: string) {
+  return useLibrary.getState().items.slice(0, 200).map((p) => ({
+    path: p.path,
+    name: p.name,
+    icon: p.icon ?? "",
+    version: p.version ?? "",
+    branch: p.branch ?? "",
+    active: p.path === root,
+  }));
+}
+
 function snapshot(root: string) {
   const chats = useChats.getState();
   const settings = useSettings.getState();
@@ -154,6 +217,9 @@ function snapshot(root: string) {
     assets: assets.root === root ? phoneAssets(assets.items) : [],
     assetsLoading: !root || assets.loading || assets.root !== root,
     git: root ? phoneGit(useGit.getState().byPath[root]) : phoneGit(null),
+    game: phoneGame(root),
+    settings: phoneSettings(),
+    projects: phoneProjects(root),
     composer: {
       engine,
       engineLabel: engineName(engine),
@@ -323,6 +389,57 @@ async function act(job: Job, root: string): Promise<string> {
     if (job.kind === "git-pull") { const out = await gitService.pull(root); await refresh(); return JSON.stringify({ ok: true, out: (out || "Pull completado").slice(0, 300) }); }
     if (job.kind === "git-pullrebase") { const out = await gitService.pullRebase(root); await refresh(); return JSON.stringify({ ok: true, out: (out || "Pull completado").slice(0, 300) }); }
     throw new Error("Acción git desconocida");
+  }
+  if (job.kind === "open-project") {
+    const path = job.extra;
+    if (!path) throw new Error("Proyecto no válido");
+    if (!useLibrary.getState().items.some((p) => p.path === path)) throw new Error("Ese proyecto ya no existe");
+    useLibrary.getState().open(path);
+    return ok;
+  }
+  if (job.kind === "game-export") {
+    if (!root) throw new Error("Abre un proyecto en el ordenador");
+    const godot = useGodot.getState();
+    if (godot.gameRoot !== root) await godot.open(root);
+    if (useGodot.getState().mode !== "web") useGodot.getState().setMode("web");
+    else await useGodot.getState().exportWeb();
+    return ok;
+  }
+  if (job.kind === "godot-detect") {
+    const info = await godotService.detect(useSettings.getState().godotPath);
+    if (info.path) useSettings.getState().set("godotPath", info.path);
+    return JSON.stringify({ ok: true, path: info.path, version: info.version });
+  }
+  if (job.kind === "setting") {
+    const key = job.text as keyof ReturnType<typeof useSettings.getState>;
+    const value = job.extra;
+    const settings = useSettings.getState();
+    switch (key) {
+      case "theme": case "systemDark": case "systemLight": case "engine": case "godotPath": case "studioPath":
+        settings.set(key, value as never); break;
+      case "autoLaunchGame": case "notifications":
+        settings.set(key, value === "1" || value === "true"); break;
+      case "commandTimeoutSec": {
+        const n = Math.max(5, Math.min(600, parseInt(value, 10) || 60));
+        settings.set("commandTimeoutSec", n); break;
+      }
+      default: throw new Error("Ajuste desconocido");
+    }
+    return ok;
+  }
+  if (job.kind === "files-tree") {
+    if (!root) throw new Error("Abre un proyecto");
+    const rel = job.text.trim();
+    if (rel.startsWith("/") || rel.includes("..") || rel.includes("\\") || rel.includes("\0")) throw new Error("Ruta no válida");
+    const entries = await fsService.list({ game: root, studio: null }, rel);
+    return JSON.stringify({ ok: true, path: rel, entries: entries.map((e) => ({ name: e.name, path: e.path, dir: e.dir })) });
+  }
+  if (job.kind === "files-read") {
+    if (!root) throw new Error("Abre un proyecto");
+    const rel = job.extra.trim();
+    if (!rel || rel.startsWith("/") || rel.includes("..") || rel.includes("\\") || rel.includes("\0")) throw new Error("Ruta no válida");
+    const file = await fsService.read({ game: root, studio: null }, rel);
+    return JSON.stringify({ ok: true, text: file.text });
   }
   if (job.kind === "end") return ok;
   throw new Error("Acción desconocida");

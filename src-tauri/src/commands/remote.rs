@@ -16,6 +16,7 @@ const PAGE: &str = include_str!("../../resources/remote.html");
 const LOGO: &[u8] = include_bytes!("../../resources/logo.webp");
 const MAX_FILE: u64 = 8 * 1024 * 1024;
 const MAX_SERVE: u64 = 20 * 1024 * 1024;
+const GAME_MAX: u64 = 256 * 1024 * 1024;
 
 struct Job {
     id: u64,
@@ -42,6 +43,12 @@ struct Inner {
     changed: Condvar,
     /// Wakes the desktop as soon as the phone asks for something (no polling delay).
     app: Option<tauri::AppHandle>,
+    /// The phone's embedded terminal: one PTY, driven by whichever ws is latest.
+    pty: crate::terminal::PtyManager,
+    pty_id: Mutex<Option<u32>>,
+    /// The current ws writer channel the PTY output flows to, tagged with the claiming ws epoch
+    /// (last ws wins; on exit a ws clears this only if the tag is still its own).
+    term_tx: Mutex<Option<(u64, Sender<Vec<u8>>)>>,
 }
 
 impl Inner {
@@ -186,6 +193,12 @@ pub fn remote_start(app: tauri::AppHandle, state: tauri::State<Remote>) -> Resul
         reach: Mutex::new("pending".into()),
         version: Mutex::new(0),
         changed: Condvar::new(),
+        pty: {
+            use tauri::Manager;
+            app.state::<crate::terminal::PtyManager>().inner().clone()
+        },
+        pty_id: Mutex::new(None),
+        term_tx: Mutex::new(None),
         app: Some(app),
     });
     *state.inner.lock().unwrap() = Some(inner.clone());
@@ -232,6 +245,9 @@ pub fn remote_link(state: tauri::State<Remote>) -> Result<RemoteInfo, String> {
 pub fn remote_stop(state: tauri::State<Remote>) -> Result<(), String> {
     if let Some(inner) = state.inner.lock().unwrap().take() {
         inner.alive.store(false, Ordering::SeqCst);
+        if let Some(id) = inner.pty_id.lock().unwrap().take() {
+            let _ = inner.pty.kill(id); // kill_all on app exit reaps the rest
+        }
         inner.bump(); // live phones' event streams end
         let _ = TcpStream::connect(("127.0.0.1", inner.port));
     }
@@ -388,7 +404,7 @@ fn read_chunked(sock: &mut TcpStream, pending: &mut Vec<u8>) -> std::io::Result<
     Ok(out)
 }
 
-fn handle(mut sock: TcpStream, inner: &Inner) -> std::io::Result<()> {
+fn handle(mut sock: TcpStream, inner: &Arc<Inner>) -> std::io::Result<()> {
     let _ = sock.set_read_timeout(Some(Duration::from_secs(60)));
     let _ = sock.set_write_timeout(Some(Duration::from_secs(60)));
     let (head, body) = match read_request(&mut sock) {
@@ -434,6 +450,20 @@ fn handle(mut sock: TcpStream, inner: &Inner) -> std::io::Result<()> {
         }
         let page = PAGE.replace("{{TOKEN}}", &inner.token);
         respond(&mut sock, 200, "text/html; charset=utf-8", page.as_bytes());
+        return Ok(());
+    }
+    // The game export loads sub-resources (wasm/pck/js) relative and WITHOUT the token: index.html
+    // arrives with ?t= (authorized) and sets a cookie; serve_game accepts ?t= or that cookie. So it
+    // must run BEFORE the global token gate below.
+    if method == "GET" && path.starts_with("/api/game/") {
+        let cookie_ok = header(&headers, "cookie")
+            .map(|c| c.split(';').any(|p| p.trim().strip_prefix("lemon_game=").is_some_and(|v| token_ok(v, &inner.token))))
+            .unwrap_or(false);
+        if !token_ok(&tok, &inner.token) && !cookie_ok {
+            json_msg(&mut sock, 401, "Sesión no válida");
+            return Ok(());
+        }
+        serve_game(&mut sock, inner, path, token_ok(&tok, &inner.token));
         return Ok(());
     }
     if !token_ok(&tok, &inner.token) {
@@ -571,6 +601,67 @@ fn serve_file(sock: &mut TcpStream, inner: &Inner, target: &str) {
     };
     let ctype = mime(path.extension().and_then(|e| e.to_str()).unwrap_or(""));
     respond(sock, 200, ctype, &bytes);
+}
+
+/// Serves the Godot web export from app_cache_dir/web/<hash>/<rel>. Mirrors serve_file but WITHOUT
+/// the extension whitelist (must allow wasm/pck/js/worklet.js) and WITHOUT COOP/COEP (export is
+/// monohilo, no cross-origin isolation). `.wasm` MUST be application/wasm or instantiateStreaming
+/// black-screens. `is_index` means this response seeds the sub-resource cookie.
+fn serve_game(sock: &mut TcpStream, inner: &Inner, path: &str, has_token: bool) {
+    use tauri::Manager;
+    // /api/game/<hash>/<rel...>
+    let mut it = path.strip_prefix("/api/game/").unwrap_or("").splitn(2, '/');
+    let hash = it.next().unwrap_or("");
+    let rel = it.next().unwrap_or("");
+    if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
+        json_msg(sock, 404, "No encontrado");
+        return;
+    }
+    let Some(app) = inner.app.as_ref() else { json_msg(sock, 404, "No encontrado"); return; };
+    let Ok(cache) = app.path().app_cache_dir() else { json_msg(sock, 404, "No encontrado"); return; };
+    let base = cache.join("web").join(hash);
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+    // Resolve with canonicalize + starts_with(base) (same confinement as safe_file), no ext whitelist.
+    if rel.contains("..") || rel.starts_with('/') || rel.contains('\\') {
+        json_msg(sock, 404, "No encontrado");
+        return;
+    }
+    let (Ok(rootc), Ok(canon)) = (base.canonicalize(), base.join(rel).canonicalize()) else {
+        json_msg(sock, 404, "No se pudo abrir");
+        return;
+    };
+    if !canon.starts_with(&rootc) {
+        json_msg(sock, 404, "No se pudo abrir");
+        return;
+    }
+    let Ok(meta) = canon.metadata() else { json_msg(sock, 404, "No se pudo abrir"); return; };
+    if !meta.is_file() {
+        json_msg(sock, 404, "No se pudo abrir");
+        return;
+    }
+    if meta.len() > GAME_MAX {
+        json_msg(sock, 413, "Demasiado grande");
+        return;
+    }
+    let bytes = match std::fs::read(&canon) {
+        Ok(b) => b,
+        Err(_) => { json_msg(sock, 404, "No se pudo abrir"); return; }
+    };
+    let ctype = crate::protocol::mime(canon.extension().and_then(|e| e.to_str()).unwrap_or(""));
+    // Only the index.html first load carries ?t=; seed a cookie so relative sub-resources authorize.
+    let is_index = rel == "index.html" && has_token;
+    let extra = if is_index {
+        format!("Set-Cookie: lemon_game={}; Path=/api/game; SameSite=None; Secure\r\n", inner.token)
+    } else {
+        String::new()
+    };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n{extra}Connection: close\r\n\r\n",
+        bytes.len()
+    );
+    let _ = sock.write_all(head.as_bytes());
+    let _ = sock.write_all(&bytes);
+    let _ = sock.flush();
 }
 
 fn safe_file(root: &Path, rel: &str) -> Option<PathBuf> {
@@ -749,7 +840,7 @@ fn ws_enqueue(inner: &Inner, data: &[u8]) -> Option<(i64, u64, mpsc::Receiver<St
     Some((cid, sid, rx))
 }
 
-fn ws_session(sock: &mut TcpStream, inner: &Inner, headers: &str) {
+fn ws_session(sock: &mut TcpStream, inner: &Arc<Inner>, headers: &str) {
     let Some(key) = header(headers, "sec-websocket-key") else {
         json_msg(sock, 400, "WebSocket");
         return;
@@ -763,6 +854,10 @@ fn ws_session(sock: &mut TcpStream, inner: &Inner, headers: &str) {
     let _ = sock.set_read_timeout(None);
     let Ok(mut wsock) = sock.try_clone() else { return };
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    // Last ws wins: this session now owns the terminal output. The sink reads term_tx at emit time
+    // (via Arc<Inner>), so reconnecting re-points PTY output here transparently.
+    let term_epoch = inner.seq.fetch_add(1, Ordering::SeqCst);
+    *inner.term_tx.lock().unwrap() = Some((term_epoch, tx.clone()));
     let live = AtomicBool::new(true);
     std::thread::scope(|s| {
         // Writer owns the socket for output; every other thread sends frames through the channel.
@@ -800,6 +895,15 @@ fn ws_session(sock: &mut TcpStream, inner: &Inner, headers: &str) {
         loop {
             match ws_read(sock) {
                 Ok((0x1, data)) | Ok((0x0, data)) => {
+                    // Two disjoint shapes share /ws: terminal frames carry a 't' field, jobs carry
+                    // 'kind'. Peek: terminal is handled inline (out-of-band), jobs go to the pipe.
+                    if let Some(t) = serde_json::from_slice::<serde_json::Value>(&data)
+                        .ok()
+                        .and_then(|v| v.get("t").and_then(|x| x.as_str()).map(str::to_string))
+                    {
+                        term_handle(inner, &tx, &t, &data);
+                        continue;
+                    }
                     if let Some((cid, sid, rx)) = ws_enqueue(inner, &data) {
                         let body = rx.recv_timeout(Duration::from_secs(12)).ok();
                         inner.waiters.lock().unwrap().remove(&sid);
@@ -816,7 +920,86 @@ fn ws_session(sock: &mut TcpStream, inner: &Inner, headers: &str) {
         live.store(false, Ordering::SeqCst);
         inner.changed.notify_all(); // release the watcher's wait so the scope can join
         let _ = tx.send(Vec::new()); // stop the writer
+        // Hand the terminal back only if it's still ours (a newer ws may have claimed it).
+        {
+            let mut cur = inner.term_tx.lock().unwrap();
+            if cur.as_ref().is_some_and(|(e, _)| *e == term_epoch) {
+                *cur = None;
+            }
+        }
     });
+}
+
+/// Handle one terminal frame (t = term-open/term-in/term-resize/term-close) inline on the ws.
+/// `tx` is this session's writer channel; the PTY sink re-reads inner.term_tx at emit time so a
+/// reconnecting phone transparently re-points output.
+fn term_handle(inner: &Arc<Inner>, tx: &Sender<Vec<u8>>, t: &str, data: &[u8]) {
+    let v: serde_json::Value = serde_json::from_slice(data).unwrap_or(serde_json::json!({}));
+    match t {
+        "term-open" => {
+            // Reuse the running PTY if any; otherwise spawn one against the project root (HOME fallback).
+            if inner.pty_id.lock().unwrap().is_some() {
+                let id = inner.pty_id.lock().unwrap().unwrap();
+                let _ = tx.send(ws_frame(0x1, format!("{{\"t\":\"term-ready\",\"id\":{id}}}").as_bytes()));
+                return;
+            }
+            let cols = v.get("cols").and_then(|x| x.as_u64()).unwrap_or(80) as u16;
+            let rows = v.get("rows").and_then(|x| x.as_u64()).unwrap_or(24) as u16;
+            let root = inner.root.lock().unwrap().clone();
+            let opts = crate::terminal::SpawnOptions {
+                program: crate::terminal::default_shell(),
+                args: Vec::new(),
+                cwd: if root.is_empty() { None } else { Some(root) },
+                env: HashMap::new(),
+                cols,
+                rows,
+            };
+            // The sink clones the whole Inner so it reads the *current* term_tx at emit time.
+            let sink_inner = inner.clone();
+            let sink = move |ev: crate::terminal::PtyEvent| {
+                let frame = match ev {
+                    crate::terminal::PtyEvent::Output(s) => {
+                        ws_frame(0x1, serde_json::json!({ "t": "term-out", "d": s }).to_string().as_bytes())
+                    }
+                    crate::terminal::PtyEvent::Exit { code } => {
+                        ws_frame(0x1, serde_json::json!({ "t": "term-exit", "code": code }).to_string().as_bytes())
+                    }
+                };
+                if let Some((_, out)) = sink_inner.term_tx.lock().unwrap().as_ref() {
+                    let _ = out.send(frame);
+                }
+            };
+            match inner.pty.spawn_sink(opts, sink) {
+                Ok((id, _)) => {
+                    *inner.pty_id.lock().unwrap() = Some(id);
+                    let _ = tx.send(ws_frame(0x1, format!("{{\"t\":\"term-ready\",\"id\":{id}}}").as_bytes()));
+                }
+                Err(e) => {
+                    let msg = serde_json::json!({ "t": "term-exit", "code": serde_json::Value::Null, "error": e.to_string() });
+                    let _ = tx.send(ws_frame(0x1, msg.to_string().as_bytes()));
+                }
+            }
+        }
+        "term-in" => {
+            if let Some(id) = *inner.pty_id.lock().unwrap() {
+                let d: String = v.get("d").and_then(|x| x.as_str()).unwrap_or("").chars().take(8 * 1024).collect();
+                let _ = inner.pty.write(id, &d);
+            }
+        }
+        "term-resize" => {
+            if let Some(id) = *inner.pty_id.lock().unwrap() {
+                let cols = v.get("cols").and_then(|x| x.as_u64()).unwrap_or(80).max(1) as u16;
+                let rows = v.get("rows").and_then(|x| x.as_u64()).unwrap_or(24).max(1) as u16;
+                let _ = inner.pty.resize(id, cols, rows);
+            }
+        }
+        "term-close" => {
+            if let Some(id) = inner.pty_id.lock().unwrap().take() {
+                let _ = inner.pty.kill(id);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn attach_public(snapshot: &str, public: &str) -> String {
@@ -1109,6 +1292,9 @@ mod tunnel_tests {
             reach: Mutex::new("lan".into()),
             version: Mutex::new(0),
             changed: Condvar::new(),
+            pty: crate::terminal::PtyManager::default(),
+            pty_id: Mutex::new(None),
+            term_tx: Mutex::new(None),
             app: None,
         })
     }

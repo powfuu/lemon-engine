@@ -59,7 +59,18 @@ pub struct PtyManager {
 }
 
 impl PtyManager {
+    /// Thin wrapper: streams events to a Tauri channel. Desktop callers (terminal.rs, godot.rs).
     pub fn spawn(&self, opts: SpawnOptions, channel: Channel<PtyEvent>) -> Result<(u32, Option<u32>), PtyError> {
+        self.spawn_sink(opts, move |ev| {
+            let _ = channel.send(ev);
+        })
+    }
+
+    pub fn spawn_sink(
+        &self,
+        opts: SpawnOptions,
+        sink: impl Fn(PtyEvent) + Send + 'static,
+    ) -> Result<(u32, Option<u32>), PtyError> {
         let pair = native_pty_system()
             .openpty(PtySize { rows: opts.rows.max(1), cols: opts.cols.max(1), pixel_width: 0, pixel_height: 0 })
             .map_err(pty_err)?;
@@ -143,15 +154,15 @@ impl PtyManager {
                                 let _ = s.writer.write_all(b"\x1b[1;1R").and_then(|_| s.writer.flush());
                             }
                         }
-                        if !text.is_empty() && channel.send(PtyEvent::Output(text)).is_err() {
-                            break; // frontend went away
+                        if !text.is_empty() {
+                            sink(PtyEvent::Output(text));
                         }
                     }
                 }
             }
             let code = child.wait().ok().map(|s| s.exit_code());
             sessions.lock().unwrap().remove(&id);
-            let _ = channel.send(PtyEvent::Exit { code });
+            sink(PtyEvent::Exit { code });
         });
 
         Ok((id, pid))
