@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { persistOptions } from "../../stores/persist";
 import { useSettings } from "../../stores/settingsStore";
 import { isTauri, isWindows } from "../../lib/platform";
-import { ensureGodot } from "../installer/installer";
+import { ensureGodot, forgetGodot } from "../installer/installer";
 import { onProjectChange } from "../../services/projectChanges";
 import { invalidateImages } from "../studio/assets";
 import { useStudio } from "../studio/studio";
@@ -43,6 +43,8 @@ export interface GodotState {
   gameRoot: string | null;
   /** Script (project-relative .gd) running in the Tests tab instead of the game; null = the game. */
   testScript: string | null;
+  /** The running Godot is the test's own (not the game it replaced): only then the Tests tab shows it. */
+  testLive: boolean;
   log: string[];
   setMode: (m: GodotMode) => void;
   setHotReload: (on: boolean) => void;
@@ -77,10 +79,18 @@ let pendingNative: string | null = null;
 /** Where the native game is drawn right now (CSS px), or null. */
 export const gameBounds = () => lastBounds;
 
+/** Ready to launch into the panel. A test starts with the panel's size alone: the Tests tab keeps
+ *  Godot hidden until the test's own window is up, so waiting for "visible" there never ended. */
+const launchReady = (b: NativeBounds | null) =>
+  viewportReady(b) || (!!startScript && !!b && b.width >= 8 && b.height >= 8);
+
+/** A start waits for the panel to be laid out: the panel then checks its size often, not every second. */
+export const startPending = () => pendingNative !== null;
+
 /** Called by the panel on every bounds sync; used for (re)starts. */
 export const rememberBounds = (b: NativeBounds) => {
   lastBounds = b;
-  if (!pendingNative || !viewportReady(b) || pendingNative !== useGodot.getState().gameRoot) return;
+  if (!pendingNative || !launchReady(b) || pendingNative !== useGodot.getState().gameRoot) return;
   pendingNative = null;
   void useGodot.getState().runNative();
 };
@@ -114,6 +124,7 @@ export const useGodot = create<GodotState>()(
       webFile: {},
       gameRoot: null,
       testScript: null,
+      testLive: false,
       log: [],
       setMode: (requested) => {
         const mode = requested === "native" ? "integrated" : requested;
@@ -188,7 +199,7 @@ export const useGodot = create<GodotState>()(
         if (!gameRoot || !isTauri) return;
         startScript = `res://${rel.replace(/\\/g, "/").replace(/^\/+/, "")}`;
         // Embedded native runtime, in the panel (not the web export, not a separate window).
-        set({ testScript: rel, mode: isNativeMode(get().mode) ? get().mode : "integrated", detached: false });
+        set({ testScript: rel, testLive: false, mode: isNativeMode(get().mode) ? get().mode : "integrated", detached: false });
         pushLog([`# Ejecutando ${rel}`]);
         await get().runNative();
       },
@@ -208,7 +219,7 @@ export const useGodot = create<GodotState>()(
         // A detached window does not need the panel: it is a normal OS window.
         // A hot reload restart launches into a hidden panel (the last frame covers it): only its size matters.
         const sized = !!lastBounds && lastBounds.width >= 8 && lastBounds.height >= 8;
-        if (!detached && !viewportReady(lastBounds) && !(get().restoring && sized)) {
+        if (!detached && !launchReady(lastBounds) && !(get().restoring && sized)) {
           pendingNative = gameRoot;
           if (get().status === "idle" || get().status === "error") set({ status: "exporting", message: "Iniciando Godot…" });
           return;
@@ -219,13 +230,13 @@ export const useGodot = create<GodotState>()(
         // Play (no script queued) goes back to the game.
         const script = startScript;
         startScript = null;
-        if (!script && get().testScript) set({ testScript: null });
+        if (!script && get().testScript) set({ testScript: null, testLive: false });
         set({ status: "exporting", pendingChange: undefined, message: undefined, ptyId: undefined });
         const launchedAt = Date.now();
         try {
           const bin = await ensureGodot();
           if (stale()) return;
-          if (!get().detached && !viewportReady(lastBounds)) {
+          if (!get().detached && !viewportReady(lastBounds) && !(script && lastBounds && lastBounds.width >= 8 && lastBounds.height >= 8)) {
             pendingNative = gameRoot;
             startScript = script; // keep it for the deferred start
             return;
@@ -280,9 +291,10 @@ export const useGodot = create<GodotState>()(
           startScene = null;
           const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", scene, hidden: !!get().restoring, script, onEvent: ch });
           if (stale()) return;
-          if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id });
+          if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id, testLive: !!script });
         } catch (e) {
           if (run !== nativeRun) return;
+          forgetGodot(); // the remembered Godot may be gone: look it up again next time
           endRestoring();
           const msg = String(e);
           set((s) => ({ status: "error", message: msg, log: [...s.log, ...msg.split("\n")].slice(-500) }));

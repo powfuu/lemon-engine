@@ -253,7 +253,7 @@ function CenterDock() {
 function TestsBar({ root }: { root: string | null }) {
   const { testScript, status, stop, runNative } = useGodot(useShallow(({ testScript, status, stop, runNative }) => ({ testScript, status, stop, runNative })));
   const back = () => { void runNative(); useUi.getState().setActiveDoc("game"); };
-  const toList = () => { stop(); useGodot.setState({ testScript: null }); };
+  const toList = () => { stop(); useGodot.setState({ testScript: null, testLive: false }); };
   if (!testScript) return root ? <TestsList root={root} /> : <div className="p-6 text-[12.5px] text-faint">Abre un proyecto para ver sus pruebas.</div>;
   const running = status === "running" || status === "exporting";
   return (

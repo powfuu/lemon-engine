@@ -34,14 +34,24 @@ export const useDownloads = create<DownloadsState>()((set) => ({
 let running: Promise<string> | null = null;
 
 /** Godot path to use; installs the editor and export templates when missing (shared by every caller). */
+/** The Godot found last, for this session: detecting it again on every Play ran `godot --version`
+ *  (and `where` on Windows, a login shell on Mac) before each start. Cleared when a start fails. */
+let known: { configured: string; path: string } | null = null;
+export const forgetGodot = () => { known = null; };
+
 export function ensureGodot(): Promise<string> {
   if (!isTauri) return Promise.reject(new Error("Solo en la app de escritorio"));
+  const current = useSettings.getState().godotPath.trim();
+  if (known && known.configured === current) return Promise.resolve(known.path);
   return (running ??= (async () => {
     const configured = useSettings.getState().godotPath.trim();
     try {
       const g = await invoke<{ path: string; version: string }>("godot_detect", { configured });
       // Any Godot 4 with templates is fine. Forcing exactly 4.6.3 reinstalled on every Play.
-      if (g.version.startsWith("4.") && await templatesOk()) return g.path;
+      if (g.version.startsWith("4.") && await templatesOk()) {
+        known = { configured, path: g.path };
+        return g.path;
+      }
     } catch {
       /* missing: install below */
     }

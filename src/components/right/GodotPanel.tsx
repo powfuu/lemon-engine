@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { flushDetachedPatches, noteLiveResult, noteSetupPending, rememberBounds, setGameFrame, useGodot } from "../../features/godot/godotStore";
+import { flushDetachedPatches, noteLiveResult, noteSetupPending, rememberBounds, setGameFrame, startPending, useGodot } from "../../features/godot/godotStore";
 import { RESOLUTIONS, command, fitRect, type Size } from "../../features/godot/viewport";
 import { fs } from "../../services/workspace";
 import { toast } from "../../stores/toastStore";
@@ -63,6 +63,12 @@ function useBoxSize(ref: React.RefObject<HTMLDivElement | null>): Size {
 }
 
 const tbtn = "grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
+
+/** The Tests tab shows Godot only while a test runs there (never the game behind it). */
+const testOnScreen = () => {
+  const g = useGodot.getState();
+  return !!g.testScript && g.testLive && g.status === "running";
+};
 
 export function GodotPanel({ root }: { root: string | null }) {
   const g = useGodot(useShallow(({ log: _log, ...state }) => state));
@@ -292,7 +298,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
         // The webview's real CSS→physical ratio, so Windows places the game exactly on this rect.
         dpr: window.devicePixelRatio || 1,
         // Hidden while a hot reload restart restores the game: the last frame stays on screen.
-        visible: !dragging && !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" || activeDoc === "tests" ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
+        visible: !dragging && !minimized && !useGodot.getState().restoring && nativeVisible({ hidden: document.hidden, tab: activeDoc === "game" || (activeDoc === "tests" && testOnScreen()) ? "juego" : activeDoc, panelOpen: !settingsOpen && !covered, mode: "native" }) && r.width > 1 && r.height > 1,
         top: true,
         holes,
       };
@@ -346,7 +352,7 @@ function useNativeBounds(ref: React.RefObject<HTMLDivElement | null>, enabled: b
     // its boot frame never shows over the editor.
     const fast = window.setInterval(() => {
       const g = useGodot.getState();
-      if (g.restoring || g.status === "exporting") { last = ""; schedule(); }
+      if (g.restoring || g.status === "exporting" || startPending()) { last = ""; schedule(); }
     }, 100);
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("resize", schedule);
