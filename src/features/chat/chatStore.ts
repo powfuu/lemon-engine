@@ -1,4 +1,5 @@
 import { effortOptions, type Engine, type RunChoice } from "./effort";
+import { ensureGodot } from "../installer/installer";
 import { engineHandoff, engineModel, isClaude } from "./engine";
 import { usableEngine } from "./engines";
 import { useCodexStatus } from "./codexStatus";
@@ -228,7 +229,7 @@ export const useChats = create<ChatState>()(
         const model = choice.model || null;
         let failed = false;
         const exit = await codex.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null, godot: await ensureGodot().catch(() => null) },
           (line) => {
             for (const op of codexOps(line, roots.game!)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, codexSession: op.id }));
@@ -276,7 +277,7 @@ export const useChats = create<ChatState>()(
         const parse = claudeParser(roots.game);
         let failed = false;
         const exit = await claude.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi" },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi", godot: await ensureGodot().catch(() => null) },
           (line) => {
             for (const op of parse(line)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, claudeSession: op.id }));

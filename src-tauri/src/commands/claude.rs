@@ -192,6 +192,9 @@ pub struct ClaudeRunArgs {
     /// Bill an Anthropic API key (from the keyring) instead of the signed-in Claude account.
     #[serde(default)]
     pub api_key: bool,
+    /// The studio's Godot executable: exported as $GODOT (and its folder on PATH) for the agent.
+    #[serde(default)]
+    pub godot: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -201,11 +204,11 @@ pub struct ClaudeExit {
     pub stderr: String,
 }
 
-/// Arguments for one streamed, non-interactive Claude Code turn, like Codex's:
-/// edits inside the project are accepted without asking and it may run commands; the prompt
-/// itself goes on stdin. Extra readable folders: the studio repo and attached images.
+/// Arguments for one streamed, non-interactive Claude Code turn, like Codex's: full access, it
+/// never asks (run Godot, tests, installs, any folder); the prompt itself goes on stdin.
+/// Extra folders: the studio repo and attached images.
 pub fn build_args(a: &ClaudeRunArgs, image_dir: Option<&Path>) -> Vec<String> {
-    let mut v: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]
+    let mut v: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"]
         .map(String::from)
         .to_vec();
     // Web access, like the ChatGPT desktop app: let the agent search the web and read any link the
@@ -244,6 +247,7 @@ pub fn run_claude(bin: &Path, runs: &ClaudeRuns, args: &ClaudeRunArgs, sink: &dy
         prompt.push_str("</imagenes_adjuntas>");
     }
     let mut cmd = crate::process::command(bin);
+    super::codex::with_godot(&mut cmd, args.godot.as_deref());
     if args.api_key {
         let key = super::secrets::secret_get("anthropic")
             .ok_or("Falta la API key de Anthropic (Ajustes → Cuentas)")?;
@@ -368,6 +372,7 @@ mod real_run {
             effort: Some("low".into()),
             session: None,
             api_key: false,
+            godot: None,
         };
         let exit = run_claude(&bin, &runs, &args, &|l| lines.lock().unwrap().push(l)).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);

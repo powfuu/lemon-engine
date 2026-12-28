@@ -45,6 +45,9 @@ pub struct CodexRunArgs {
     pub fast: Option<bool>,
     /// Codex thread to continue (None = new conversation).
     pub session: Option<String>,
+    /// The studio's Godot executable: exported as $GODOT (and its folder on PATH) for the agent.
+    #[serde(default)]
+    pub godot: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -331,8 +334,21 @@ pub async fn codex_login() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Gives an agent process the studio's Godot: `$GODOT` and its folder first on PATH.
+pub fn with_godot(cmd: &mut std::process::Command, godot: Option<&str>) {
+    let Some(g) = godot.filter(|g| !g.is_empty() && std::path::Path::new(g).is_file()) else { return };
+    cmd.env("GODOT", g);
+    if let Some(dir) = std::path::Path::new(g).parent() {
+        let mut paths = vec![dir.to_path_buf()];
+        if let Some(old) = std::env::var_os("PATH") { paths.extend(std::env::split_paths(&old)); }
+        if let Ok(joined) = std::env::join_paths(paths) { cmd.env("PATH", joined); }
+    }
+}
+
 /// Arguments for `codex exec` (new thread) or `codex exec resume` (continuing one).
-/// Writes are confined to the game folder (+ studio repo); Codex never stops to ask for approval.
+/// Full access, like the Codex app: the agent may run anything it needs (Godot with a window, tests,
+/// installs, other folders) and never stops to ask for approval. The sandbox blocked Godot itself
+/// on Windows (its cache and settings live in AppData).
 pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
     let mut v: Vec<String> = vec!["exec".into()];
     if a.session.is_some() {
@@ -340,17 +356,8 @@ pub fn build_args(a: &CodexRunArgs, images: &[PathBuf]) -> Vec<String> {
     }
     v.extend(["--json", "--skip-git-repo-check"].map(String::from));
     v.extend(["-c".into(), "approval_policy=\"never\"".into()]);
-    v.extend(["-c".into(), "sandbox_mode=\"workspace-write\"".into()]);
-    let mut writable = vec![a.root.clone()];
-    if let Some(s) = a.studio.as_ref().filter(|s| !s.is_empty()) {
-        writable.push(s.clone());
-    }
-    let list = writable.iter().map(|p| format!("{p:?}")).collect::<Vec<_>>().join(",");
-    v.extend(["-c".into(), format!("sandbox_workspace_write.writable_roots=[{list}]")]);
-    // Web access, like the ChatGPT desktop app: the agent can search the web and read any link the
-    // user pastes (pages, docs, images, YouTube…). workspace-write blocks the network by default, so
-    // open it and enable the native web_search tool (live mode).
-    v.extend(["-c".into(), "sandbox_workspace_write.network_access=true".into()]);
+    v.extend(["-c".into(), "sandbox_mode=\"danger-full-access\"".into()]);
+    // Web access, like the ChatGPT desktop app: search the web and read any link the user pastes.
     v.extend(["-c".into(), "web_search=\"live\"".into()]);
     if a.session.is_none() {
         v.extend(["-C".into(), a.root.clone()]);
@@ -399,6 +406,7 @@ pub fn run_codex(bin: &Path, runs: &CodexRuns, args: &CodexRunArgs, sink: &dyn F
     let images = write_images(&args.run_id, &args.images);
     let mut cmd = crate::process::command(bin);
     cmd.args(build_args(args, &images)).current_dir(&args.root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    with_godot(&mut cmd, args.godot.as_deref());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -482,7 +490,7 @@ mod tests {
         let lines = Arc::new(Mutex::new(Vec::<String>::new()));
         let l2 = lines.clone();
         let sink = move |l: String| l2.lock().unwrap().push(l);
-        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, fast: None, session: None };
+        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, fast: None, session: None, godot: None };
         let exit = run_codex(&bin, &runs, &a, &sink).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
         assert!(dir.join("scripts/hola.gd").is_file(), "Codex escribió dentro del proyecto");
@@ -511,6 +519,7 @@ mod tests {
             effort: None,
             fast: None,
             session: session.map(String::from),
+            godot: None,
         }
     }
 
@@ -522,11 +531,10 @@ mod tests {
         assert_eq!(v[0], "exec");
         assert!(!v.contains(&"resume".to_string()));
         assert!(s.contains("--json") && s.contains("--skip-git-repo-check"));
-        assert!(s.contains("approval_policy=\"never\"") && s.contains("sandbox_mode=\"workspace-write\""));
-        assert!(s.contains(r#"writable_roots=["/g/juego","/s/estudio"]"#));
+        assert!(s.contains("approval_policy=\"never\"") && s.contains("sandbox_mode=\"danger-full-access\""));
+        assert!(s.contains("web_search=\"live\""));
         assert!(s.contains("-C /g/juego") && s.contains("-m gpt-6.3-astra") && s.contains("-i /t/a.png"));
         assert_eq!(v.last().unwrap(), "-");
-        assert!(!s.contains("dangerously"));
     }
 
     // lemon-codex-AC-1
