@@ -32,6 +32,8 @@ import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
 import { sessionsOf, sessionsPrompt } from "./sessions";
 import { DEFAULT_CONFIG, activeCustom, renderRules, styleFilePath, type AgentConfig } from "../agentConfig/config";
+import { knowledgeBlock } from "../knowledge/knowledge";
+import { loadKnowledge } from "../knowledge/io";
 import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
 
@@ -116,6 +118,8 @@ export interface ChatThread {
   /** What this session is in charge of (told to it and to its sibling sessions). */
   focus?: string;
   createdAt?: number;
+  /** Background work (Motor Drive AI waves, Intelligent Plus studies): kept out of the chat lists. */
+  worker?: boolean;
 }
 
 export interface Draft { text: string; images: string[] }
@@ -133,7 +137,7 @@ interface ChatState {
   /** Removes a queued message; with `toDraft` it goes back to the composer to edit. */
   unqueue: (threadId: string, id: string, toDraft?: boolean) => void;
   runIds: Record<string, string | null>;
-  newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string }) => string;
+  newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string; worker?: boolean }) => string;
   setFocus: (threadId: string, focus: string) => void;
   setEffort: (id: string, key: string, value: string) => void;
   setAgent: (threadId: string, agentId: string) => void;
@@ -149,10 +153,10 @@ interface ChatState {
 }
 
 /** Non-reactive per-thread runtime: stop flag and file versions read by the agent. */
-const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; style: string[] }>();
+const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; style: string[]; knowledge: string }>();
 const rt = (id: string) => {
   let r = runtime.get(id);
-  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, style: [] }));
+  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, style: [], knowledge: "" }));
   return r;
 };
 
@@ -217,7 +221,7 @@ export const useChats = create<ChatState>()(
         const th = () => get().threads[threadId]!;
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
-        const rules = [renderRules(rt(threadId).cfg), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
+        const rules = [renderRules(rt(threadId).cfg), rt(threadId).knowledge, sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
         let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
         if (!th().codexSession) {
           // First turn: give Codex the same project context the API assistant gets.
@@ -274,7 +278,7 @@ export const useChats = create<ChatState>()(
         const th = () => get().threads[threadId]!;
         const roots = rootsOf(th().projectId);
         if (!roots.game) throw new Error("Abre un proyecto para usar el asistente");
-        const rules = [renderRules(rt(threadId).cfg), sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
+        const rules = [renderRules(rt(threadId).cfg), rt(threadId).knowledge, sessionsPrompt(th(), sessionsOf(get().threads, th()))].filter(Boolean).join("\n\n");
         let prompt = `<reglas_del_proyecto>\n${rules}\n</reglas_del_proyecto>\n\n${text}`;
         if (!th().claudeSession) {
           // First turn: the same project context the other engines get.
@@ -331,7 +335,7 @@ export const useChats = create<ChatState>()(
         const roots = rootsOf(th().projectId);
         const path = th().projectId;
         const game = path ? await currentGame(path).catch(() => null) : null;
-        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg)}\n\n${sessionsPrompt(th(), sessionsOf(get().threads, th()))}`;
+        const instructions = `${await buildInstructions(agent, roots, game?.slug, { gameName: projectName(path), gameSlug: game?.slug, studio: !!roots.studio })}\n\n${renderRules(r.cfg)}\n\n${r.knowledge ? `${r.knowledge}\n\n` : ""}${sessionsPrompt(th(), sessionsOf(get().threads, th()))}`;
         const ctxBase = {
           style: r.style,
           threadId, turnId, roots, versions: r.versions, timeoutSec: settings.commandTimeoutSec,
@@ -432,7 +436,7 @@ export const useChats = create<ChatState>()(
         newThread: (projectId, agentId, opts) => {
           const id = uid();
           const now = Date.now();
-          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: opts?.title ?? "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: now, createdAt: now, group: opts?.group ?? id } } }));
+          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: opts?.title ?? "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: now, createdAt: now, group: opts?.group ?? id, ...(opts?.worker ? { worker: true } : {}) } } }));
           return id;
         },
         setFocus: (id, focus) => patchThread(id, (t) => ({ ...t, focus })),
@@ -490,6 +494,8 @@ export const useChats = create<ChatState>()(
           // The personal library's (latest) version of a rule set wins over the project's snapshot.
           const lib = useRuleLibrary.getState().rules;
           r.cfg = { ...loaded, custom: [...activeCustom(lib, loaded.presets), ...(loaded.custom ?? []).filter((c) => !lib.some((l) => l.id === c.id))] };
+          // Intelligent Plus: what the team's references taught, for every turn (chat and workers).
+          r.knowledge = roots.game ? knowledgeBlock(await loadKnowledge(roots.game).catch(() => [])) : "";
           const snap = await snapshots(roots);
           patchTurn(threadId, turnId, { checkpoints: snap.out });
           if (snap.failed) addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: "Sin git: no se podrá deshacer" });
@@ -527,7 +533,7 @@ export const useChats = create<ChatState>()(
           releaseAll(threadId);
           patchThread(threadId, (x) => ({ ...x, busy: false }));
           patchTurn(threadId, turnId, { status, endedAt: Date.now(), checkpoints: closed, files });
-          void notify("El asistente ha terminado", files ? `${files} archivos cambiados en ${projectName(get().threads[threadId]?.projectId ?? null)}` : projectName(get().threads[threadId]?.projectId ?? null));
+          if (!get().threads[threadId]?.worker) void notify("El asistente ha terminado", files ? `${files} archivos cambiados en ${projectName(get().threads[threadId]?.projectId ?? null)}` : projectName(get().threads[threadId]?.projectId ?? null));
           set((s) => ({ runIds: { ...s.runIds, [threadId]: null } }));
           // Next queued message, unless the user stopped this turn (then the queue waits for them).
           const next = status !== "stopped" ? get().queues[threadId]?.[0] : undefined;

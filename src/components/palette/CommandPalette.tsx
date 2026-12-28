@@ -132,7 +132,7 @@ export function CommandPalette() {
         run: () => { close(); ui.openDoc({ kind: "file", path: f }); },
       })));
     if (project && want("chat"))
-      out.push(...rank(Object.values(useChats.getState().threads).filter((t) => t.projectId === project), term, (t) => t.title, scope === "chat" ? 40 : 4).map((t): Item => ({
+      out.push(...rank(Object.values(useChats.getState().threads).filter((t) => t.projectId === project && !t.worker), term, (t) => t.title, scope === "chat" ? 40 : 4).map((t): Item => ({
         id: `c:${t.id}`, group: "Conversaciones", icon: <MessageSquare size={14} />, label: t.title, hint: t.busy ? "trabajando" : undefined,
         run: () => { close(); ui.setThread(project, t.id); },
       })));

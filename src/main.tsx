@@ -1,3 +1,4 @@
+import { useDrive } from "./features/drive/drive";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
@@ -23,7 +24,7 @@ const minimumStartup = new Promise<void>((resolve) => window.setTimeout(resolve,
 
 showStartupStatus("Cargando tus preferencias…");
 // Load persisted state before the first render so the UI never flashes defaults.
-await Promise.allSettled([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary].map((s) => s.persist.rehydrate()));
+await Promise.allSettled([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary, useDrive].map((s) => s.persist.rehydrate()));
 initTheme();
 // Discord: reconnect silently with the token saved in the keyring (never read by the UI).
 void import("./services/secrets").then(({ secretPresent }) =>

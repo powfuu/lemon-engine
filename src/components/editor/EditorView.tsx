@@ -7,7 +7,9 @@ import { useShallow } from "zustand/react/shallow";
 import { internal, projectFile, startDrag } from "../../features/studio/transfers";
 import { FileActions } from "../studio/DeleteFile";
 import { ProjectTerminal } from "./ProjectTerminal";
-import { Check, FlaskConical } from "lucide-react";
+import { Brain, Check, FlaskConical, Workflow } from "lucide-react";
+import { DriveView } from "../drive/DriveView";
+import { KnowledgeView } from "../knowledge/KnowledgeView";
 import { Images, BookOpen, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
@@ -112,6 +114,8 @@ function Toolbar({ path }: { path: string }) {
           { icon: <Zap size={14} />, label: "Hot reload", active: g.hotReload, onSelect: () => g.setHotReload(!g.hotReload) },
           { icon: <ExternalLink size={14} />, label: "Ventana aparte", active: g.detached, disabled: !isTauri, onSelect: () => g.setDetached(!g.detached) },
           { icon: <Smartphone size={14} />, label: "Control desde el móvil", active: remoteOn, onSelect: () => useRemote.getState().open() },
+          { icon: <Workflow size={14} />, label: "Motor Drive AI", onSelect: () => useUi.getState().openDoc({ kind: "drive" }) },
+          { icon: <Brain size={14} />, label: "Intelligent Plus", onSelect: () => useUi.getState().openDoc({ kind: "knowledge" }) },
           { icon: <ShieldCheck size={14} />, label: "Agente del proyecto", onSelect: () => useUi.setState({ agentConfigOpen: true }) },
           { icon: <LibraryBig size={14} />, label: "Volver a la biblioteca", onSelect: () => useLibrary.getState().close() },
           { icon: <Settings size={14} />, label: "Ajustes", hint: `${modKey},`, onSelect: () => useUi.getState().setSettingsOpen(true) },
@@ -218,7 +222,7 @@ function CenterDock() {
   const doc = docs.find((d) => docKey(d) === activeDoc) ?? docs[0]!;
   const testScript = useGodot((s) => s.testScript);
   const testStatus = useGodot((s) => s.status);
-  const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "tests" ? "Tests" : d.kind === "assets" ? "Assets" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
+  const label = (d: CenterDoc) => (d.kind === "game" ? "Juego" : d.kind === "tests" ? "Tests" : d.kind === "assets" ? "Assets" : d.kind === "drive" ? "Motor Drive AI" : d.kind === "knowledge" ? "Intelligent Plus" : d.kind === "file" ? d.path.split("/").pop()! : `${SECTION_LABEL[d.id]} · ${SCOPE_LABEL[d.scope]}`);
   return (
     <section className="panel flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="panel-header no-scrollbar flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-1.5">
@@ -228,7 +232,7 @@ function CenterDock() {
             <div key={k} {...(d.kind === "assets" && path ? discordTarget(path) : {})} className={cn("group relative flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[12px] transition-colors", k === activeDoc ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface hover:text-fg-2")}>
               {k === activeDoc && <span className="absolute inset-x-2.5 -bottom-[5px] h-px bg-accent shadow-[0_0_8px_var(--color-accent)]" />}
               <button onClick={() => setActiveDoc(k)} className="flex items-center gap-1.5">
-                {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "tests" ? <FlaskConical size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}
+                {d.kind === "game" ? <Gamepad2 size={13} /> : d.kind === "tests" ? <FlaskConical size={13} /> : d.kind === "assets" ? <Images size={13} /> : d.kind === "drive" ? <Workflow size={13} /> : d.kind === "knowledge" ? <Brain size={13} /> : d.kind === "file" ? <File size={13} /> : <BookOpen size={13} />}
                 {label(d)}
               </button>
               {d.kind !== "game" && d.kind !== "tests" ? (
@@ -243,7 +247,7 @@ function CenterDock() {
         {/* Tests show the same embedded runtime, under a bar naming the script that runs. */}
         <div className={cn("absolute inset-x-0 bottom-0", doc.kind === "tests" ? "top-8" : "top-0", (!(doc.kind === "game" || (doc.kind === "tests" && testScript && (testStatus === "running" || testStatus === "exporting"))) || detached) && "invisible pointer-events-none")}><GodotPanel root={path} /></div>
         {doc.kind === "tests" ? <TestsBar root={path} /> : null}
-        {doc.kind === "game" && detached && path ? <DetachedFill path={path} /> : doc.kind === "game" || doc.kind === "tests" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div data-resize-hold className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
+        {doc.kind === "game" && detached && path ? <DetachedFill path={path} /> : doc.kind === "game" || doc.kind === "tests" ? null : doc.kind === "assets" ? (path && <AssetBrowser root={path} />) : doc.kind === "drive" ? (path && <DriveView root={path} />) : doc.kind === "knowledge" ? (path && <KnowledgeView root={path} />) : doc.kind === "file" ? (path && <FileViewer key={doc.path} root={path} file={doc.path} />) : <div data-resize-hold className="absolute inset-0 overflow-auto"><SectionView key={docKey(doc)} scope={doc.scope} id={doc.id} /></div>}
       </div>
     </section>
   );

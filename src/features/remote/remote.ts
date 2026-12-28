@@ -191,7 +191,7 @@ function snapshot(root: string) {
   const chats = useChats.getState();
   const settings = useSettings.getState();
   const active = root ? useUi.getState().activeThread[root] : undefined;
-  const view = phoneThread(Object.values(chats.threads), root, active);
+  const view = phoneThread(Object.values(chats.threads).filter((t) => !t.worker), root, active);
   const thread = view.threadId ? chats.threads[view.threadId] : undefined;
   const assets = useAssets.getState();
   const status = useCodexStatus.getState().status;

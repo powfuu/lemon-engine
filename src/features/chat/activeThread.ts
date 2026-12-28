@@ -8,8 +8,8 @@ export function ensureThread(project = useLibrary.getState().current): string | 
   const ui = useUi.getState();
   const chats = useChats.getState();
   const id = ui.activeThread[project];
-  if (id && chats.threads[id]) return id;
-  const latest = Object.values(chats.threads).filter((t) => t.projectId === project).at(-1);
+  if (id && chats.threads[id] && !chats.threads[id]!.worker) return id;
+  const latest = Object.values(chats.threads).filter((t) => t.projectId === project && !t.worker).at(-1);
   const next = latest?.id ?? chats.newThread(project, "general");
   ui.setThread(project, next);
   return next;

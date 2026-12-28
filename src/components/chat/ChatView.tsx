@@ -228,6 +228,11 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 }
 
 /** Assistant markdown with fenced code blocks. */
+/** Chat-style rich text (markdown, clickable project files, images) for other screens. */
+export function RichText({ text, root }: { text: string; root: string }) {
+  return <ChatRoot.Provider value={root}><Rich text={text} /></ChatRoot.Provider>;
+}
+
 function Rich({ text }: { text: string }) {
   const parts = text.split(/```([\w-]*)\n?([\s\S]*?)(?:```|$)/g);
   const out = [];
@@ -347,7 +352,8 @@ function Thinking({ since, step, label, onStop }: { since: number; step: number;
   );
 }
 
-export function ChatView({ id }: { id: ID }) {
+/** `readOnly`: the log of a background worker (no composer, no welcome). */
+export function ChatView({ id, readOnly }: { id: ID; readOnly?: boolean }) {
   const thread = useChats((s) => s.threads[id]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -398,7 +404,7 @@ export function ChatView({ id }: { id: ID }) {
       >
         <InitialIds.Provider value={initialIds}>
         <div className="mx-auto flex max-w-3xl flex-col gap-3.5">
-          {thread.messages.length === 0 && (
+          {thread.messages.length === 0 && !readOnly && (
             <div className="flex flex-col items-center gap-5 px-2 pt-12 text-center">
               <div className="grid h-11 w-11 place-items-center rounded-lg bg-surface">
                 <Gamepad2 size={20} className="text-fg-2" />
@@ -432,9 +438,11 @@ export function ChatView({ id }: { id: ID }) {
         </div>
         </InitialIds.Provider>
       </div>
-      <div className="w-full">
-        <Composer threadId={id} />
-      </div>
+      {!readOnly && (
+        <div className="w-full">
+          <Composer threadId={id} />
+        </div>
+      )}
     </div>
   );
 }

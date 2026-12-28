@@ -27,7 +27,7 @@ function Conversations({ path, active, onPick }: { path: string; active?: string
   const list = useMemo(
     () =>
       Object.values(threads)
-        .filter((t) => t.projectId === path && t.title.toLowerCase().includes(q.toLowerCase()))
+        .filter((t) => t.projectId === path && !t.worker && t.title.toLowerCase().includes(q.toLowerCase()))
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
     [threads, path, q],
   );
@@ -90,7 +90,7 @@ export function AssistantDock({ path }: { path: string }) {
   const id = useUi((s) => s.activeThread[path]);
   const thread = useChats((s) => (id ? s.threads[id]?.title : undefined));
   const busy = useChats((s) => (id ? !!s.threads[id]?.busy : false));
-  const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path).length);
+  const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path && !t.worker).length);
   const [history, setHistory] = useState(false);
   useEffect(() => { if (thread === undefined) ensureThread(path); }, [thread, path]);
 
