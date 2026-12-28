@@ -79,16 +79,28 @@ pub struct Mp4Encoder {
     pps: Option<Vec<u8>>,
     last: Option<openh264::formats::YUVBuffer>,
     samples: Vec<(Vec<u8>, bool)>,
+    /// High-quality tuning still to apply (after the encoder's lazy init on the first frame).
+    tune: Option<u32>,
 }
 
 impl Mp4Encoder {
     pub fn new(w: u16, h: u16, fps: u32) -> Result<Self, String> {
+        Self::with_quality(w, h, fps, false)
+    }
+
+    /// `hq`: offline encode (agent results): non-real-time tuning and a high bitrate, so line art
+    /// and small detail stay sharp. Live recording keeps the lighter real-time settings.
+    pub fn with_quality(w: u16, h: u16, fps: u32, hq: bool) -> Result<Self, String> {
         use openh264::encoder::{Encoder, EncoderConfig};
         let (ew, eh) = (w as usize & !1, h as usize & !1); // 4:2:0 needs even sizes
-        let bitrate = ((ew * eh) as f64 * fps as f64 * 0.18).clamp(1.5e6, 8e6) as u32; // ≈5 Mbps at 720p30
-        let cfg = EncoderConfig::new().set_bitrate_bps(bitrate).max_frame_rate(fps as f32).enable_skip_frame(false).set_multiple_thread_idc(2);
+        let bitrate = if hq {
+            ((ew * eh) as f64 * fps as f64 * 0.4).clamp(6e6, 30e6) as u32 // ≈25 Mbps at 1080p30
+        } else {
+            ((ew * eh) as f64 * fps as f64 * 0.18).clamp(1.5e6, 8e6) as u32 // ≈5 Mbps at 720p30
+        };
+        let cfg = EncoderConfig::new().set_bitrate_bps(bitrate).max_frame_rate(fps as f32).enable_skip_frame(false).set_multiple_thread_idc(if hq { 4 } else { 2 });
         let enc = Encoder::with_api_config(openh264::OpenH264API::from_source(), cfg).map_err(|e| e.to_string())?;
-        Ok(Self { enc, w, h, ew, eh, sps: None, pps: None, last: None, samples: Vec::new() })
+        Ok(Self { enc, w, h, ew, eh, sps: None, pps: None, last: None, samples: Vec::new(), tune: hq.then_some(bitrate) })
     }
 
     /// Encodes one RGBA frame; frames of another size are ignored.
@@ -104,8 +116,41 @@ impl Mp4Encoder {
         self.emit()
     }
 
+    /// OpenH264's defaults (QP up to 42) smear line art at any bitrate. The real lever is the QP
+    /// range: cap it so every frame keeps detail. Applied through the raw parameters once the
+    /// encoder exists; the frame used to initialise it is dropped and the stream restarts on an IDR.
+    fn apply_tune(&mut self, bitrate: u32) -> Result<(), String> {
+        use openh264_sys2::{SEncParamExt, ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, HIGH_COMPLEXITY, RC_QUALITY_MODE};
+        let yuv = self.last.as_ref().ok_or("Sin imagen")?;
+        self.enc.encode(yuv).map_err(|e| e.to_string())?; // lazy init; output discarded
+        unsafe {
+            let api = self.enc.raw_api();
+            let mut p = SEncParamExt::default();
+            let g = api.get_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, std::ptr::addr_of_mut!(p).cast());
+            if g != 0 {
+                return Ok(()); // keep defaults rather than fail the video
+            }
+            p.iRCMode = RC_QUALITY_MODE;
+            p.iComplexityMode = HIGH_COMPLEXITY;
+            p.iMinQp = 10;
+            p.iMaxQp = 20;
+            p.iTargetBitrate = bitrate as i32;
+            p.iMaxBitrate = (bitrate as i32).saturating_mul(2);
+            p.sSpatialLayers[0].iSpatialBitrate = bitrate as i32;
+            p.sSpatialLayers[0].iMaxSpatialBitrate = (bitrate as i32).saturating_mul(2);
+            let _ = api.set_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, std::ptr::addr_of_mut!(p).cast());
+            api.force_intra_frame(true);
+        }
+        self.sps = None;
+        self.pps = None;
+        Ok(())
+    }
+
     fn emit(&mut self) -> Result<(), String> {
         use openh264::encoder::FrameType;
+        if let Some(b) = self.tune.take() {
+            self.apply_tune(b)?;
+        }
         let bs = self.enc.encode(self.last.as_ref().ok_or("Sin imagen")?).map_err(|e| e.to_string())?;
         let key = matches!(bs.frame_type(), FrameType::IDR | FrameType::I);
         let mut sample = Vec::new();
@@ -179,13 +224,50 @@ impl Mp4Encoder {
 /// Encodes a list of frame files as an MP4.
 pub fn encode_mp4(frames: &[PathBuf], fps: u32, out: &Path) -> Result<usize, String> {
     let (w, h, _) = frames.iter().find_map(|p| read_rgba(p).ok()).ok_or("No se grabó ningún fotograma")?;
-    let mut e = Mp4Encoder::new(w, h, fps)?;
+    // Godot captures at the screen's DPI (e.g. 2352×1323): scale to at most 1920 wide, which every
+    // player decodes, with an area filter so lines stay crisp instead of aliasing.
+    let (tw, th) = fit_1080(w, h);
+    let mut e = Mp4Encoder::with_quality(tw, th, fps, true)?;
     for p in frames {
         if let Ok((fw, fh, px)) = read_rgba(p) {
-            e.push(fw, fh, px)?;
+            if (fw, fh) != (w, h) { continue; }
+            let px = if (tw, th) == (w, h) { px } else { downscale(&px, w as usize, h as usize, tw as usize, th as usize) };
+            e.push(tw, th, px)?;
         }
     }
     e.finish(fps, out)
+}
+
+fn fit_1080(w: u16, h: u16) -> (u16, u16) {
+    if w <= 1920 && h <= 1080 {
+        return (w, h);
+    }
+    let s = (1920.0 / w as f64).min(1080.0 / h as f64);
+    (((w as f64 * s) as u16).max(2), ((h as f64 * s) as u16).max(2))
+}
+
+/// Area-average resample of RGBA (each target pixel averages the source pixels it covers).
+fn downscale(src: &[u8], sw: usize, sh: usize, tw: usize, th: usize) -> Vec<u8> {
+    let mut out = vec![0u8; tw * th * 4];
+    let (fx, fy) = (sw as f64 / tw as f64, sh as f64 / th as f64);
+    for ty in 0..th {
+        let (y0, y1) = ((ty as f64 * fy) as usize, (((ty + 1) as f64 * fy).ceil() as usize).min(sh).max((ty as f64 * fy) as usize + 1));
+        for tx in 0..tw {
+            let (x0, x1) = ((tx as f64 * fx) as usize, (((tx + 1) as f64 * fx).ceil() as usize).min(sw).max((tx as f64 * fx) as usize + 1));
+            let mut acc = [0u32; 4];
+            for y in y0..y1 {
+                let row = y * sw * 4;
+                for x in x0..x1 {
+                    let i = row + x * 4;
+                    for c in 0..4 { acc[c] += src[i + c] as u32; }
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u32;
+            let o = (ty * tw + tx) * 4;
+            for c in 0..4 { out[o + c] = (acc[c] / n) as u8; }
+        }
+    }
+    out
 }
 
 /// Encodes complete frames from `dir` as they appear (and deletes them) until `stop` is set and the

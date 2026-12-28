@@ -198,6 +198,8 @@ pub struct ClaudeRunArgs {
     /// This turn's result folder (see previews.rs), exported as $LEMON_PREVIEW.
     #[serde(default)]
     pub preview: Option<String>,
+    #[serde(default)]
+    pub image_model: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -252,6 +254,7 @@ pub fn run_claude(bin: &Path, runs: &ClaudeRuns, args: &ClaudeRunArgs, sink: &dy
     let mut cmd = crate::process::command(bin);
     super::codex::with_godot(&mut cmd, args.godot.as_deref());
     super::codex::with_preview(&mut cmd, args.preview.as_deref());
+    super::codex::with_tools(&mut cmd, args.image_model.as_deref());
     if args.api_key {
         let key = super::secrets::secret_get("anthropic")
             .ok_or("Falta la API key de Anthropic (Ajustes → Cuentas)")?;
@@ -378,6 +381,7 @@ mod real_run {
             api_key: false,
             godot: None,
             preview: None,
+            image_model: None,
         };
         let exit = run_claude(&bin, &runs, &args, &|l| lines.lock().unwrap().push(l)).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);

@@ -1,4 +1,4 @@
-import { Check, Clapperboard, Download, FolderOpen, Loader2, Maximize2, MessageSquarePlus, TriangleAlert } from "lucide-react";
+import { Check, Clapperboard, Download, FolderOpen, Loader2, Maximize2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useChats, type ChatMessage } from "../../features/chat/chatStore";
 import { mimeFor } from "../../features/studio/media";
@@ -39,20 +39,20 @@ function Media({ root, dir, m }: { root: string; dir: string; m: PreviewMedia })
   if (!url) return <div className="aspect-video w-full animate-pulse rounded-lg bg-surface-2" />;
   return (
     <figure className="group relative overflow-hidden rounded-lg bg-black/40">
-      {full && <FullscreenMedia src={url} name={m.name} onClose={() => setFull(false)} />}
+      {full && <FullscreenMedia src={url} name={m.name} kind={m.kind === "video" ? "video" : "image"} onClose={() => setFull(false)} />}
       {m.kind === "video"
-        ? <video src={url} controls autoPlay loop muted playsInline className="max-h-[60vh] w-full bg-black object-contain" />
+        ? <video src={url} controls controlsList="nofullscreen" disablePictureInPicture autoPlay loop muted playsInline onDoubleClick={() => setFull(true)} className="max-h-[60vh] w-full bg-black object-contain" />
         : <img src={url} alt={m.name} onClick={() => setFull(true)} className="max-h-[60vh] w-full cursor-zoom-in object-contain" />}
       <figcaption className="flex items-center gap-2 border-t border-line-soft bg-surface px-2.5 py-1 text-[11px] text-muted">
         <span className="min-w-0 flex-1 truncate font-mono">{m.name}</span>
         <span className="text-faint">{sizeLabel(m.bytes)}</span>
-        {m.kind === "image" && <button onClick={() => setFull(true)} title="Ver a pantalla completa" className="rounded p-0.5 hover:text-fg"><Maximize2 size={12} /></button>}
+        <button onClick={() => setFull(true)} title="Ver a pantalla completa" className="rounded p-0.5 hover:text-fg"><Maximize2 size={12} /></button>
       </figcaption>
     </figure>
   );
 }
 
-/** The agent's result, like Codex: watch what it made, then import it into the project or ask for changes. */
+/** The agent's result, like Codex: watch what it made, then import it into the project. */
 export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }) {
   const [busy, setBusy] = useState(false);
   const imported = m.imported;
@@ -71,14 +71,6 @@ export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }
     } finally {
       setBusy(false);
     }
-  };
-  const askChanges = () => {
-    const d = useChats.getState().drafts[threadId] ?? { text: "", images: [] };
-    useChats.getState().setDraft(threadId, { ...d, text: d.text || "Cambios en el resultado: " });
-    window.setTimeout(() => {
-      const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(threadId)}"]`);
-      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-    }, 0);
   };
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface/60">
@@ -104,17 +96,14 @@ export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }
           </ul>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-line-soft px-3 py-2">
-        {m.files.length > 0 && (imported
+      {m.files.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t border-line-soft px-3 py-2">
+        {(imported
           ? <span className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} /> Importado</span>
           : <button disabled={busy} onClick={() => void doImport()} className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-black hover:opacity-90 disabled:opacity-60">
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Importar al proyecto
             </button>)}
-        <button onClick={askChanges} className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 text-[12px] text-fg-2 hover:text-fg">
-          <MessageSquarePlus size={13} /> Pedir cambios
-        </button>
-        {imported && m.files.length > 0 && <button disabled={busy} onClick={() => void doImport()} className="text-[11.5px] text-muted hover:text-fg">Importar de nuevo</button>}
-      </div>
+        {imported && <button disabled={busy} onClick={() => void doImport()} className="text-[11.5px] text-muted hover:text-fg">Importar de nuevo</button>}
+      </div>}
     </div>
   );
 }

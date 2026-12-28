@@ -3,6 +3,7 @@ mod fonts;
 mod git;
 mod godot;
 pub mod godot_proxy;
+pub mod agent_tools;
 mod persistence;
 mod process;
 mod protocol;
@@ -292,6 +293,11 @@ pub fn run() {
             commands::previews::preview_read,
             commands::previews::preview_import,
             commands::previews::preview_reveal,
+            commands::previews::project_reveal,
+            commands::media::media_download,
+            commands::media::media_read,
+            commands::media::web_page_fetch,
+            commands::media::keep_awake,
             commands::recording::godot_web_screenshot,
             commands::recording::godot_record_start,
             commands::recording::godot_record_stop,

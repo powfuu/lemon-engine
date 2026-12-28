@@ -4737,7 +4737,7 @@ dependencies = [
 
 [[package]]
 name = "team-lemon-motor"
-version = "0.2.42"
+version = "0.2.43"
 dependencies = [
  "base64 0.21.7",
  "futures-util",
@@ -4748,6 +4748,7 @@ dependencies = [
  "notify-debouncer-mini",
  "objc2",
  "openh264",
+ "openh264-sys2",
  "png 0.17.16",
  "portable-pty",
  "reqwest",

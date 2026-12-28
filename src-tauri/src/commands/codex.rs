@@ -51,6 +51,9 @@ pub struct CodexRunArgs {
     /// This turn's result folder (see previews.rs), exported as $LEMON_PREVIEW.
     #[serde(default)]
     pub preview: Option<String>,
+    /// Image model for `lemon-image` (the sprites model in Ajustes).
+    #[serde(default)]
+    pub image_model: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -342,6 +345,12 @@ pub fn with_preview(cmd: &mut std::process::Command, dir: Option<&str>) {
     if let Some(d) = dir.filter(|d| !d.is_empty()) { cmd.env("LEMON_PREVIEW", d); }
 }
 
+/// `$LEMON_TOOLS`: this executable, for `"$LEMON_TOOLS" lemon-image …` (agent_tools.rs).
+pub fn with_tools(cmd: &mut std::process::Command, image_model: Option<&str>) {
+    if let Ok(me) = std::env::current_exe() { cmd.env("LEMON_TOOLS", me); }
+    if let Some(m) = image_model.filter(|m| !m.is_empty()) { cmd.env("LEMON_IMAGE_MODEL", m); }
+}
+
 /// Gives an agent process the studio's Godot as `$GODOT`: this same executable in proxy mode
 /// (godot_proxy.rs), which queues agent Godots, keeps their windows from stealing the focus and
 /// kills them with the command. Falls back to the real Godot if the executable path is unknown.
@@ -419,6 +428,7 @@ pub fn run_codex(bin: &Path, runs: &CodexRuns, args: &CodexRunArgs, sink: &dyn F
     cmd.args(build_args(args, &images)).current_dir(&args.root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     with_godot(&mut cmd, args.godot.as_deref());
     with_preview(&mut cmd, args.preview.as_deref());
+    with_tools(&mut cmd, args.image_model.as_deref());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -502,7 +512,7 @@ mod tests {
         let lines = Arc::new(Mutex::new(Vec::<String>::new()));
         let l2 = lines.clone();
         let sink = move |l: String| l2.lock().unwrap().push(l);
-        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, fast: None, session: None, godot: None, preview: None };
+        let mut a = CodexRunArgs { run_id: "e2e1".into(), root: dir.to_string_lossy().into(), studio: None, prompt: "Crea scripts/hola.gd con: extends Node. Responde: ok".into(), images: vec![], model: None, effort: None, fast: None, session: None, godot: None, preview: None, image_model: None };
         let exit = run_codex(&bin, &runs, &a, &sink).unwrap();
         assert_eq!(exit.code, Some(0), "stderr: {}", exit.stderr);
         assert!(dir.join("scripts/hola.gd").is_file(), "Codex escribió dentro del proyecto");
@@ -533,6 +543,7 @@ mod tests {
             session: session.map(String::from),
             godot: None,
             preview: None,
+            image_model: None,
         }
     }
 

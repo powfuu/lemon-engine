@@ -44,7 +44,7 @@ import { discordTarget } from "../../features/studio/discordDrop";
 import { DiscordSetup } from "../discord/DiscordSetup";
 import { Menu } from "../ui/Menu";
 import { UsageChip } from "./UsageChip";
-import { Command, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Zap, ExternalLink } from "lucide-react";
+import { Command, FolderOpen, LibraryBig, MoreHorizontal, ShieldCheck, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Zap, ExternalLink } from "lucide-react";
 import { modKey } from "../../lib/platform";
 import { useRemote } from "../../features/remote/remote";
 
@@ -598,7 +598,10 @@ export function EditorView({ path }: { path: string }) {
         {!viewportMax && leftOpen && (
         <motion.div key="left-side" {...sidePanel(-1)} className="flex shrink-0 [will-change:transform,opacity]">
         <div style={{ width: leftWidth }} className="flex shrink-0">
-          <Dock title="Proyecto" icon={<Folder size={13} />} className="flex-1" actions={<button title={`Ocultar barra lateral (${modKey}B)`} onClick={() => set({ leftOpen: false })} className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg"><PanelLeftClose size={14} /></button>}>
+          <Dock title="Proyecto" icon={<Folder size={13} />} className="flex-1" actions={<div className="flex items-center gap-0.5">
+            <button title={isMac ? "Abrir la carpeta del proyecto en Finder" : "Abrir la carpeta del proyecto en el Explorador"} disabled={!path || !isTauri} onClick={() => path && void invoke("project_reveal", { root: path }).catch((e) => toast({ kind: "error", title: "No se pudo abrir la carpeta", detail: String(e) }))} className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg disabled:opacity-40"><FolderOpen size={14} /></button>
+            <button title={`Ocultar barra lateral (${modKey}B)`} onClick={() => set({ leftOpen: false })} className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg"><PanelLeftClose size={14} /></button>
+          </div>}>
             <ProjectDock path={path} />
           </Dock>
         </div>

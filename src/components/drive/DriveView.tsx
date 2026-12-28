@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Bot, Check, CircleDashed, Loader2, Pause, Play, Plus, RotateCcw, Square, Trash2, X, Workflow } from "lucide-react";
-import { ROLES, defaultNodes, newWave, useDrive, waveStatusLabel, type NodeStatus, type Wave, type WaveStatus } from "../../features/drive/drive";
+import { Ban, Bot, Check, CircleDashed, Clock, Loader2, Play, Plus, RotateCcw, Square, Trash2, Workflow } from "lucide-react";
+import { BUDGETS, ROLES, driveDir, newWave, useDrive, waveStatusLabel, type DriveTask, type Wave, type WaveStatus } from "../../features/drive/drive";
 import { useChats } from "../../features/chat/chatStore";
+import { workerEngineLabel } from "../../features/chat/worker";
+import { fs } from "../../services/workspace";
 import { ChatView, RichText } from "../chat/ChatView";
 import { uid } from "../../lib/id";
 import { cn } from "../../lib/cn";
@@ -19,29 +21,33 @@ const statusTone: Record<WaveStatus, string> = {
   stopped: "bg-surface-2 text-fg-2",
 };
 
-function NodeIcon({ s }: { s: NodeStatus }) {
-  if (s === "running") return <Loader2 size={13} className="animate-spin text-accent" />;
-  if (s === "done") return <Check size={13} className="text-success" />;
-  if (s === "failed") return <X size={13} className="text-error" />;
-  if (s === "stopped") return <Pause size={12} className="text-fg-2" />;
-  return <CircleDashed size={12} className="text-faint" />;
+function TaskIcon({ s }: { s: DriveTask["status"] }) {
+  if (s === "doing") return <Loader2 size={12} className="shrink-0 animate-spin text-accent" />;
+  if (s === "done") return <Check size={12} className="shrink-0 text-success" />;
+  if (s === "blocked") return <Ban size={12} className="shrink-0 text-error" />;
+  return <CircleDashed size={12} className="shrink-0 text-faint" />;
 }
 
-const dur = (a?: number, b?: number) => {
-  if (!a) return "";
-  const s = Math.max(0, Math.round(((b ?? Date.now()) - a) / 1000));
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+const hm = (ms: number) => {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 };
 
-/** Re-renders every second while something runs, so durations tick. */
+/** Re-renders every few seconds while something runs, so times tick. */
 function useTick(on: boolean) {
   const [, set] = useState(0);
   useEffect(() => {
     if (!on) return;
-    const t = window.setInterval(() => set((n) => n + 1), 1000);
+    const t = window.setInterval(() => set((n) => n + 1), 5000);
     return () => window.clearInterval(t);
   }, [on]);
 }
+
+const counts = (tasks: DriveTask[] = []) => ({
+  done: tasks.filter((t) => t.status === "done").length,
+  blocked: tasks.filter((t) => t.status === "blocked").length,
+  total: tasks.length,
+});
 
 export function DriveView({ root }: { root: string }) {
   const waves = useDrive((s) => s.waves);
@@ -49,7 +55,7 @@ export function DriveView({ root }: { root: string }) {
   const list = useMemo(() => Object.values(waves).filter((w) => w.projectId === root).sort((a, b) => b.createdAt - a.createdAt), [waves, root]);
   const selected = (selectedId && waves[selectedId]?.projectId === root ? waves[selectedId] : undefined) ?? list[0];
   const create = () => {
-    const w = newWave(root);
+    const w = newWave(root, uid());
     useDrive.getState().save(w);
     useDrive.getState().select(root, w.id);
   };
@@ -63,25 +69,28 @@ export function DriveView({ root }: { root: string }) {
           <button onClick={create} title="Nueva oleada" className="flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11.5px] font-semibold text-black hover:opacity-90"><Plus size={12} /> Oleada</button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
-          {list.length === 0 && <div className="px-3 py-6 text-center text-[12px] leading-relaxed text-faint">Crea una oleada: un objetivo detallado que la IA ejecuta sola en segundo plano, con pruebas, vídeos e informe.</div>}
-          {list.map((w) => (
-            <button key={w.id} onClick={() => useDrive.getState().select(root, w.id)} className={cn("flex w-full flex-col gap-1 px-3 py-2 text-left", selected?.id === w.id ? "bg-accent/12" : "hover:bg-surface-2")}>
-              <span className="truncate text-[12.5px] text-fg">{w.title || "Oleada sin título"}</span>
-              <span className="flex items-center gap-1.5 text-[11px] text-faint">
-                <span className={cn("rounded px-1.5 py-px font-medium", statusTone[w.status])}>{waveStatusLabel[w.status]}</span>
-                {w.status === "running" && <span>fase {w.nodes.findIndex((n) => n.status === "running") + 1}/{w.nodes.length}</span>}
-              </span>
-            </button>
-          ))}
+          {list.length === 0 && <div className="px-3 py-6 text-center text-[12px] leading-relaxed text-faint">Crea una oleada: un objetivo grande que la IA trabaja sola durante horas, con plan, revisiones, pruebas, vídeo e informe.</div>}
+          {list.map((w) => {
+            const c = counts(w.tasks);
+            return (
+              <button key={w.id} onClick={() => useDrive.getState().select(root, w.id)} className={cn("flex w-full flex-col gap-1 px-3 py-2 text-left", selected?.id === w.id ? "bg-accent/12" : "hover:bg-surface-2")}>
+                <span className="truncate text-[12.5px] text-fg">{w.title || "Oleada sin título"}</span>
+                <span className="flex items-center gap-1.5 text-[11px] text-faint">
+                  <span className={cn("rounded px-1.5 py-px font-medium", statusTone[w.status])}>{waveStatusLabel[w.status]}</span>
+                  {c.total > 0 && <span>{c.done}/{c.total} tareas</span>}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </aside>
       <section className="relative min-w-0 flex-1">
         {selected ? <WaveDetail key={selected.id} w={selected} /> : (
           <div className="grid h-full place-items-center p-8 text-center">
-            <div className="max-w-md">
+            <div className="max-w-lg">
               <Bot size={26} className="mx-auto mb-3 text-accent" />
-              <div className="text-[15px] font-semibold text-fg">La IA como worker</div>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-muted">Define una oleada (por ejemplo: «coloca estratégicamente los cofres del mundo abierto»). La IA que tengas elegida en el chat la ejecuta aparte, en segundo plano: analiza el entorno, implementa, escribe y pasa pruebas, graba vídeo e imágenes y te deja un informe. Tu chat sigue libre.</p>
+              <div className="text-[15px] font-semibold text-fg">La IA trabajando sola, durante horas</div>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-muted">Pensado para objetivos grandes («redibuja todo el mapa en estilo anime», «coloca y equilibra los cofres del mundo abierto»). Dale referencias (vídeos, páginas), un tiempo (30 min, 5 h, toda la noche) y permisos. La IA estudia las referencias, escribe un plan de decenas de tareas y las hace una a una con revisiones de calidad, pruebas, capturas y vídeo, hasta agotar el tiempo. Tu chat sigue libre.</p>
               <button onClick={create} className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[12.5px] font-semibold text-black"><Plus size={13} /> Nueva oleada</button>
             </div>
           </div>
@@ -91,16 +100,39 @@ export function DriveView({ root }: { root: string }) {
   );
 }
 
+/** A text file of the run folder, refreshed while the wave runs. */
+function useRunFile(w: Wave, name: string, on: boolean) {
+  const [text, setText] = useState<string | null>(null);
+  const live = w.status === "running";
+  useEffect(() => {
+    if (!on || !w.runId) return;
+    let alive = true;
+    const load = () => void fs.read({ game: w.projectId, studio: null }, `${driveDir(w.id, w.runId!)}/${name}`).then((r) => alive && setText(r.text), () => alive && setText(null));
+    load();
+    const t = live ? window.setInterval(load, 8000) : undefined;
+    return () => { alive = false; if (t) window.clearInterval(t); };
+  }, [w.projectId, w.id, w.runId, name, on, live]);
+  return text;
+}
+
+type Tab = "tasks" | "log" | "journal" | "plan" | "report";
+
 function WaveDetail({ w }: { w: Wave }) {
   const [editing, setEditing] = useState(w.status === "draft");
-  const [tab, setTab] = useState<"log" | "report">(w.report ? "report" : "log");
+  const [tab, setTab] = useState<Tab>(w.report ? "report" : "tasks");
   const live = w.status === "running" || w.status === "queued";
   useTick(live);
   const thread = useChats((s) => (w.threadId ? s.threads[w.threadId] : undefined));
+  const journal = useRunFile(w, "journal.md", tab === "journal");
+  const plan = useRunFile(w, "plan.md", tab === "plan");
   if (editing && !live) return <WaveForm w={w} onDone={() => setEditing(false)} />;
-  const done = w.nodes.filter((n) => n.status === "done").length;
-  const canRun = !live && !!(w.objective.trim() || w.title.trim()) && w.nodes.length > 0;
-  const resumable = w.status === "stopped" || w.status === "failed";
+  const c = counts(w.tasks);
+  const canRun = !live && !!(w.objective.trim() || w.title.trim());
+  const resumable = (w.status === "stopped" || w.status === "failed") && !!w.runId;
+  const elapsed = w.startedAt ? (w.endedAt ?? Date.now()) - w.startedAt : 0;
+  const budget = w.budget * 60000;
+  const pct = budget ? Math.min(100, (elapsed / budget) * 100) : c.total ? ((c.done + c.blocked) / c.total) * 100 : 0;
+  const stages = [...new Set((w.tasks ?? []).map((t) => t.stage ?? ""))];
   return (
     <div className="absolute inset-0 flex min-h-0 flex-col">
       <header className="border-b border-line px-4 py-3">
@@ -112,50 +144,69 @@ function WaveDetail({ w }: { w: Wave }) {
           ) : (
             <>
               <button onClick={() => setEditing(true)} className="rounded-md px-2 py-1 text-[11.5px] text-fg-2 hover:bg-surface-2">Editar</button>
-              {resumable && <button disabled={!canRun} onClick={() => useDrive.getState().run(w.id)} className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-1 text-[11.5px] text-fg hover:bg-line"><Play size={11} /> Reanudar</button>}
-              <button disabled={!canRun} onClick={() => { if (resumable) useDrive.getState().save({ ...w, status: "done" }); useDrive.getState().run(w.id); }} className="flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11.5px] font-semibold text-black disabled:opacity-40">
-                {w.status === "draft" ? <><Play size={11} /> Ejecutar oleada</> : <><RotateCcw size={11} /> Ejecutar de nuevo</>}
+              {resumable && <button disabled={!canRun} onClick={() => useDrive.getState().run(w.id)} title="Sigue con las tareas pendientes, en la misma carpeta y registro" className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-1 text-[11.5px] text-fg hover:bg-line"><Play size={11} /> Reanudar</button>}
+              <button disabled={!canRun} onClick={() => useDrive.getState().run(w.id, true)} className="flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11.5px] font-semibold text-black disabled:opacity-40">
+                {w.status === "draft" ? <><Play size={11} /> Ejecutar oleada</> : <><RotateCcw size={11} /> Nueva ejecución</>}
               </button>
             </>
           )}
         </div>
         <p className="mt-1 line-clamp-2 text-[12px] text-muted">{w.objective}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {w.nodes.map((n, i) => (
-            <div key={n.id} className={cn("flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px]", n.status === "running" ? "border-accent/50 bg-accent/10 text-fg" : "border-line text-fg-2")} title={n.instructions}>
-              <NodeIcon s={n.status} />
-              <span>{i + 1}. {n.title}</span>
-              {n.startedAt && <span className="text-faint">{dur(n.startedAt, n.endedAt)}</span>}
-              {(n.attempts ?? 1) > 1 && <span className="text-warning" title="Se reintentó tras un fallo">×{n.attempts}</span>}
+        {(w.startedAt || live) && (
+          <div className="mt-3">
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2"><div className={cn("h-full rounded-full transition-all", w.status === "failed" ? "bg-error" : "bg-accent")} style={{ width: `${pct}%` }} /></div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-faint">
+              <span className="flex items-center gap-1"><Clock size={11} /> {hm(elapsed)}{budget ? ` de ${hm(budget)}` : ""}</span>
+              {c.total > 0 && <span>{c.done}/{c.total} tareas{c.blocked ? ` · ${c.blocked} bloqueadas` : ""}</span>}
+              {(w.cycle ?? 0) > 0 && <span>ciclo de mejora {w.cycle}</span>}
+              {w.status === "queued" && <span className="text-warning">Esperando a que termine otra oleada de este proyecto</span>}
             </div>
-          ))}
-        </div>
-        <div className="mt-2 flex items-center gap-3 text-[11px] text-faint">
-          <span>{done}/{w.nodes.length} fases</span>
-          {w.startedAt && <span>{live ? "en marcha" : "duró"} {dur(w.startedAt, w.endedAt)}</span>}
-          {w.status === "queued" && <span className="text-warning">Esperando a que termine otra oleada de este proyecto</span>}
-        </div>
+            {w.phase && <div className="mt-1 truncate text-[12px] text-fg-2"><Loader2 size={11} className="mr-1 inline animate-spin text-accent" />{w.phase}</div>}
+            {w.error && <div className="mt-1 text-[12px] text-error">{w.error}</div>}
+          </div>
+        )}
       </header>
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3">
-        {(["log", "report"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={cn("rounded-md px-2.5 py-1 text-[12px]", tab === t ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>
-            {t === "log" ? "Registro en vivo" : "Informe"}
-          </button>
+        {([["tasks", "Tareas"], ["log", "Registro en vivo"], ["journal", "Diario"], ["plan", "Plan"], ["report", "Informe"]] as const).map(([t, l]) => (
+          <button key={t} onClick={() => setTab(t)} className={cn("rounded-md px-2.5 py-1 text-[12px]", tab === t ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>{l}</button>
         ))}
-        <span className="ml-2 text-[11px] text-faint">Comandos, pruebas, vídeos e imágenes del worker</span>
       </div>
       <div className="relative min-h-0 flex-1">
         {tab === "log" ? (
-          thread ? <div className="absolute inset-0"><ChatView id={thread.id} readOnly /></div> : <div className="p-6 text-[12.5px] text-faint">Aún no ha empezado. Pulsa «Ejecutar oleada».</div>
+          thread ? <div className="absolute inset-0"><ChatView id={thread.id} readOnly /></div> : <Empty text="Aún no ha empezado." />
+        ) : tab === "tasks" ? (
+          <div className="absolute inset-0 overflow-y-auto px-4 py-3">
+            {!w.tasks?.length ? <Empty text={live ? "La IA está estudiando las referencias y escribiendo el plan…" : "Sin plan todavía."} /> : stages.map((st) => (
+              <div key={st} className="mb-3">
+                {st && <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{st}</div>}
+                {w.tasks!.filter((t) => (t.stage ?? "") === st).map((t) => (
+                  <div key={t.id} title={[t.detail, t.verify && `Verificación: ${t.verify}`].filter(Boolean).join("\n\n")} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5", t.status === "doing" && "bg-accent/10")}>
+                    <span className="mt-0.5"><TaskIcon s={t.status} /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className={cn("text-[12.5px]", t.status === "done" ? "text-fg-2" : "text-fg")}><span className="mr-1.5 text-faint">{t.id}</span>{t.title}</div>
+                      {t.result && <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{t.result}</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="absolute inset-0 overflow-y-auto px-5 py-4">
-            {w.report ? <div className="mx-auto max-w-3xl text-[13.5px] leading-[1.7] text-fg/90"><RichText text={w.report} root={w.projectId} /></div> : <div className="text-[12.5px] text-faint">{live ? "El informe aparecerá al terminar la última fase." : "Sin informe todavía."}</div>}
+            {(() => {
+              const text = tab === "journal" ? journal : tab === "plan" ? plan : w.report;
+              return text ? <div className="mx-auto max-w-3xl text-[13.5px] leading-[1.7] text-fg/90"><RichText text={text} root={w.projectId} /></div>
+                : <Empty text={tab === "report" ? (live ? "El informe aparecerá al final." : "Sin informe todavía.") : "Todavía no existe."} />;
+            })()}
           </div>
         )}
       </div>
+      {thread && <div className="shrink-0 border-t border-line px-4 py-1.5 text-[11px] text-faint">Archivos de la ejecución: <span className="font-mono">{w.runId ? driveDir(w.id, w.runId) : ""}</span></div>}
     </div>
   );
 }
+
+const Empty = ({ text }: { text: string }) => <div className="p-6 text-[12.5px] text-faint">{text}</div>;
 
 function WaveForm({ w, onDone }: { w: Wave; onDone: () => void }) {
   const [d, setD] = useState<Wave>(w);
@@ -163,18 +214,20 @@ function WaveForm({ w, onDone }: { w: Wave; onDone: () => void }) {
   // Autosave: nothing written is lost if the tab closes.
   useEffect(() => { const t = window.setTimeout(() => save(d), 300); return () => window.clearTimeout(t); }, [d, save]);
   const set = (p: Partial<Wave>) => setD((x) => ({ ...x, ...p }));
-  const setNode = (id: string, p: Partial<Wave["nodes"][number]>) => set({ nodes: d.nodes.map((n) => (n.id === id ? { ...n, ...p } : n)) });
-  const move = (i: number, by: number) => {
-    const nodes = [...d.nodes];
-    const j = i + by;
-    if (j < 0 || j >= nodes.length) return;
-    [nodes[i], nodes[j]] = [nodes[j]!, nodes[i]!];
-    set({ nodes });
-  };
-  const ready = !!d.title.trim() && !!d.objective.trim() && d.nodes.length > 0;
+  const ready = !!d.title.trim() && !!d.objective.trim();
   const remove = async () => {
     if (await confirmDialog({ title: "Borrar oleada", message: `Se borrará «${d.title || "Oleada sin título"}».`, okLabel: "Borrar" })) useDrive.getState().remove(d.id);
   };
+  const engine = useMemo(() => workerEngineLabel(d.projectId), [d.projectId]);
+  const checks = <K extends "permissions" | "evidence">(k: K, items: readonly (readonly [keyof Wave[K], string])[]) => (
+    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-fg-2">
+      {items.map(([key, l]) => (
+        <label key={String(key)} className="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={!!d[k][key]} onChange={(e) => set({ [k]: { ...d[k], [key]: e.target.checked } } as Partial<Wave>)} className="accent-[var(--color-accent)]" /> {l}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-4 px-5 py-5">
@@ -183,19 +236,42 @@ function WaveForm({ w, onDone }: { w: Wave; onDone: () => void }) {
           <div className="flex-1" />
           <button onClick={() => void remove()} title="Borrar" className="rounded-md p-1.5 text-muted hover:bg-error/15 hover:text-error"><Trash2 size={14} /></button>
           {w.status !== "draft" && <button onClick={() => { save(d); onDone(); }} className="rounded-md px-2 py-1 text-[12px] text-fg-2 hover:bg-surface-2">Hecho</button>}
-          <button disabled={!ready} onClick={() => { save(d); useDrive.getState().run(d.id); onDone(); }} className="flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-black disabled:opacity-40"><Play size={12} /> Ejecutar oleada</button>
+          <button disabled={!ready} onClick={() => { save(d); useDrive.getState().run(d.id, true); onDone(); }} className="flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-black disabled:opacity-40"><Play size={12} /> Ejecutar oleada</button>
         </div>
         <div>
           <label className={label}>Título</label>
-          <input autoFocus value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="Colocar los cofres del mundo abierto" className={input} />
+          <input autoFocus value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="Redibujar el mapa en estilo anime" className={input} />
         </div>
         <div>
           <label className={label}>Objetivo</label>
-          <textarea value={d.objective} onChange={(e) => set({ objective: e.target.value })} rows={2} placeholder="Colocar estratégicamente los cofres del mundo abierto para recompensar la exploración." className={input} />
+          <textarea value={d.objective} onChange={(e) => set({ objective: e.target.value })} rows={2} placeholder="Cambiar el arte de todo el mapa del juego (fondos, suelos, vegetación, props) a un estilo anime como el de las referencias." className={input} />
         </div>
         <div>
-          <label className={label}>Detalles del objetivo</label>
-          <textarea value={d.details} onChange={(e) => set({ details: e.target.value })} rows={6} placeholder={"Cuantos más detalles, menos errores. Por ejemplo:\n- 12 cofres en total: 8 normales, 3 raros, 1 legendario.\n- Escena del mundo: scenes/world/overworld.tscn; escena del cofre: scenes/props/chest.tscn.\n- Los raros, detrás de retos opcionales (salto difícil, zona con enemigos).\n- Nunca en el camino principal ni a menos de 20 m entre sí."} className={cn(input, "font-mono text-[12px]")} />
+          <label className={label}>Detalles</label>
+          <textarea value={d.details} onChange={(e) => set({ details: e.target.value })} rows={5} placeholder={"Cuantos más detalles, mejor resultado. Por ejemplo:\n- Zonas: Bosque de Linde, patio del templo, aldea.\n- Línea limpia y fina, sombreado cel de 2 tonos, cielos con nubes pintadas.\n- Mantener la escala y las colisiones actuales."} className={cn(input, "font-mono text-[12px]")} />
+        </div>
+        <div>
+          <label className={label}>Referencias (vídeos de YouTube, páginas web… una por línea)</label>
+          <textarea value={d.references} onChange={(e) => set({ references: e.target.value })} rows={3} placeholder={"https://www.youtube.com/watch?v=…\nhttps://www.artstation.com/artwork/…"} className={cn(input, "font-mono text-[12px]")} />
+          <p className="mt-1 text-[11px] text-faint">Antes de planificar, Intelligent Plus descarga y estudia cada una (fotogramas, ráfagas de animación, textos e imágenes de las páginas) y las usa como referencia de estilo al generar arte.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={label}>Tiempo de trabajo</label>
+            <select value={d.budget} onChange={(e) => set({ budget: Number(e.target.value) })} className={input}>
+              {BUDGETS.map((b) => <option key={b.minutes} value={b.minutes}>{b.label}</option>)}
+            </select>
+            <p className="mt-1 text-[11px] text-faint">Si acaba el plan antes, sigue con revisiones y ciclos de mejora hasta agotar el tiempo. El equipo no se suspende mientras trabaja.</p>
+          </div>
+          <div>
+            <label className={label}>Etapas (opcional, una por línea)</label>
+            <textarea value={d.milestones} onChange={(e) => set({ milestones: e.target.value })} rows={3} placeholder={"Fondos y cielo\nSuelos y tiles\nVegetación y props\nIluminación y pulido"} className={input} />
+          </div>
+        </div>
+        <div>
+          <label className={label}>Permisos (autorización explícita para esta oleada)</label>
+          {checks("permissions", [["art", "Modificar arte existente"], ["generate", "Generar imágenes nuevas"], ["code", "Modificar código"], ["scenes", "Modificar escenas"]] as const)}
+          <p className="mt-1 text-[11px] text-faint">Prevalece sobre «Conservar el diseño» para lo que pide el objetivo. Los originales se copian a la carpeta de la ejecución antes de sustituirlos.</p>
         </div>
         <div>
           <label className={label}>Roles del worker</label>
@@ -213,45 +289,20 @@ function WaveForm({ w, onDone }: { w: Wave; onDone: () => void }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={label}>Criterios de aceptación (uno por línea)</label>
-            <textarea value={d.criteria} onChange={(e) => set({ criteria: e.target.value })} rows={5} placeholder={"Hay 12 cofres y todos son alcanzables\nNingún cofre atraviesa paredes ni el suelo\nEl botín coincide con la rareza\nCero errores nuevos en la consola"} className={input} />
+            <textarea value={d.criteria} onChange={(e) => set({ criteria: e.target.value })} rows={4} placeholder={"Todas las zonas del mapa usan el nuevo estilo\nEl estilo se parece a las referencias\nNingún sprite cambia de escala ni rompe colisiones\nCero errores nuevos en la consola"} className={input} />
           </div>
           <div>
             <label className={label}>Límites (qué no debe tocar)</label>
-            <textarea value={d.limits} onChange={(e) => set({ limits: e.target.value })} rows={5} placeholder={"No cambiar el arte existente\nNo tocar el sistema de guardado\nSolo escenas del mundo abierto"} className={input} />
+            <textarea value={d.limits} onChange={(e) => set({ limits: e.target.value })} rows={4} placeholder={"No tocar los personajes\nNo cambiar la jugabilidad ni el sistema de guardado"} className={input} />
           </div>
         </div>
         <div>
-          <label className={label}>Evidencias</label>
-          <div className="flex gap-4 text-[12.5px] text-fg-2">
-            {([["tests", "Pruebas automáticas"], ["video", "Vídeo del resultado"], ["images", "Imágenes / capturas"]] as const).map(([k, l]) => (
-              <label key={k} className="flex cursor-pointer items-center gap-1.5">
-                <input type="checkbox" checked={d.evidence[k]} onChange={(e) => set({ evidence: { ...d.evidence, [k]: e.target.checked } })} className="accent-[var(--color-accent)]" /> {l}
-              </label>
-            ))}
-          </div>
+          <label className={label}>Evidencias al final</label>
+          {checks("evidence", [["tests", "Pruebas automáticas"], ["video", "Vídeo del resultado"], ["images", "Capturas antes/después"]] as const)}
         </div>
-        <div>
-          <div className="mb-1 flex items-center">
-            <label className={cn(label, "mb-0 flex-1")}>Nodos (fases, en orden)</label>
-            <button onClick={() => set({ nodes: defaultNodes() })} className="mr-2 text-[11px] text-muted hover:text-fg">Restaurar</button>
-            <button onClick={() => set({ nodes: [...d.nodes, { id: uid(), title: "Nueva fase", instructions: "", status: "pending" }] })} className="flex items-center gap-1 text-[11px] text-accent hover:underline"><Plus size={11} /> Añadir nodo</button>
-          </div>
-          <div className="flex flex-col gap-2">
-            {d.nodes.map((n, i) => (
-              <div key={n.id} className="rounded-lg border border-line bg-surface/40 p-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-[11px] text-fg-2">{i + 1}</span>
-                  <input value={n.title} onChange={(e) => setNode(n.id, { title: e.target.value })} className={cn(input, "py-1 font-semibold")} />
-                  <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1 text-muted hover:text-fg disabled:opacity-30"><ArrowUp size={13} /></button>
-                  <button onClick={() => move(i, 1)} disabled={i === d.nodes.length - 1} className="p-1 text-muted hover:text-fg disabled:opacity-30"><ArrowDown size={13} /></button>
-                  <button onClick={() => set({ nodes: d.nodes.filter((x) => x.id !== n.id) })} className="p-1 text-muted hover:text-error"><X size={13} /></button>
-                </div>
-                <textarea value={n.instructions} onChange={(e) => setNode(n.id, { instructions: e.target.value })} rows={2} placeholder="Qué debe hacer el worker en esta fase" className={cn(input, "mt-2 text-[12px]")} />
-              </div>
-            ))}
-          </div>
-        </div>
-        <p className="pb-4 text-[11.5px] leading-relaxed text-faint">La oleada usa la IA y el modelo elegidos en el chat activo, y el conocimiento de Intelligent Plus. Cada nodo es un turno del worker: si uno falla se reintenta una vez; si se detiene, puedes reanudarla desde el nodo pendiente. Todos los cambios se pueden deshacer desde el registro.</p>
+        <p className="pb-4 text-[11.5px] leading-relaxed text-faint">
+          Trabajará con <span className="text-fg-2">{engine}</span> (la IA del chat activo, al máximo esfuerzo), en una conversación nueva y aparte. Cada tarea empieza con contexto limpio y lee el plan y el diario guardados en el proyecto, así que aguanta horas sin perder el hilo. Si se detiene o el motor falla, «Reanudar» sigue donde se quedó.
+        </p>
       </div>
     </div>
   );

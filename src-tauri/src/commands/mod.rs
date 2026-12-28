@@ -16,5 +16,6 @@ pub mod codex;
 pub mod claude;
 pub mod recording;
 pub mod previews;
+pub mod media;
 pub mod remote;
 pub mod update;

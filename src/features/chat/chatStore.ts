@@ -33,7 +33,7 @@ import { interrupted } from "./recovery";
 import { sessionsOf, sessionsPrompt } from "./sessions";
 import { DEFAULT_CONFIG, activeCustom, renderRules, styleFilePath, type AgentConfig } from "../agentConfig/config";
 import { knowledgeBlock } from "../knowledge/knowledge";
-import { loadKnowledge } from "../knowledge/io";
+import { activeRefPaths, loadKnowledge } from "../knowledge/io";
 import { useRuleLibrary } from "../agentConfig/library";
 import { loadAgentConfig } from "../agentConfig/store";
 
@@ -150,13 +150,15 @@ interface ChatState {
   undoTurn: (threadId: string, turnId: string) => Promise<void>;
   remove: (threadId: string) => void;
   rename: (threadId: string, title: string) => void;
+  /** Next turn starts a fresh engine session (long worker runs keep their memory in files). */
+  resetSession: (threadId: string) => void;
 }
 
 /** Non-reactive per-thread runtime: stop flag and file versions read by the agent. */
-const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; style: string[]; knowledge: string }>();
+const runtime = new Map<string, { stopped: boolean; versions: Map<string, string>; cfg: AgentConfig; style: string[]; knowledge: string; krefs: string[] }>();
 const rt = (id: string) => {
   let r = runtime.get(id);
-  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, style: [], knowledge: "" }));
+  if (!r) runtime.set(id, (r = { stopped: false, versions: new Map(), cfg: DEFAULT_CONFIG, style: [], knowledge: "", krefs: [] }));
   return r;
 };
 
@@ -237,7 +239,7 @@ export const useChats = create<ChatState>()(
         let failed = false;
         const preview = await previews.prepare(roots.game, threadId, turnId).catch(() => null);
         const exit = await codex.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null, godot: await ensureGodot().catch(() => null), preview },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null, godot: await ensureGodot().catch(() => null), preview, imageModel: resolveModel({ role: "sprites" }, useSettings.getState().models) },
           (line) => {
             for (const op of codexOps(line, roots.game!)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, codexSession: op.id }));
@@ -295,7 +297,7 @@ export const useChats = create<ChatState>()(
         let failed = false;
         const preview = await previews.prepare(roots.game, threadId, turnId).catch(() => null);
         const exit = await claude.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi", godot: await ensureGodot().catch(() => null), preview },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi", godot: await ensureGodot().catch(() => null), preview, imageModel: resolveModel({ role: "sprites" }, useSettings.getState().models) },
           (line) => {
             for (const op of parse(line)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, claudeSession: op.id }));
@@ -441,6 +443,7 @@ export const useChats = create<ChatState>()(
         },
         setFocus: (id, focus) => patchThread(id, (t) => ({ ...t, focus })),
         rename: (id, title) => patchThread(id, (t) => ({ ...t, title: title.trim() || t.title })),
+        resetSession: (id) => patchThread(id, (t) => ({ ...t, codexSession: undefined, claudeSession: undefined, lastResponseId: undefined })),
         setEffort: (id, key, value) => patchThread(id, (t) => ({ ...t, efforts: { ...t.efforts, [key]: value } })),
         setAgent: (id, agentId) => patchThread(id, (t) => ({ ...t, agentId, lastResponseId: undefined })),
         setEngine: (id, engine) => patchThread(id, (t) => ({ ...t, engine })),
@@ -495,14 +498,18 @@ export const useChats = create<ChatState>()(
           const lib = useRuleLibrary.getState().rules;
           r.cfg = { ...loaded, custom: [...activeCustom(lib, loaded.presets), ...(loaded.custom ?? []).filter((c) => !lib.some((l) => l.id === c.id))] };
           // Intelligent Plus: what the team's references taught, for every turn (chat and workers).
-          r.knowledge = roots.game ? knowledgeBlock(await loadKnowledge(roots.game).catch(() => [])) : "";
+          const kitems = roots.game ? await loadKnowledge(roots.game).catch(() => []) : [];
+          r.knowledge = knowledgeBlock(kitems);
+          r.krefs = activeRefPaths(kitems, 6);
           const snap = await snapshots(roots);
           patchTurn(threadId, turnId, { checkpoints: snap.out });
           if (snap.failed) addMsg(threadId, { id: uid(), kind: "note", at: Date.now(), text: "Sin git: no se podrá deshacer" });
 
           let status: Turn["status"] = "error";
           try {
-            const [previews, style] = await Promise.all([modelImages(roots.game, images), projectStyle(roots.game, r.cfg.style)]);
+            const [previews, ownStyle, krefs] = await Promise.all([modelImages(roots.game, images), projectStyle(roots.game, r.cfg.style), modelImages(roots.game, r.krefs.map((p) => `media:image/${p}`))]);
+            // The studied references' style frames travel with the global style images.
+            const style = [...ownStyle, ...krefs].slice(0, 14);
             r.style = style;
             const styleLead = style.length
               ? [{ type: "input_text", text: "Las imágenes anteriores son el estilo de arte global del proyecto. Míralas antes de escribir cualquier prompt de arte, sprite, fondo o interfaz. No lo reduzcas a una palabra como «anime»." }]

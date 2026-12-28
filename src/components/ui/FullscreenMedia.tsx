@@ -23,7 +23,7 @@ export function FullscreenMedia({ src, name, kind = "image", onClose }: { src: s
         <button type="button" onClick={onClose} aria-label="Cerrar" className="grid size-8 place-items-center rounded-md hover:bg-white/10"><X size={16} /></button>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        {kind === "video" ? <video src={src} controls autoPlay className="max-h-full max-w-full" /> : kind === "audio" ? <audio src={src} controls autoPlay className="w-full max-w-md" /> : <img src={src} alt={name} className="h-full w-full object-contain" />}
+        {kind === "video" ? <video src={src} controls controlsList="nofullscreen" disablePictureInPicture autoPlay loop playsInline className="h-full w-full object-contain" /> : kind === "audio" ? <audio src={src} controls autoPlay className="w-full max-w-md" /> : <img src={src} alt={name} className="h-full w-full object-contain" />}
       </div>
     </div>,
     document.body,

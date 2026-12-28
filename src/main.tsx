@@ -1,3 +1,4 @@
+import { watchNativeFullscreen } from "./lib/useOverlay";
 import { useDrive } from "./features/drive/drive";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,6 +26,7 @@ const minimumStartup = new Promise<void>((resolve) => window.setTimeout(resolve,
 showStartupStatus("Cargando tus preferencias…");
 // Load persisted state before the first render so the UI never flashes defaults.
 await Promise.allSettled([useUi, useLibrary, useSettings, useChats, useGodot, useDiscord, useRuleLibrary, useDrive].map((s) => s.persist.rehydrate()));
+watchNativeFullscreen();
 initTheme();
 // Discord: reconnect silently with the token saved in the keyring (never read by the UI).
 void import("./services/secrets").then(({ secretPresent }) =>

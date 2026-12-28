@@ -191,6 +191,17 @@ pub fn preview_reveal(root: String, dir: String) -> Result<(), String> {
     crate::process::command(opener).arg(&d).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Opens the open project's folder in Finder / Explorer (left sidebar button).
+#[tauri::command]
+pub fn project_reveal(root: String) -> Result<(), String> {
+    let d = std::path::Path::new(&root);
+    if !d.is_dir() {
+        return Err("La carpeta del proyecto no existe".into());
+    }
+    let opener = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    crate::process::command(opener).arg(d).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

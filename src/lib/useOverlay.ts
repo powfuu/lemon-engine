@@ -32,3 +32,17 @@ export function useOverlay(open: boolean, el?: RefObject<HTMLElement | null>) {
     };
   }, [open, el]);
 }
+
+/**
+ * A video put in native fullscreen (its own ⛶ button) covers the web view, but the native game
+ * window sits above the web view: count native fullscreen as a blocking overlay so the game hides.
+ */
+export function watchNativeFullscreen() {
+  let on = false;
+  document.addEventListener("fullscreenchange", () => {
+    const now = !!document.fullscreenElement;
+    if (now === on) return;
+    on = now;
+    useUi.setState((s) => ({ overlays: Math.max(0, s.overlays + (now ? 1 : -1)) }));
+  });
+}
