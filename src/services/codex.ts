@@ -12,7 +12,7 @@ export interface CodexStatus {
 export interface LimitWindow { usedPercent: number; windowMinutes: number; resetsAt: number }
 export interface CodexLimits { plan: string | null; primary: LimitWindow | null; secondary: LimitWindow | null; sessionTokens: number; updatedAt: string | null }
 export interface CodexExit { code: number | null; killed: boolean; stderr: string }
-export interface CodexRunArgs { runId: string; root: string; studio: string | null; prompt: string; images: string[]; model: string | null; effort?: string; fast?: boolean; session: string | null; godot?: string | null }
+export interface CodexRunArgs { runId: string; root: string; studio: string | null; prompt: string; images: string[]; model: string | null; effort?: string; fast?: boolean; session: string | null; godot?: string | null; preview?: string | null }
 
 /** OpenAI's Codex CLI signed in with the user's ChatGPT plan (src-tauri/src/commands/codex.rs). */
 export const codex = {

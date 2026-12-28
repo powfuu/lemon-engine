@@ -177,7 +177,6 @@ impl Mp4Encoder {
 }
 
 /// Encodes a list of frame files as an MP4.
-#[cfg(test)]
 pub fn encode_mp4(frames: &[PathBuf], fps: u32, out: &Path) -> Result<usize, String> {
     let (w, h, _) = frames.iter().find_map(|p| read_rgba(p).ok()).ok_or("No se grabó ningún fotograma")?;
     let mut e = Mp4Encoder::new(w, h, fps)?;

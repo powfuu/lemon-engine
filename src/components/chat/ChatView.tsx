@@ -24,6 +24,7 @@ import { highlight } from "../../lib/syntax";
 import type { ID } from "../../types";
 import { Composer } from "./Composer";
 import { ToolCard, ToolGroup } from "./ToolCard";
+import { PreviewCard } from "./PreviewCard";
 
 /** New content rises in with a soft spring. */
 const enter = { initial: rise().initial, animate: rise().animate };
@@ -296,7 +297,7 @@ const StableMessage = memo(Message);
 const StableFooter = memo(TurnFooter);
 const StableTools = memo(ToolGroup, (a, b) => a.items.length === b.items.length && a.items.every((item, i) => item === b.items[i]));
 
-function Message({ m, root }: { m: ChatMessage; root: string }) {
+function Message({ m, root, threadId }: { m: ChatMessage; root: string; threadId: string }) {
   const motionProps = enterFor(!useContext(InitialIds).has(m.id));
   switch (m.kind) {
     case "user":
@@ -317,6 +318,8 @@ function Message({ m, root }: { m: ChatMessage; root: string }) {
       return <ToolCard m={m} />;
     case "error":
       return <ErrorCard text={m.text} />;
+    case "preview":
+      return <motion.div {...motionProps}><PreviewCard m={m} threadId={threadId} /></motion.div>;
     case "note":
       return (
         <motion.div {...motionProps} className="flex items-center gap-1.5 text-[11.5px] text-faint">
@@ -374,7 +377,7 @@ export function ChatView({ id }: { id: ID }) {
   // Last message of each turn gets the turn footer.
   const lastOfTurn = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of thread?.messages ?? []) if (m.kind === "assistant" || m.kind === "tool") map.set(m.turnId, m.id);
+    for (const m of thread?.messages ?? []) if (m.kind === "assistant" || m.kind === "tool" || m.kind === "preview") map.set(m.turnId, m.id);
     return map;
   }, [thread?.messages]);
 
@@ -416,11 +419,11 @@ export function ChatView({ id }: { id: ID }) {
             const lastId = b.kind === "tools" ? b.items.at(-1)!.id : b.m.id;
             // Stable key: a tool group keeps its first id, so new tools extend it instead of remounting it.
             const key = b.kind === "tools" ? b.items[0]!.id : b.m.id;
-            const tid = b.kind === "tools" ? b.items[0]!.turnId : b.m.kind === "assistant" ? b.m.turnId : undefined;
+            const tid = b.kind === "tools" ? b.items[0]!.turnId : b.m.kind === "assistant" || b.m.kind === "preview" ? b.m.turnId : undefined;
             const turn = tid && lastOfTurn.get(tid) === lastId ? turnById.get(tid) : undefined;
             return (
               <Fragment key={key}>
-                {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} root={thread.projectId} />}
+                {b.kind === "tools" ? <StableTools items={b.items} /> : <StableMessage m={b.m} root={thread.projectId} threadId={id} />}
                 {turn && <StableFooter threadId={id} turn={turn} />}
               </Fragment>
             );

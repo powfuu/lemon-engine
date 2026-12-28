@@ -110,6 +110,8 @@ function one(m: ChatMessage): PhoneMessage | null {
     tool.target = tool.target.slice(0, 160);
     return { id: m.id, role: "tool", text: `${tool.verb} ${tool.target}`.trim(), tool };
   }
+  // The phone shows a line for an agent result; its videos stay in the studio.
+  if (m.kind === "preview") return { id: m.id, role: "note", text: `Resultado del agente: ${m.media.length} vista(s) previa(s)${m.files.length ? `, ${m.files.length} archivo(s) para importar` : ""}` };
   const text = body(m.text, m.kind === "assistant" ? ASSISTANT_MAX : USER_MAX);
   const files = m.kind === "user" ? phoneFiles(m.images) : [];
   if (!text && !files.length) return null;

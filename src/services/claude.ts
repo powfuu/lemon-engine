@@ -8,7 +8,7 @@ export interface ClaudeStatus {
   plan: string | null;
 }
 export interface ClaudeExit { code: number | null; killed: boolean; stderr: string }
-export interface ClaudeRunArgs { runId: string; root: string; studio: string | null; prompt: string; images: string[]; model: string | null; effort: string | null; session: string | null; apiKey: boolean; godot?: string | null }
+export interface ClaudeRunArgs { runId: string; root: string; studio: string | null; prompt: string; images: string[]; model: string | null; effort: string | null; session: string | null; apiKey: boolean; godot?: string | null; preview?: string | null }
 
 /** Anthropic's Claude Code CLI signed in with the user's account (src-tauri/src/commands/claude.rs). */
 export const claude = {

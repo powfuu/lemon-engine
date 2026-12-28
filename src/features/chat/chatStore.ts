@@ -1,5 +1,6 @@
 import { effortOptions, type Engine, type RunChoice } from "./effort";
 import { ensureGodot } from "../installer/installer";
+import { previews, type PreviewMedia } from "../../services/previews";
 import { engineHandoff, engineModel, isClaude } from "./engine";
 import { usableEngine } from "./engines";
 import { useCodexStatus } from "./codexStatus";
@@ -88,7 +89,9 @@ export type ChatMessage =
       id: string; kind: "tool"; turnId: string; callId: string; name: ToolName; args: Record<string, unknown>;
       status: "running" | "ok" | "error" | "cancelled"; output?: string; image?: string; startedAt: number; endedAt?: number;
     }
-  | { id: string; kind: "error" | "note"; text: string; at: number };
+  | { id: string; kind: "error" | "note"; text: string; at: number }
+  /** What the agent left in its turn's preview folder (videos, images, proposed files), like Codex. */
+  | { id: string; kind: "preview"; turnId: string; at: number; root: string; dir: string; media: PreviewMedia[]; files: string[]; errors: string[]; imported?: string[] };
 
 export interface ChatThread {
   efforts?: Record<string, string>;
@@ -228,8 +231,9 @@ export const useChats = create<ChatState>()(
         const cards = new Map<string, string>();
         const model = choice.model || null;
         let failed = false;
+        const preview = await previews.prepare(roots.game, threadId, turnId).catch(() => null);
         const exit = await codex.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null, godot: await ensureGodot().catch(() => null) },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort, fast: choice.fast, session: th().codexSession ?? null, godot: await ensureGodot().catch(() => null), preview },
           (line) => {
             for (const op of codexOps(line, roots.game!)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, codexSession: op.id }));
@@ -248,12 +252,21 @@ export const useChats = create<ChatState>()(
             }
           },
         );
+        await showPreview(threadId, turnId, roots.game, preview);
         if (exit.killed || rt(threadId).stopped) return "stopped";
         if (exit.code !== 0 && !failed) {
           addMsg(threadId, { id: uid(), kind: "error", at: Date.now(), text: exit.stderr.trim().split("\n").filter((l) => !/approval|TUI|Reading additional input/.test(l)).slice(-4).join("\n") || `Codex terminó con código ${exit.code}` });
           failed = true;
         }
         return failed ? "error" : "done";
+      }
+
+      /** After a turn: the result card (videos turned from frames, images, proposed files), if the agent left any. */
+      async function showPreview(threadId: string, turnId: string, root: string, dir: string | null) {
+        if (!dir) return;
+        const p = await previews.collect(root, dir).catch(() => null);
+        if (!p || (!p.media.length && !p.files.length && !p.errors.length)) return;
+        addMsg(threadId, { id: uid(), kind: "preview", turnId, at: Date.now(), root, dir: p.dir, media: p.media, files: p.files, errors: p.errors });
       }
 
       /** Runs one turn on Claude Code (Anthropic account), streamed into the thread exactly like Codex. */
@@ -276,8 +289,9 @@ export const useChats = create<ChatState>()(
         const model = choice.model || null;
         const parse = claudeParser(roots.game);
         let failed = false;
+        const preview = await previews.prepare(roots.game, threadId, turnId).catch(() => null);
         const exit = await claude.run(
-          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi", godot: await ensureGodot().catch(() => null) },
+          { runId, root: roots.game, studio: roots.studio, prompt, images, model, effort: choice.effort ?? null, session: th().claudeSession ?? null, apiKey: choice.engine === "claudeApi", godot: await ensureGodot().catch(() => null), preview },
           (line) => {
             for (const op of parse(line)) {
               if (op.op === "session") patchThread(threadId, (x) => ({ ...x, claudeSession: op.id }));
@@ -297,6 +311,7 @@ export const useChats = create<ChatState>()(
             }
           },
         );
+        await showPreview(threadId, turnId, roots.game, preview);
         if (exit.killed || rt(threadId).stopped) return "stopped";
         if (exit.code !== 0 && !failed) {
           // A resumed session that no longer exists: start a fresh one next time.

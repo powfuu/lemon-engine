@@ -2,6 +2,7 @@ mod commands;
 mod fonts;
 mod git;
 mod godot;
+pub mod godot_proxy;
 mod persistence;
 mod process;
 mod protocol;
@@ -286,6 +287,11 @@ pub fn run() {
             commands::godot::godot_frame,
             commands::godot::godot_save_state,
             commands::recording::godot_web_frame,
+            commands::previews::preview_prepare,
+            commands::previews::preview_collect,
+            commands::previews::preview_read,
+            commands::previews::preview_import,
+            commands::previews::preview_reveal,
             commands::recording::godot_web_screenshot,
             commands::recording::godot_record_start,
             commands::recording::godot_record_stop,

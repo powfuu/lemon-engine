@@ -107,6 +107,7 @@ export function Composer({ threadId }: { threadId: string }) {
           </div>
         )}
         <textarea
+          data-composer={threadId}
           ref={ref}
           value={draft.text}
           rows={2}
