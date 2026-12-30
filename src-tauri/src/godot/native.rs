@@ -340,7 +340,10 @@ pub fn run(
     #[cfg(windows)]
     let (id, pid, child) = spawn_windows(godot, root, &args, ch)?;
     // Never let the game take the focus away from what the user is doing; a hot-reload restart
-    // (`start_hidden`) not even from the studio, so typing in the chat is not cut.
+    // (`start_hidden`) not even from the studio, so typing in the chat is not cut. Windows-only:
+    // guard_windows and the focus guard are Win32; on macOS the game is launched detached (no pid)
+    // and does not steal focus.
+    #[cfg(windows)]
     if let Some(p) = pid {
         super::guard_windows::STUDIO_GAME.store(p, std::sync::atomic::Ordering::SeqCst);
         crate::godot_proxy::focus::guard_launch(p, start_hidden);
