@@ -62,16 +62,25 @@ fn acquire_slot() -> Option<File> {
 pub fn run() -> i32 {
     let real = std::env::var_os(REAL).unwrap_or_default();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // The studio's own integrated preview launches Godot with --embedded (drawn inside the studio via
+    // a CAContext, no window of its own). The "keep behind" background logic has nothing to push
+    // behind for it, and on macOS its window-order polling deadlocks the studio's webview URL-scheme
+    // dispatch (the game freezes at "Conectando la imagen del juego…"). It also must run at normal
+    // priority to preview smoothly. So for an embedded launch: no nice, no keep-behind.
+    let embedded = args.iter().any(|a| a == "--embedded");
     let _slot = acquire_slot();
     #[cfg(windows)]
-    if std::env::var_os("LEMON_GODOT_VISIBLE").is_none() {
+    if !embedded && std::env::var_os("LEMON_GODOT_VISIBLE").is_none() {
         if let Some(code) = hidden::run(&real, &args) {
             return code;
         }
     }
     // Below normal priority, so agent work yields to the user (typing, playing). macOS: through nice.
+    // The embedded preview is the user's own game — keep it at normal priority.
     #[cfg(unix)]
-    let mut cmd = {
+    let mut cmd = if embedded {
+        Command::new(&real)
+    } else {
         let mut c = Command::new("nice");
         c.arg("-n").arg("10").arg(&real);
         c
@@ -79,7 +88,7 @@ pub fn run() -> i32 {
     #[cfg(not(unix))]
     let mut cmd = Command::new(&real);
     #[cfg(windows)]
-    {
+    if !embedded {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0000_4000); // BELOW_NORMAL_PRIORITY_CLASS
     }
@@ -99,14 +108,14 @@ pub fn run() -> i32 {
     let _job = focus::kill_with_us(&child);
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     #[cfg(any(windows, target_os = "macos"))]
-    let watcher = {
+    let watcher = (!embedded).then(|| {
         let (done, pid) = (done.clone(), child.id());
         std::thread::spawn(move || focus::keep_behind(pid, before, &done))
-    };
+    });
     let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
     done.store(true, std::sync::atomic::Ordering::SeqCst);
     #[cfg(any(windows, target_os = "macos"))]
-    let _ = watcher.join();
+    let _ = watcher.map(|w| w.join());
     code
 }
 
