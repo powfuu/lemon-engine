@@ -180,9 +180,13 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: Rect
             *last = Some(state);
             return Ok(true);
         }
-        // An owned popup always stays above its owner: only raise it / refresh its frame the first time.
-        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | if first || restyled { SWP_FRAMECHANGED } else { SWP_NOZORDER };
-        SetWindowPos(h, Some(HWND_TOP), want.0, want.1, want.2, want.3, flags)
+        // An owned popup always stays above its owner: only set its place the first time. Right
+        // above the studio, never HWND_TOP: that lifted the game over whatever app the user was in.
+        let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW | if first || restyled { SWP_FRAMECHANGED } else { SWP_NOZORDER };
+        let owner = hwnd(parent);
+        let above_owner = GetWindow(owner, GW_HWNDPREV).ok().filter(|w| !w.0.is_null() && w.0 != h.0);
+        let after = if GetForegroundWindow() == owner || above_owner.is_none() { HWND_TOP } else { above_owner.unwrap() };
+        SetWindowPos(h, Some(after), want.0, want.1, want.2, want.3, flags)
             .map_err(|e| e.to_string())?;
         if holes_changed {
             set_holes(h, (r.2.max(1), r.3.max(1)), holes);

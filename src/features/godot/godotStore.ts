@@ -29,7 +29,8 @@ export interface GodotState {
   pendingChange?: string;
   /** Hot reload restart in progress: the last frame stays on screen (game window hidden) until
    *  the restarted game reports it is back where it was. */
-  restoring?: { frame?: string };
+  /** Game window hidden while Godot restarts (`frame`: last picture shown meanwhile) or boots (`boot`). */
+  restoring?: { frame?: string; boot?: boolean };
   webUrl?: string;
   ptyId?: number;
   /** Bumped after each successful export: remounts the game iframe. */
@@ -251,6 +252,7 @@ export const useGodot = create<GodotState>()(
               else if (e.data.includes("[LemonSetup]")) noteSetupPending(e.data.split("[LemonSetup]")[1]);
               else if (e.data.includes("[LemonLive]")) noteLiveResult(true);
               if (e.data.includes("[LemonRestored]")) endRestoring();
+              if (e.data.includes("[LemonReady]") && get().restoring?.boot) endRestoring();
               if (/Failed to load script|Failed loading scene/.test(e.data) && !e.data.includes("[LemonPending]")) {
                 flushLog();
                 // Godot keeps running. Marking the session as error hid the picture on both
@@ -289,6 +291,13 @@ export const useGodot = create<GodotState>()(
             : (lastBounds ?? { x: 0, y: 0, width: 640, height: 480, visible: true, top: true });
           const scene = startScene;
           startScene = null;
+          // Play: keep the window hidden (black panel) while Godot boots, so its empty boot screen
+          // never shows, and launch it in the background (it does not take the focus).
+          if (!get().restoring && !script && !get().detached) {
+            set({ restoring: { boot: true } });
+            clearTimeout(restoringTimer);
+            restoringTimer = setTimeout(endRestoring, 12000);
+          }
           const started = await invoke<{ id: number }>("godot_run_native", { godot: bin, root: gameRoot, bounds: b, integrated: !get().detached && get().mode === "integrated", scene, hidden: !!get().restoring, script, onEvent: ch });
           if (stale()) return;
           if (!exited && get().status !== "error") set({ status: "running", ptyId: started.id, testLive: !!script });

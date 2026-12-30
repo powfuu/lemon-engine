@@ -828,6 +828,7 @@ func _ready() -> void:
 	# nothing here can delay the studio connecting.
 	if DisplayServer.get_name() != "embedded":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	_announce_ready()
 	if detached:
 		return # own OS window: decorations, focus and input stay with the game
 	var w := get_window()
@@ -842,6 +843,13 @@ func _ready() -> void:
 		# Windows will re-parent this native window into the studio viewport.
 		# Remove decorations early to avoid a black/captioned frame during attach.
 		w.borderless = true
+
+# The studio keeps the window hidden while Godot boots (no empty boot screen): tell it once the
+# game has drawn a real frame.
+func _announce_ready() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("[LemonReady]")
 
 func _process(d: float) -> void:
 	_poll_changes(d)

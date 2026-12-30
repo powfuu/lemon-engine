@@ -6,6 +6,8 @@ pub mod embed_macos;
 pub mod watch;
 #[cfg(windows)]
 pub mod embed_windows;
+#[cfg(windows)]
+pub mod guard_windows;
 
 use serde::Serialize;
 use std::path::Path;

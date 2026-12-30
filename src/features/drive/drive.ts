@@ -313,6 +313,8 @@ export const useDrive = create<DriveState>()(
       ...persistOptions,
       name: "lemon.drive",
       version: 2,
+      // Older waves are upgraded in merge (upgradeWave); without this zustand drops them on load.
+      migrate: (persisted) => persisted as DriveState,
       partialize: ({ waves, selected }) => ({ waves, selected }),
       // Upgrades first-version waves; a wave that was running or queued when the app closed is
       // stopped, and resumes where it was when run again.

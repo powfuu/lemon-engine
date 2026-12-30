@@ -199,7 +199,7 @@ export function GodotPanel({ root }: { root: string | null }) {
               <div className="pointer-events-none absolute inset-0 z-10">
                 {g.restoring.frame && <img src={g.restoring.frame} alt="" className="size-full object-cover" />}
                 <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-[11.5px] text-white/90 backdrop-blur">
-                  <span className="size-1.5 animate-pulse rounded-full bg-accent" /> Aplicando cambios…
+                  <span className="size-1.5 animate-pulse rounded-full bg-accent" /> {g.restoring.boot ? "Iniciando el juego…" : "Aplicando cambios…"}
                 </span>
               </div>
             )}

@@ -279,7 +279,7 @@ pub(crate) mod focus {
 
     /// Gives the foreground back to `to` (Windows only lets the foreground's input queue do it,
     /// so join Godot's queue for the call).
-    fn give_back(to: isize) {
+    pub(crate) fn give_back(to: isize) {
         unsafe {
             let to = HWND(to as *mut core::ffi::c_void);
             if !IsWindow(Some(to)).as_bool() { return }

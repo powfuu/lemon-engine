@@ -149,9 +149,8 @@ pub(crate) fn run_blocking(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(g) = godot {
-        cmd.env("GODOT", g);
-    }
+    // Through the proxy like Codex and Claude Code: queued, on the invisible desktop, no focus theft.
+    super::codex::with_godot(&mut cmd, godot.as_deref());
     let mut child = cmd.spawn().map_err(|e| format!("No se pudo ejecutar el comando: {e}"))?;
     #[cfg(windows)]
     let job = job_for(&child);

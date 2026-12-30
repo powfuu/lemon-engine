@@ -157,6 +157,9 @@ pub fn run() {
             ));
         })
         .setup(|app| {
+            // No Godot window (agents, editors, debug runs) may take the screen from the user.
+            #[cfg(windows)]
+            godot::guard_windows::start();
             let handle = app.handle().clone();
             // Keep the main window accessible even if frontend initialization fails.
             tauri::async_runtime::spawn(async move {
