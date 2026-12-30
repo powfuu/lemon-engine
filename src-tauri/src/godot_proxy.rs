@@ -3,8 +3,10 @@
 //! with the same arguments, output and exit code, and adds three things:
 //! - A queue: at most a few Godot processes from agents at once (an agent once opened ~30 and the
 //!   PC sat at 99 %). Extra ones wait for a free slot instead of failing, so no work is lost.
-//! - No focus stealing: a window Godot opens goes behind, and focus returns to where it was
-//!   (Lemon Studio, or whatever the user was using).
+//! - No focus stealing: on Windows Godot runs on a separate, invisible desktop of the session, so
+//!   its windows never show up or take the focus (typing, a fullscreen game: nothing is touched)
+//!   while it still renders (Movie Maker videos work). Elsewhere, or if that fails, a window
+//!   Godot opens is sent behind and focus returns to where it was.
 //! - No orphans: if the agent's command is killed (timeout, stop), its Godot dies with it.
 
 use std::ffi::OsString;
@@ -61,7 +63,26 @@ pub fn run() -> i32 {
     let real = std::env::var_os(REAL).unwrap_or_default();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let _slot = acquire_slot();
+    #[cfg(windows)]
+    if std::env::var_os("LEMON_GODOT_VISIBLE").is_none() {
+        if let Some(code) = hidden::run(&real, &args) {
+            return code;
+        }
+    }
+    // Below normal priority, so agent work yields to the user (typing, playing). macOS: through nice.
+    #[cfg(unix)]
+    let mut cmd = {
+        let mut c = Command::new("nice");
+        c.arg("-n").arg("10").arg(&real);
+        c
+    };
+    #[cfg(not(unix))]
     let mut cmd = Command::new(&real);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_4000); // BELOW_NORMAL_PRIORITY_CLASS
+    }
     cmd.args(&args).env_remove(REAL);
     #[cfg(windows)]
     let before = focus::foreground();
@@ -89,8 +110,99 @@ pub fn run() -> i32 {
     code
 }
 
+/// Windows: Godot on its own desktop ("lemon-agents"), invisible and unable to take the focus.
 #[cfg(windows)]
-mod focus {
+mod hidden {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, SetHandleInformation, HANDLE_FLAG_INHERIT};
+    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS};
+    use windows::Win32::System::Threading::*;
+
+    const DESKTOP: &str = "lemon-agents";
+    const GENERIC_ALL: u32 = 0x1000_0000;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// One argument quoted the way CommandLineToArgvW / the CRT parse it.
+    pub(crate) fn quote(arg: &[u16], out: &mut Vec<u16>) {
+        let (sp, tab, q, bs) = (b' ' as u16, b'\t' as u16, b'"' as u16, b'\\' as u16);
+        if !arg.is_empty() && !arg.iter().any(|&c| c == sp || c == tab || c == q) {
+            out.extend_from_slice(arg);
+            return;
+        }
+        out.push(q);
+        let mut slashes = 0;
+        for &c in arg {
+            if c == bs {
+                slashes += 1;
+                continue;
+            }
+            if c == q {
+                out.extend(std::iter::repeat_n(bs, slashes * 2 + 1));
+            } else {
+                out.extend(std::iter::repeat_n(bs, slashes));
+            }
+            slashes = 0;
+            out.push(c);
+        }
+        out.extend(std::iter::repeat_n(bs, slashes * 2));
+        out.push(q);
+    }
+
+    /// None when the hidden launch is not possible (then the caller uses the normal one).
+    pub fn run(real: &OsString, args: &[OsString]) -> Option<i32> {
+        unsafe {
+            let desk = CreateDesktopW(PCWSTR(wide(DESKTOP).as_ptr()), PCWSTR::null(), None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL, None).ok()?;
+            let mut cmd: Vec<u16> = Vec::new();
+            quote(&real.encode_wide().collect::<Vec<_>>(), &mut cmd);
+            for a in args {
+                cmd.push(b' ' as u16);
+                quote(&a.encode_wide().collect::<Vec<_>>(), &mut cmd);
+            }
+            cmd.push(0);
+            let mut desk_name = wide(DESKTOP);
+            let mut si = STARTUPINFOW { cb: std::mem::size_of::<STARTUPINFOW>() as u32, lpDesktop: PWSTR(desk_name.as_mut_ptr()), ..Default::default() };
+            // Same output as a normal child: the agent reads Godot's logs and errors.
+            let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|k| GetStdHandle(k).unwrap_or_default());
+            let usable = std[1..].iter().all(|h| !h.is_invalid() && !h.0.is_null());
+            if usable {
+                for h in std.iter().filter(|h| !h.is_invalid() && !h.0.is_null()) {
+                    let _ = SetHandleInformation(*h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT);
+                }
+                si.dwFlags = STARTF_USESTDHANDLES;
+                si.hStdInput = std[0];
+                si.hStdOutput = std[1];
+                si.hStdError = std[2];
+            }
+            let mut pi = PROCESS_INFORMATION::default();
+            // The child must not see the proxy switch, or a Godot it spawns would loop back here.
+            std::env::remove_var(super::REAL);
+            // Below normal: agent work yields to whatever the user is doing (typing, a game).
+            let made = CreateProcessW(PCWSTR::null(), Some(PWSTR(cmd.as_mut_ptr())), None, None, usable, BELOW_NORMAL_PRIORITY_CLASS, None, PCWSTR::null(), &si, &mut pi);
+            if made.is_err() {
+                std::env::set_var(super::REAL, real);
+                let _ = CloseDesktop(desk);
+                return None;
+            }
+            let _job = super::focus::kill_process_with_us(pi.hProcess);
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            let mut code = 1u32;
+            let _ = GetExitCodeProcess(pi.hProcess, &mut code);
+            let _ = CloseHandle(pi.hThread);
+            let _ = CloseHandle(pi.hProcess);
+            let _ = CloseDesktop(desk);
+            Some(code as i32)
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) mod focus {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
@@ -106,15 +218,19 @@ mod focus {
     /// Kill-on-close job: when this proxy dies (agent stopped, timeout), Godot goes with it.
     pub fn kill_with_us(child: &std::process::Child) -> Option<isize> {
         use std::os::windows::io::AsRawHandle;
+        kill_process_with_us(windows::Win32::Foundation::HANDLE(child.as_raw_handle() as *mut core::ffi::c_void))
+    }
+
+    pub fn kill_process_with_us(process: windows::Win32::Foundation::HANDLE) -> Option<isize> {
         use windows::core::PCWSTR;
-        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::Foundation::CloseHandle;
         use windows::Win32::System::JobObjects::*;
         unsafe {
             let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             let set = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const core::ffi::c_void, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
-            if set.and_then(|_| AssignProcessToJobObject(job, HANDLE(child.as_raw_handle() as *mut core::ffi::c_void))).is_err() {
+            if set.and_then(|_| AssignProcessToJobObject(job, process)).is_err() {
                 let _ = CloseHandle(job);
                 return None;
             }
@@ -138,6 +254,27 @@ mod focus {
         let mut f = Find { pid, out: Vec::new() };
         unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut f as *mut Find as isize)); }
         f.out
+    }
+
+    /// The studio's own game (started or restarted by hot reload while the user is elsewhere):
+    /// for its first seconds, if the game or the studio takes the foreground away from the app the
+    /// user was in (a game, the browser…), give it back. Starting it from the studio itself is not
+    /// touched (the studio was already in front), unless it is a background restart.
+    pub fn guard_launch(pid: u32, background: bool) {
+        let before = foreground();
+        let me = std::process::id();
+        let owner = |h: isize| { let mut p = 0u32; unsafe { GetWindowThreadProcessId(HWND(h as *mut core::ffi::c_void), Some(&mut p)); } p };
+        if before == 0 || (owner(before) == me && !background) { return }
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(10) {
+                let fg = foreground();
+                if fg != before && fg != 0 && matches!(owner(fg), p if p == pid || (p == me && owner(before) != me)) {
+                    give_back(before);
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
     }
 
     /// Gives the foreground back to `to` (Windows only lets the foreground's input queue do it,
@@ -216,5 +353,23 @@ mod focus {
             }
             std::thread::sleep(Duration::from_millis(150));
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    fn q(a: &str) -> String {
+        let mut out = Vec::new();
+        super::hidden::quote(&a.encode_utf16().collect::<Vec<_>>(), &mut out);
+        String::from_utf16(&out).unwrap()
+    }
+
+    #[test]
+    fn quotes_like_the_crt() {
+        assert_eq!(q("--path"), "--path");
+        assert_eq!(q(""), "\"\"");
+        assert_eq!(q("C:\\My Games\\p"), "\"C:\\My Games\\p\"");
+        assert_eq!(q("a\"b c"), "\"a\\\"b c\"");
+        assert_eq!(q("dir with\\"), "\"dir with\\\\\"");
     }
 }

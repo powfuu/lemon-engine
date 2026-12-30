@@ -29,6 +29,26 @@ export function newSession(project = useLibrary.getState().current): string | un
   return id;
 }
 
+/**
+ * "Enviar ya" while the chat is busy: runs the message right away in a new parallel session of
+ * the same chat (same engine and effort, the chosen agent) instead of queueing it. The user stays
+ * where they are; the new session's tab shows it working.
+ */
+export function sendParallel(threadId: string, agentId: string, text: string, images: string[]): string | undefined {
+  const chats = useChats.getState();
+  const cur = chats.threads[threadId];
+  if (!cur || (!text.trim() && !images.length)) return undefined;
+  const group = cur.group ?? cur.id;
+  const title = text.trim().split("\n")[0]!.slice(0, 32) || "Sesión en paralelo";
+  const id = chats.newThread(cur.projectId, agentId, { group, title });
+  if (cur.engine) chats.setEngine(id, cur.engine);
+  for (const [k, v] of Object.entries(cur.efforts ?? {})) chats.setEffort(id, k, v);
+  const d = chats.drafts[threadId];
+  if (d && d.text === text) chats.setDraft(threadId, { text: "", images: [] });
+  void chats.send(id, text, images);
+  return id;
+}
+
 /** Starts a fresh conversation in the dock. */
 export function newThread(project = useLibrary.getState().current): string | undefined {
   if (!project) return undefined;

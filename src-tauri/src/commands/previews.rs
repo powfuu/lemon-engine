@@ -12,6 +12,8 @@ const IMAGE: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 /// Frames per second of a frame folder without `fps.txt` (what the instructions ask Godot for).
 const DEFAULT_FPS: u32 = 30;
 const MAX_MEDIA: u64 = 300 * 1024 * 1024;
+/// Results (videos, images, frames) are deleted after this long.
+const KEEP: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,13 +71,39 @@ fn ext(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
+/// Deletes turn folders older than KEEP (and thread folders left empty). Never touches `keep`.
+fn prune(base: &Path, keep: &Path, max_age: std::time::Duration) {
+    let now = std::time::SystemTime::now();
+    let old = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age > max_age);
+    let Ok(threads) = std::fs::read_dir(base) else { return };
+    for t in threads.flatten() {
+        let tp = t.path();
+        if !tp.is_dir() { continue }
+        if let Ok(turns) = std::fs::read_dir(&tp) {
+            for u in turns.flatten() {
+                let up = u.path();
+                if up.is_dir() && up != keep && !keep.starts_with(&up) && old(&up) {
+                    let _ = std::fs::remove_dir_all(&up);
+                }
+            }
+        }
+        if std::fs::read_dir(&tp).map(|mut r| r.next().is_none()).unwrap_or(false) {
+            let _ = std::fs::remove_dir(&tp);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn preview_prepare(root: String, thread: String, turn: String) -> Result<String, String> {
     if !safe_segment(&thread) || !safe_segment(&turn) {
         return Err("Identificador no válido".into());
     }
-    let dir = base(&root)?.join(&thread).join(&turn);
+    let b = base(&root)?;
+    let dir = b.join(&thread).join(&turn);
     std::fs::create_dir_all(dir.join("files")).map_err(|e| e.to_string())?;
+    // Housekeeping off the agent's path: old results go after 3 days.
+    let keep = dir.clone();
+    std::thread::spawn(move || prune(&b, &keep, KEEP));
     Ok(dir.to_string_lossy().into_owned())
 }
 
@@ -205,6 +233,21 @@ pub fn project_reveal(root: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prune_removes_only_old_turns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let b = tmp.path();
+        let cur = b.join("t1").join("now");
+        std::fs::create_dir_all(&cur).unwrap();
+        std::fs::create_dir_all(b.join("t2").join("old")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::create_dir_all(b.join("t1").join("fresh")).unwrap();
+        prune(b, &cur, std::time::Duration::from_millis(15));
+        assert!(cur.exists());
+        assert!(b.join("t1").join("fresh").exists());
+        assert!(!b.join("t2").exists());
+    }
 
     #[test]
     fn segments_are_plain_ids() {

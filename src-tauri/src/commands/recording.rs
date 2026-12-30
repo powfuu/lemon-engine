@@ -228,10 +228,21 @@ pub fn encode_mp4(frames: &[PathBuf], fps: u32, out: &Path) -> Result<usize, Str
     // player decodes, with an area filter so lines stay crisp instead of aliasing.
     let (tw, th) = fit_1080(w, h);
     let mut e = Mp4Encoder::with_quality(tw, th, fps, true)?;
-    for p in frames {
-        if let Ok((fw, fh, px)) = read_rgba(p) {
-            if (fw, fh) != (w, h) { continue; }
-            let px = if (tw, th) == (w, h) { px } else { downscale(&px, w as usize, h as usize, tw as usize, th as usize) };
+    // PNG decoding and resizing dominate (the encoder is fast): do them on every core, a batch of
+    // frames at a time (bounded memory), and feed the encoder in order.
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 12);
+    let prepare = |p: &PathBuf| -> Option<Vec<u8>> {
+        let (fw, fh, px) = read_rgba(p).ok()?;
+        if (fw, fh) != (w, h) { return None; }
+        Some(if (tw, th) == (w, h) { px } else { downscale(&px, w as usize, h as usize, tw as usize, th as usize) })
+    };
+    for batch in frames.chunks(workers * 2) {
+        let ready: Vec<Option<Vec<u8>>> = std::thread::scope(|sc| {
+            let per = batch.len().div_ceil(workers).max(1);
+            let handles: Vec<_> = batch.chunks(per).map(|part| sc.spawn(move || part.iter().map(prepare).collect::<Vec<_>>())).collect();
+            handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+        });
+        for px in ready.into_iter().flatten() {
             e.push(tw, th, px)?;
         }
     }

@@ -339,6 +339,9 @@ pub fn run(
     }, ch).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     let (id, pid, child) = spawn_windows(godot, root, &args, ch)?;
+    // Never let the game take the focus away from what the user is doing; a hot-reload restart
+    // (`start_hidden`) not even from the studio, so typing in the chat is not cut.
+    if let Some(p) = pid { crate::godot_proxy::focus::guard_launch(p, start_hidden); }
     // Hot reload restart: Windows shows the new game window (boot screen, intro…) the moment
     // Godot creates it, before the studio can place it. Keep it hidden from the first instant
     // until the studio asks to show it (when the game reports it is restored).

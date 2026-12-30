@@ -47,12 +47,23 @@ export const useGit = create<GitState>()((set) => ({
   },
 }));
 
-/** Refreshes the open project. The assistant edits files constantly, so poll. */
-function refreshActiveWorkspace() {
+/**
+ * Refreshes the open project. The assistant edits files constantly, so poll: every 4 s while the
+ * studio is in use (status) and a remote check every 30 s, so pulls show up on their own. With the
+ * studio in the background (playing, browsing) both slow down to save CPU, and catch up the moment
+ * it gets the focus back.
+ */
+const lastStatus = new Map<string, number>();
+function refreshActiveWorkspace(force = false) {
   const path = useLibrary.getState().current;
   if (document.hidden || !path) return;
-  void useGit.getState().refresh(path);
-  if (fetching.has(path) || Date.now() - (lastFetch.get(path) ?? 0) < 60_000) return;
+  const active = document.hasFocus();
+  const now = Date.now();
+  if (force || active || now - (lastStatus.get(path) ?? 0) >= 20_000) {
+    lastStatus.set(path, now);
+    void useGit.getState().refresh(path);
+  }
+  if (fetching.has(path) || now - (lastFetch.get(path) ?? 0) < (force ? 10_000 : active ? 30_000 : 180_000)) return;
   fetching.add(path);
   lastFetch.set(path, Date.now());
   void gitMore.checkUpstream(path).then(() => useGit.getState().refresh(path), () => {
@@ -61,10 +72,11 @@ function refreshActiveWorkspace() {
 }
 
 if (isTauri) {
-  window.setInterval(refreshActiveWorkspace, 4000);
-  window.addEventListener("focus", refreshActiveWorkspace);
+  window.setInterval(() => refreshActiveWorkspace(), 4000);
+  window.addEventListener("focus", () => refreshActiveWorkspace(true));
+  document.addEventListener("visibilitychange", () => refreshActiveWorkspace(true));
   useLibrary.subscribe((s, prev) => {
-    if (s.current !== prev.current) refreshActiveWorkspace();
+    if (s.current !== prev.current) refreshActiveWorkspace(true);
   });
-  queueMicrotask(refreshActiveWorkspace);
+  queueMicrotask(() => refreshActiveWorkspace(true));
 }

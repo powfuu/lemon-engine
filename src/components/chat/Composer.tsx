@@ -3,8 +3,9 @@ import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { local, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
-import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X, SplitSquareHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { sendParallel } from "../../features/chat/activeThread";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { resolveModel } from "../../features/agents/roles";
 import { useSettings } from "../../stores/settingsStore";
@@ -16,6 +17,7 @@ import { ENGINES, ENGINE_ORDER, isClaude, pickEngine } from "../../features/chat
 import { useEngines } from "../../features/chat/engines";
 import { ENGINE_ICON } from "../settings/EngineSection";
 import { useUi } from "../../stores/uiStore";
+import { cn } from "../../lib/cn";
 import type { Engine } from "../../features/chat/effort";
 
 
@@ -53,7 +55,15 @@ export function Composer({ threadId }: { threadId: string }) {
   const { setDraft, setAgent, send, stop, unqueue } = useChats.getState();
 
   const addFiles = (files: File[]) => toAgent(files.map(local), threadId);
-  const submit = () => void send(threadId, draft.text, draft.images);
+  // While busy: queue (default) or "Enviar ya" in a parallel session with the chosen agent.
+  const [direct, setDirect] = useState(() => localStorage.getItem("lemon.sendDirect") === "1");
+  const [parallelAgent, setParallelAgent] = useState(agentId);
+  useEffect(() => { if (!busy) setParallelAgent(agentId); }, [busy, agentId]);
+  const toggleDirect = () => setDirect((v) => { localStorage.setItem("lemon.sendDirect", v ? "0" : "1"); return !v; });
+  const submit = () => {
+    if (busy && direct) sendParallel(threadId, parallelAgent, draft.text, draft.images);
+    else void send(threadId, draft.text, draft.images);
+  };
   const hasText = draft.text.trim().length > 0 || draft.images.length > 0;
   const canSend = hasText && !noEngine;
 
@@ -112,7 +122,7 @@ export function Composer({ threadId }: { threadId: string }) {
           value={draft.text}
           rows={2}
           aria-label="Mensaje para el asistente"
-          placeholder={busy ? "Escribe otro mensaje para la cola…" : "Describe qué quieres hacer en el juego…"}
+          placeholder={busy ? (direct ? "Se enviará ya, en una sesión en paralelo…" : "Escribe otro mensaje para la cola…") : "Describe qué quieres hacer en el juego…"}
           aria-description="Enter para enviar, Mayús y Enter para una nueva línea, flecha arriba para ver mensajes anteriores"
           onChange={(e) => { hist.current = { index: -1, draft: "" }; setDraft(threadId, { ...draft, text: e.target.value }); }}
           onPaste={(e) => pasteFiles(e, addFiles)}
@@ -143,10 +153,10 @@ export function Composer({ threadId }: { threadId: string }) {
           <AttachButton accept={addFiles} />
           <Select
             ariaLabel="Tipo de tarea"
-            value={agentId}
-            disabled={busy}
+            value={busy && direct ? parallelAgent : agentId}
+            disabled={busy && !direct}
             options={ASSISTANTS.map((a) => ({ value: a.id, label: a.name }))}
-            onChange={(v) => setAgent(threadId, v)}
+            onChange={(v) => (busy ? setParallelAgent(v) : setAgent(threadId, v))}
             className="composer-agent"
           />
           <div className="composer-model">
@@ -178,13 +188,19 @@ export function Composer({ threadId }: { threadId: string }) {
           </button>}
           <div className="ml-auto flex shrink-0 items-center gap-1">
           {busy && (
+            <label title="Activado: el mensaje se ejecuta ya, en una sesión en paralelo de este chat con el agente elegido. Desactivado: se pone en cola." className={cn("flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-lg px-2 text-[11.5px] transition-colors", direct ? "bg-accent/15 text-fg" : "text-muted hover:bg-surface-2")}>
+              <input type="checkbox" checked={direct} onChange={toggleDirect} className="accent-[var(--color-accent)]" />
+              <SplitSquareHorizontal size={12} /> Enviar ya
+            </label>
+          )}
+          {busy && (
             <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">
               <Square size={11} fill="currentColor" />
             </button>
           )}
           {(!busy || hasText) && (
-            <button type="button" aria-label={busy ? "Poner en cola" : "Enviar"} title={busy ? "Poner en cola" : "Enviar"} disabled={!canSend} onClick={submit} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-bg transition hover:opacity-90 disabled:bg-surface-2 disabled:text-faint">
-              {busy ? <ListPlus size={14} /> : <ArrowUp size={14} />}
+            <button type="button" aria-label={busy && !direct ? "Poner en cola" : "Enviar"} title={busy ? (direct ? "Enviar ya en una sesión en paralelo" : "Poner en cola") : "Enviar"} disabled={!canSend} onClick={submit} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-bg transition hover:opacity-90 disabled:bg-surface-2 disabled:text-faint">
+              {busy && !direct ? <ListPlus size={14} /> : <ArrowUp size={14} />}
             </button>
           )}
           </div>

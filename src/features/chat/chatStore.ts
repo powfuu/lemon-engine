@@ -1,4 +1,5 @@
 import { effortOptions, type Engine, type RunChoice } from "./effort";
+import { clearSent } from "./drafts";
 import { ensureGodot } from "../installer/installer";
 import { previews, type PreviewMedia } from "../../services/previews";
 import { engineHandoff, engineModel, isClaude } from "./engine";
@@ -93,7 +94,7 @@ export type ChatMessage =
     }
   | { id: string; kind: "error" | "note"; text: string; at: number }
   /** What the agent left in its turn's preview folder (videos, images, proposed files), like Codex. */
-  | { id: string; kind: "preview"; turnId: string; at: number; root: string; dir: string; media: PreviewMedia[]; files: string[]; errors: string[]; imported?: string[] };
+  | { id: string; kind: "preview"; turnId: string; at: number; root: string; dir: string; media: PreviewMedia[]; files: string[]; errors: string[]; imported?: string[]; implemented?: boolean };
 
 export interface ChatThread {
   efforts?: Record<string, string>;
@@ -172,6 +173,12 @@ function sanitize(t: ChatThread): ChatThread {
     messages: t.messages.map((m) => (m.kind === "tool" && m.status === "running" ? { ...m, status: "cancelled" as const } : m)),
   };
 }
+
+const EVIDENCE_PREFIX = "Resultado visual:";
+/** Automatic follow-up when a turn changed files but left nothing to see. */
+const evidencePrompt = () =>
+  `${EVIDENCE_PREFIX} has cambiado el proyecto pero no has dejado vídeo ni imagen en $LEMON_PREVIEW. Sin cambiar nada más, graba ahora cómo ha quedado lo que acabas de hacer (vídeo si hay movimiento o comportamiento, imagen PNG si es estático), con la escena afectada cargada y la cámara donde se vea el cambio. Responde en una línea.`;
+
 
 // Draft keystrokes and queue updates keep the same thread collection.
 let cachedThreads: ChatState["threads"] | undefined;
@@ -471,7 +478,7 @@ export const useChats = create<ChatState>()(
           if (t.busy) {
             set((s) => ({
               queues: { ...s.queues, [threadId]: [...(s.queues[threadId] ?? []), { id: uid(), text, images, choice }] },
-              drafts: { ...s.drafts, [threadId]: { text: "", images: [] } },
+              drafts: clearSent(s.drafts, threadId, text, images),
             }));
             return;
           }
@@ -491,7 +498,9 @@ export const useChats = create<ChatState>()(
             messages: [...x.messages, { id: uid(), kind: "user", text, images, choice, at: now }],
             turns: [...x.turns, { id: turnId, startedAt: now, status: "running", checkpoints: [] }],
           }));
-          set((s) => ({ drafts: { ...s.drafts, [threadId]: { text: "", images: [] } } }));
+          // Only the composer's own send empties it: a queued message starting (or a remote/worker
+          // send) must not wipe what the user is typing meanwhile.
+          set((s) => ({ drafts: clearSent(s.drafts, threadId, text, images) }));
 
           const loaded = roots.game ? await loadAgentConfig(roots.game) : DEFAULT_CONFIG;
           // The personal library's (latest) version of a rule set wins over the project's snapshot.
@@ -542,6 +551,14 @@ export const useChats = create<ChatState>()(
           patchTurn(threadId, turnId, { status, endedAt: Date.now(), checkpoints: closed, files });
           if (!get().threads[threadId]?.worker) void notify("El asistente ha terminado", files ? `${files} archivos cambiados en ${projectName(get().threads[threadId]?.projectId ?? null)}` : projectName(get().threads[threadId]?.projectId ?? null));
           set((s) => ({ runIds: { ...s.runIds, [threadId]: null } }));
+          // Every turn that changed the project ends with something to see: if the agent left no
+          // video or image, ask it once (first in line) to record the result.
+          const after = get().threads[threadId];
+          const sentText = after?.messages.filter((m) => m.kind === "user").at(-1);
+          const shown = after?.messages.some((m) => m.kind === "preview" && m.turnId === turnId && m.media.length > 0);
+          if (status === "done" && files > 0 && !shown && !after?.worker && !(sentText?.kind === "user" && sentText.text.startsWith(EVIDENCE_PREFIX))) {
+            set((s) => ({ queues: { ...s.queues, [threadId]: [{ id: uid(), text: evidencePrompt(), images: [], choice }, ...(s.queues[threadId] ?? [])] } }));
+          }
           // Next queued message, unless the user stopped this turn (then the queue waits for them).
           const next = status !== "stopped" ? get().queues[threadId]?.[0] : undefined;
           if (next) {

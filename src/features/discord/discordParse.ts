@@ -1,18 +1,25 @@
 import { mediaKind, type MediaKind } from "../studio/media.ts";
 
-export interface DChannel { id: string; name: string; parentName?: string; position: number }
+export interface DChannel { id: string; name: string; parentName?: string; position: number; lastMessageId?: string }
 export interface DAttachment { id: string; url: string; filename: string; contentType?: string; width?: number; height?: number; size: number; isImage: boolean; media: MediaKind }
 export interface DMessage { id: string; author: string; avatarUrl?: string; content: string; at: number; attachments: DAttachment[]; embedsImages: string[] }
 
 /** Text (0) and announcement (5) channels, ordered by category position then channel position. */
 export function parseChannels(json: string): DChannel[] {
-  const all = JSON.parse(json) as { id: string; name: string; type: number; parent_id?: string | null; position?: number }[];
+  const all = JSON.parse(json) as { id: string; name: string; type: number; parent_id?: string | null; position?: number; last_message_id?: string | null }[];
   const cats = new Map(all.filter((c) => c.type === 4).map((c) => [c.id, c]));
   return all
     .filter((c) => c.type === 0 || c.type === 5)
     .map((c) => ({ c, cat: c.parent_id ? cats.get(c.parent_id) : undefined }))
     .sort((a, b) => (a.cat?.position ?? 1e9) - (b.cat?.position ?? 1e9) || (a.c.position ?? 0) - (b.c.position ?? 0))
-    .map(({ c, cat }) => ({ id: c.id, name: c.name, parentName: cat?.name, position: c.position ?? 0 }));
+    .map(({ c, cat }) => ({ id: c.id, name: c.name, parentName: cat?.name, position: c.position ?? 0, ...(c.last_message_id ? { lastMessageId: c.last_message_id } : {}) }));
+}
+
+/** Discord ids (snowflakes) grow with time: compares them without losing precision. */
+export function newerId(a: string | undefined, b: string | undefined): boolean {
+  if (!a) return false;
+  if (!b) return true;
+  return a.length !== b.length ? a.length > b.length : a > b;
 }
 
 /** Discord returns newest first; the result is oldest first (newest last). */

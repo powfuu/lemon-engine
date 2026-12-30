@@ -5,7 +5,7 @@ import { persist } from "zustand/middleware";
 import { persistOptions } from "../../stores/persist";
 import { removeSecret } from "../../services/secrets";
 import { readConfig, writeConfig } from "../studio/studio";
-import { parseChannels, parseGuilds, parseMessages, type DChannel, type DGuild, type DMessage } from "./discordParse";
+import { newerId, parseChannels, parseGuilds, parseMessages, type DChannel, type DGuild, type DMessage } from "./discordParse";
 
 const PAGE = 50;
 
@@ -24,12 +24,16 @@ interface DiscordState {
   error: string | null;
   /** Last page returned fewer than PAGE messages: nothing older. */
   exhausted: Record<string, boolean>;
+  /** Last message seen per channel (persisted): a channel with a newer one has unread messages. */
+  lastRead: Record<string, string>;
+  markRead: (channelId: string, messageId?: string) => void;
   connect: (token: string) => Promise<void>;
   /** Re-validates the token saved in the keyring (never sent to the UI). */
   reconnect: () => Promise<void>;
   loadGuilds: () => Promise<DGuild[]>;
   disconnect: () => Promise<void>;
-  loadChannels: () => Promise<void>;
+  /** `quiet`: background refresh (no spinner, errors ignored). */
+  loadChannels: (quiet?: boolean) => Promise<void>;
   loadMessages: (channelId: string, before?: string) => Promise<void>;
   sendMessage: (channelId: string, content: string, files?: Upload[]) => Promise<void>;
   poll: (channelId: string) => () => void;
@@ -52,6 +56,12 @@ export const useDiscord = create<DiscordState>()(
       loading: false,
       error: null,
       exhausted: {},
+      lastRead: {},
+      markRead: (channelId, messageId) => {
+        const id = messageId ?? get().channels.find((c) => c.id === channelId)?.lastMessageId;
+        if (!id || !newerId(id, get().lastRead[channelId])) return;
+        set((s) => ({ lastRead: { ...s.lastRead, [channelId]: id } }));
+      },
       sendMessage: async (channelId, content, files) => {
         const reply = await invoke<string>("discord_send_message", { channelId, content, files });
         const [message] = parseMessages(`[${reply}]`);
@@ -85,19 +95,25 @@ export const useDiscord = create<DiscordState>()(
         await removeSecret("discord");
         set({ connected: false, botName: "", botId: "", botAvatarUrl: "", guildId: "", guilds: [], channels: [], messages: {}, exhausted: {}, error: null });
       },
-      loadChannels: async () => {
+      loadChannels: async (quiet) => {
         const guildId = get().guildId || (await readConfig().catch(() => null))?.discord.guildId || "";
         if (!guildId) {
           set({ channels: [], error: null });
           return;
         }
-        set({ loading: true });
+        if (!quiet) set({ loading: true });
         try {
-          set({ channels: parseChannels(await get_(`/guilds/${guildId}/channels`)), error: null });
+          const channels = parseChannels(await get_(`/guilds/${guildId}/channels`));
+          set((s) => {
+            // First sight of a channel: what is already there counts as read (only new arrivals light up).
+            const lastRead = { ...s.lastRead };
+            for (const c of channels) if (c.lastMessageId && !lastRead[c.id]) lastRead[c.id] = c.lastMessageId;
+            return { channels, lastRead, ...(quiet ? {} : { error: null }) };
+          });
         } catch (e) {
-          set({ error: String(e) });
+          if (!quiet) set({ error: String(e) });
         } finally {
-          set({ loading: false });
+          if (!quiet) set({ loading: false });
         }
       },
       loadMessages: async (channelId, before) => {
@@ -109,7 +125,9 @@ export const useDiscord = create<DiscordState>()(
             const old = s.messages[channelId] ?? [];
             const seen = new Set(page.map((m) => m.id));
             const merged = [...page, ...old.filter((m) => !seen.has(m.id))].sort((a, b) => a.at - b.at);
-            return { messages: { ...s.messages, [channelId]: merged }, exhausted: before ? { ...s.exhausted, [channelId]: page.length < PAGE } : s.exhausted, error: null };
+            const newest = merged.at(-1)?.id;
+            const channels = newest ? s.channels.map((c) => (c.id === channelId && newerId(newest, c.lastMessageId) ? { ...c, lastMessageId: newest } : c)) : s.channels;
+            return { channels, messages: { ...s.messages, [channelId]: merged }, exhausted: before ? { ...s.exhausted, [channelId]: page.length < PAGE } : s.exhausted, error: null };
           });
         } catch (e) {
           set({ error: String(e) });
@@ -134,6 +152,20 @@ export const useDiscord = create<DiscordState>()(
         await get().loadChannels();
       },
     }),
-    { ...persistOptions, name: "lemon.discord", partialize: (s) => ({ connected: s.connected, botName: s.botName, botId: s.botId, botAvatarUrl: s.botAvatarUrl, guildId: s.guildId }) },
+    { ...persistOptions, name: "lemon.discord", partialize: (s) => ({ connected: s.connected, botName: s.botName, botId: s.botId, botAvatarUrl: s.botAvatarUrl, guildId: s.guildId, lastRead: s.lastRead }) },
   ),
 );
+
+/** Channels with messages newer than the last one seen. */
+export const isUnread = (c: DChannel, lastRead: Record<string, string>) => !!lastRead[c.id] && newerId(c.lastMessageId, lastRead[c.id]);
+
+let watching = false;
+/** Checks every 30 s (window visible) which channels got new messages, even with the dock closed. */
+export function watchChannels() {
+  if (watching) return;
+  watching = true;
+  setInterval(() => {
+    const s = useDiscord.getState();
+    if (!document.hidden && s.connected && s.guildId) void s.loadChannels(true);
+  }, 30_000);
+}

@@ -1,3 +1,4 @@
+import { useStickToBottom } from "../../lib/useStickToBottom";
 import { dropZone, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { FullscreenMedia } from "../ui/FullscreenMedia";
@@ -356,16 +357,11 @@ function Thinking({ since, step, label, onStop }: { since: number; step: number;
 export function ChatView({ id, readOnly }: { id: ID; readOnly?: boolean }) {
   const thread = useChats((s) => s.threads[id]);
   const scroller = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
+  const onScroll = useStickToBottom(scroller, id);
   const busy = !!thread?.busy;
   const progress = turnProgress(thread);
   // Snapshot per chat: what was already there when it opened does not animate in.
   const initialIds = useMemo(() => new Set((thread?.messages ?? []).map((m) => m.id)), [id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [thread?.messages]);
 
   useEffect(() => {
     if (!busy) return;
@@ -395,10 +391,7 @@ export function ChatView({ id, readOnly }: { id: ID; readOnly?: boolean }) {
     <div {...dropZone((items) => toAgent(items, id))} className="flex h-full flex-col">
       <div
         ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-        }}
+        onScroll={onScroll}
         data-resize-hold
         className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       >

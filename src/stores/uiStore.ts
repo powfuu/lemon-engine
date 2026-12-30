@@ -77,6 +77,9 @@ export const useUi = create<UiState>()(
       overlayRects: {},
       setOverlayRect: (id, rect) =>
         set((s) => {
+          // Measured 5×/s while a popover is open: only a real change may notify (and persist).
+          const cur = s.overlayRects[id];
+          if (rect ? cur && cur.x === rect.x && cur.y === rect.y && cur.w === rect.w && cur.h === rect.h : !cur) return s;
           const next = { ...s.overlayRects };
           if (rect) next[id] = rect;
           else delete next[id];

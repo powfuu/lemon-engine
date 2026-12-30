@@ -9,7 +9,7 @@ import { useUi } from "./stores/uiStore";
 import { useLibrary } from "./features/library/libraryStore";
 import { useChats } from "./features/chat/chatStore";
 import { useGodot } from "./features/godot/godotStore";
-import { useDiscord } from "./features/discord/discord";
+import { useDiscord, watchChannels } from "./features/discord/discord";
 import { useRuleLibrary } from "./features/agentConfig/library";
 import { initTheme } from "./features/theme/applyTheme";
 import { isTauri } from "./lib/platform";
@@ -30,7 +30,7 @@ watchNativeFullscreen();
 initTheme();
 // Discord: reconnect silently with the token saved in the keyring (never read by the UI).
 void import("./services/secrets").then(({ secretPresent }) =>
-  secretPresent("discord").then((has) => (has ? useDiscord.getState().reconnect() : useDiscord.setState({ connected: false }))),
+  secretPresent("discord").then((has) => (has ? useDiscord.getState().reconnect().then(watchChannels) : useDiscord.setState({ connected: false }))),
 ).catch((e) => useDiscord.setState({ error: String(e) }));
 // Install Godot + export templates in the background on first launch.
 void import("./features/installer/installer").then((m) => m.ensureGodot().catch(() => undefined));

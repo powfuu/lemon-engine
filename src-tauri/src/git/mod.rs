@@ -18,6 +18,34 @@ use std::path::Path;
 
 const MAX_DIFF: usize = 256 * 1024;
 
+/// Subcommands that talk to a remote: they get a longer limit, and stall detection.
+const NETWORK: &[&str] = &["fetch", "pull", "push", "ls-remote", "clone", "remote"];
+const LOCAL_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+const NETWORK_LIMIT: std::time::Duration = std::time::Duration::from_secs(240);
+
+/// SSH must fail instead of waiting on a prompt nobody sees (host key, passphrase): that hang
+/// left pulls spinning forever and stopped the background fetch until a restart. Respects an
+/// ssh command the user configured.
+fn ssh_command() -> Option<&'static str> {
+    static USER_SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let user = *USER_SET.get_or_init(|| {
+        std::env::var_os("GIT_SSH_COMMAND").is_some()
+            || std::env::var_os("GIT_SSH").is_some()
+            || crate::process::command("git").args(["config", "--global", "--get", "core.sshCommand"]).stdin(std::process::Stdio::null()).output().map(|o| o.status.success()).unwrap_or(false)
+    });
+    (!user).then_some("ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3")
+}
+
+/// One network operation per repository at a time: the background fetch and a pull started by the
+/// user used to collide on git's ref locks ("cannot lock ref…").
+fn network_lock(repo: &str) -> std::sync::Arc<std::sync::Mutex<()>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    static LOCKS: Mutex<Option<HashMap<String, Arc<Mutex<()>>>>> = Mutex::new(None);
+    let mut g = LOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(HashMap::new).entry(repo.to_string()).or_default().clone()
+}
+
 pub(crate) fn git(repo: &str, args: &[&str]) -> Result<String, String> {
     if !Path::new(repo).is_dir() {
         return Err(format!("not a folder: {repo}"));
@@ -29,21 +57,66 @@ pub(crate) fn git(repo: &str, args: &[&str]) -> Result<String, String> {
     if let Some(gcm) = remote::gcm_path() {
         cmd.arg("-c").arg(format!("credential.helper={}", gcm.display()));
     }
-    let out = cmd
-        .args(args)
+    let network = args.first().is_some_and(|a| NETWORK.contains(a));
+    if network {
+        // A connection that stops moving data is dropped (instead of waiting forever).
+        cmd.args(["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]);
+        if let Some(ssh) = ssh_command() {
+            cmd.env("GIT_SSH_COMMAND", ssh);
+        }
+    }
+    cmd.args(args)
         // Never block on an interactive credential prompt; the UI reports the error instead.
         .env("GIT_TERMINAL_PROMPT", "0")
         // Never pop a browser login from a background git call; Lemon Studio asks first (withAuth).
         .env("GCM_INTERACTIVE", "never")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .output()
-        .map_err(|e| format!("git not available: {e}"))?;
+        .stdin(std::process::Stdio::null());
+    let lock = network.then(|| network_lock(repo));
+    let _held = lock.as_ref().map(|l| l.lock().unwrap_or_else(|e| e.into_inner()));
+    let out = output_within(cmd, if network { NETWORK_LIMIT } else { LOCAL_LIMIT })
+        .map_err(|e| if e.starts_with("timeout") { format!("git {} no respondió a tiempo y se canceló. Comprueba la conexión y vuelve a intentarlo.", args.first().unwrap_or(&"")) } else { e })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if err.is_empty() { format!("git {} failed", args.first().unwrap_or(&"")) } else { err })
     }
+}
+
+/// Runs a command with a time limit; on timeout kills it with its children (ssh, git-remote-https).
+pub(crate) fn output_within(mut cmd: std::process::Command, limit: std::time::Duration) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("git not available: {e}"))?;
+    let mut so = child.stdout.take();
+    let mut se = child.stderr.take();
+    let out_t = std::thread::spawn(move || { let mut v = Vec::new(); if let Some(s) = so.as_mut() { let _ = s.read_to_end(&mut v); } v });
+    let err_t = std::thread::spawn(move || { let mut v = Vec::new(); if let Some(s) = se.as_mut() { let _ = s.read_to_end(&mut v); } v });
+    let start = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if start.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(15)),
+            Ok(None) => {
+                let pid = child.id();
+                #[cfg(windows)]
+                let _ = crate::process::command("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output();
+                #[cfg(unix)]
+                let _ = crate::process::command("kill").args(["-KILL", &format!("-{pid}")]).output();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("timeout".into());
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    Ok(std::process::Output { status, stdout: out_t.join().unwrap_or_default(), stderr: err_t.join().unwrap_or_default() })
 }
 
 pub fn status(repo: &str) -> Result<Option<GitStatus>, String> {
@@ -197,6 +270,15 @@ pub fn pull(repo: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_within_kills_on_timeout() {
+        let mut c = crate::process::command(if cfg!(windows) { "ping" } else { "sleep" });
+        if cfg!(windows) { c.args(["-n", "30", "127.0.0.1"]); } else { c.arg("30"); }
+        let t = std::time::Instant::now();
+        assert_eq!(output_within(c, std::time::Duration::from_millis(300)).unwrap_err(), "timeout");
+        assert!(t.elapsed() < std::time::Duration::from_secs(10));
+    }
 
     #[test]
     fn pull_rebase_keeps_local_commits_and_uncommitted_work() {

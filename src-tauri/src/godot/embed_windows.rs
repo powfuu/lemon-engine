@@ -66,6 +66,44 @@ fn find_window(pid: u32, parent: isize) -> Option<isize> {
 type Rect = (i32, i32, i32, i32);
 static LAST: std::sync::Mutex<Option<(isize, Rect, bool, Vec<Rect>)>> = std::sync::Mutex::new(None);
 
+/// Godot moves or resizes its own window after being placed (DPI change on another monitor, the
+/// game changing its window, the bridge's borderless toggle) and nothing in the UI changes to send
+/// new bounds: the game then sat off its black box, over the pause/camera/video buttons. Every
+/// 250 ms, put a drifted window back (and clip it if Godot refuses to shrink below its minimum).
+fn watchdog() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let Some((raw, r, visible, holes)) = LAST.lock().unwrap().clone() else { continue };
+            if !visible { continue }
+            unsafe {
+                let h = hwnd(raw);
+                if !IsWindow(Some(h)).as_bool() { continue }
+                let want = (r.0, r.1, r.2.max(1), r.3.max(1));
+                let mut a = windows::Win32::Foundation::RECT::default();
+                let _ = GetWindowRect(h, &mut a);
+                if (a.left, a.top, a.right - a.left, a.bottom - a.top) == want { continue }
+                let _ = SetWindowPos(h, None, want.0, want.1, want.2, want.3, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
+                clip(h, want, &holes);
+            }
+        });
+    });
+}
+
+/// If the window ended up bigger than its box (a minimum size Godot enforces), cut it to the box.
+unsafe fn clip(h: HWND, want: Rect, holes: &[Rect]) {
+    let mut a = windows::Win32::Foundation::RECT::default();
+    let _ = GetWindowRect(h, &mut a);
+    let (w, hh) = (a.right - a.left, a.bottom - a.top);
+    if w > want.2 || hh > want.3 {
+        let mut all = holes.to_vec();
+        if w > want.2 { all.push((want.2, 0, w - want.2, hh)); }
+        if hh > want.3 { all.push((0, want.3, w, hh - want.3)); }
+        set_holes(h, (w, hh), &all);
+    }
+}
+
 /// Cuts `holes` (client px, relative to the window) out of the game window, or clears the cut.
 unsafe fn set_holes(h: HWND, size: (i32, i32), holes: &[Rect]) {
     use windows::Win32::Graphics::Gdi::*;
@@ -149,7 +187,10 @@ pub fn place(cache: &mut Option<isize>, pid: Option<u32>, parent: isize, r: Rect
         if holes_changed {
             set_holes(h, (r.2.max(1), r.3.max(1)), holes);
         }
+        clip(h, want, holes);
         *last = Some(state);
+        drop(last);
+        watchdog();
         Ok(true)
     }
 }

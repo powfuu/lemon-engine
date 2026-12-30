@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { test } from "node:test";
-import { parseChannels, parseMessages, inviteUrl, parseGuilds } from "./discordParse.ts";
+import { parseChannels, parseMessages, inviteUrl, parseGuilds, newerId } from "./discordParse.ts";
 
 // lemon-motor-app-AC-discord
 test("parseChannels keeps text/announcement, drops voice and categories, sorts by category", () => {
@@ -61,4 +61,17 @@ test("inviteUrl asks for view, send and read history permissions", () => {
 test("parseGuilds lists the bot's servers", () => {
   assert.deepEqual(parseGuilds('[{"id":"1158244613911265372","name":"PROJECT Lemon","icon":null},{"id":"x","name":"bad"}]'), [{ id: "1158244613911265372", name: "PROJECT Lemon" }]);
   assert.deepEqual(parseGuilds("nope"), []);
+});
+
+test("snowflake ids compare without losing precision", () => {
+  assert.equal(newerId("1234567890123456790", "1234567890123456789"), true);
+  assert.equal(newerId("999999999999999999", "1000000000000000000"), false);
+  assert.equal(newerId("5", "5"), false);
+  assert.equal(newerId("5", undefined), true);
+  assert.equal(newerId(undefined, "5"), false);
+});
+
+test("channels keep their last message id", () => {
+  const [c] = parseChannels(JSON.stringify([{ id: "1", name: "general", type: 0, last_message_id: "77" }]));
+  assert.equal(c!.lastMessageId, "77");
 });

@@ -2,7 +2,7 @@ import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { prepareUploads, type Upload } from "../../features/studio/attachments";
 import { dropZone, local, toAgent, startDrag, type Transfer } from "../../features/studio/transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { X, Hash, Loader2, RefreshCw, Send } from "lucide-react";
+import { X, Hash, Loader2, RefreshCw, Send, Copy, Paperclip } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDiscord } from "../../features/discord/discord";
 import type { DMessage } from "../../features/discord/discordParse";
@@ -10,9 +10,26 @@ import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { mediaKind, mimeFor } from "../../features/studio/media";
 import { FullscreenMedia } from "../ui/FullscreenMedia";
-import { DiscordMedia, getDataUrl } from "./DiscordMedia";
+import { DiscordMedia, copyImageWithToast, getDataUrl } from "./DiscordMedia";
 import { DiscordSetup } from "./DiscordSetup";
+import { useStickToBottom } from "../../lib/useStickToBottom";
 
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast({ kind: "success", title: "Mensaje copiado" });
+  } catch (e) {
+    toast({ kind: "error", title: "No se pudo copiar", detail: String(e) });
+  }
+}
+
+/** First image goes to the clipboard as an image; other files as their links. */
+async function copyAttachments(m: DMessage) {
+  const img = m.attachments.find((a) => a.isImage);
+  if (img) return copyImageWithToast(img);
+  await copyText(m.attachments.map((a) => a.url).join("\n"));
+}
 
 async function sendToAgent(channel: string, m: DMessage) {
   try {
@@ -39,6 +56,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
     } finally { setPending(false); }
   };
   const history = useRef<HTMLDivElement>(null);
+  const onScroll = useStickToBottom(history, `${channelId}:${connected}:${guildId}`);
   const channel = channels.find((c) => c.id === channelId)?.name ?? channelId;
 
   useEffect(() => {
@@ -47,6 +65,10 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
     void loadMessages(channelId);
     return poll(channelId);
   }, [connected, channelId]);
+
+  // The open channel is read: everything up to its newest message.
+  const newest = list.at(-1)?.id;
+  useEffect(() => { if (newest) useDiscord.getState().markRead(channelId, newest); }, [channelId, newest]);
 
   if (!connected || !guildId) return <DiscordSetup />;
 
@@ -65,7 +87,7 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
           <button onClick={() => void openUrl(`https://discord.com/developers/applications/${useDiscord.getState().botId}/bot`)} className="underline">Abrir</button>
         </div>
       )}
-      <div ref={history} data-resize-hold className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
+      <div ref={history} onScroll={onScroll} data-resize-hold className={compact ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "min-h-0 flex-1 overflow-y-auto px-5 py-3"}>
         {error && <p className="mb-2 rounded-md bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         {list.length > 0 && !exhausted[channelId] && (
           <button onClick={() => void loadMessages(channelId, list[0]?.id)} className="mx-auto mb-3 block text-[12px] text-accent hover:underline">Cargar anteriores</button>
@@ -83,12 +105,21 @@ export function DiscordView({ channelId, compact = false }: { channelId: string;
               })} title="Arrastrar al agente" className="select-text whitespace-pre-wrap break-words text-[13.5px] leading-6 text-fg-2">{m.content}</p>}
               <DiscordMedia attachments={m.attachments} channelId={channelId} />
             </div>
-            <button
-              onClick={() => void sendToAgent(channel, m)}
-              className="absolute right-2 top-1 flex h-6 items-center gap-1 rounded-md bg-surface px-2 text-[11px] text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
-            >
-              <Send size={11} /> Enviar al agente
-            </button>
+            <div className="absolute right-2 top-1 flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+              {m.content && (
+                <button onClick={() => void copyText(m.content)} title="Copiar mensaje" aria-label="Copiar mensaje" className="grid h-6 w-6 place-items-center rounded-md bg-surface text-muted hover:text-fg">
+                  <Copy size={12} />
+                </button>
+              )}
+              {m.attachments.length > 0 && (
+                <button onClick={() => void copyAttachments(m)} title={m.attachments.some((a) => a.isImage) ? "Copiar imagen" : "Copiar enlace del adjunto"} aria-label="Copiar adjunto" className="grid h-6 w-6 place-items-center rounded-md bg-surface text-muted hover:text-fg">
+                  <Paperclip size={12} />
+                </button>
+              )}
+              <button onClick={() => void sendToAgent(channel, m)} className="flex h-6 items-center gap-1 rounded-md bg-surface px-2 text-[11px] text-muted hover:text-fg">
+                <Send size={11} /> Enviar al agente
+              </button>
+            </div>
           </article>
         ))}
         {!loading && list.length === 0 && !error && <p className="py-10 text-center text-[12.5px] text-faint">Sin mensajes.</p>}

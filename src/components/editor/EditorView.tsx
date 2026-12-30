@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
 import { gameBounds, useGodot } from "../../features/godot/godotStore";
 import { useGit } from "../../features/git/gitStore";
-import { useDiscord } from "../../features/discord/discord";
+import { isUnread, useDiscord } from "../../features/discord/discord";
 import { SECTIONS, SECTION_LABEL, SCOPE_LABEL, type SectionScope } from "../../features/sections/sections";
 import { useStudio } from "../../features/studio/studio";
 import { useSettings } from "../../stores/settingsStore";
@@ -318,7 +318,7 @@ function ConsoleView() {
 }
 
 function DiscordDock() {
-  const { connected, channels, guildId, loadChannels } = useDiscord();
+  const { connected, channels, guildId, loadChannels, lastRead } = useDiscord();
   const channel = useUi((s) => s.discordChannel);
   const set = useUi((s) => s.set);
   useEffect(() => { if (connected && guildId && !channels.length) void loadChannels(); }, [connected, guildId, channels.length, loadChannels]);
@@ -330,7 +330,8 @@ function DiscordDock() {
         {channels.map((c) => (
           <button key={c.id} onClick={() => set({ discordChannel: c.id })} className={cn("flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-[12.5px]", c.id === current?.id ? "bg-accent/15 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg-2")}>
             <Hash size={12} />
-            <span className="truncate">{c.name}</span>
+            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+            {c.id !== current?.id && isUnread(c, lastRead) && <span title="Mensajes sin leer" className="size-2 shrink-0 rounded-full bg-accent" />}
           </button>
         ))}
       </div>

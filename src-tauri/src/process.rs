@@ -26,6 +26,24 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// restarting the app. Entries only in Lemon Studio's own PATH are kept at the end.
 #[cfg(windows)]
 pub fn fresh_path() -> Option<String> {
+    // Every background command asks for it (git status runs every few seconds): re-read the
+    // registry at most every 30 s.
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, v)) = c.as_ref() {
+        if at.elapsed() < Duration::from_secs(30) {
+            return v.clone();
+        }
+    }
+    let v = read_path();
+    *c = Some((Instant::now(), v.clone()));
+    v
+}
+
+#[cfg(windows)]
+fn read_path() -> Option<String> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
     let read = |root, key: &str| RegKey::predef(root).open_subkey(key).ok()?.get_value::<String, _>("Path").ok();

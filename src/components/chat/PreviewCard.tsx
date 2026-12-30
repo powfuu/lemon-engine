@@ -1,4 +1,4 @@
-import { Check, Clapperboard, Download, FolderOpen, Loader2, Maximize2, TriangleAlert } from "lucide-react";
+import { Check, Clapperboard, FolderOpen, Loader2, Maximize2, Rocket, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useChats, type ChatMessage } from "../../features/chat/chatStore";
 import { mimeFor } from "../../features/studio/media";
@@ -52,26 +52,37 @@ function Media({ root, dir, m }: { root: string; dir: string; m: PreviewMedia })
   );
 }
 
-/** The agent's result, like Codex: watch what it made, then import it into the project. */
+/** What "Implementar" tells the agent: apply the result for real, so it is ready in the game. */
+export function implementPrompt(files: string[]): string {
+  return [
+    "Implementar: aplica ya en el juego lo que me has enseñado en el resultado, completo y funcionando, sin pedirme confirmación.",
+    files.length ? `Ya he importado al proyecto los archivos propuestos: ${files.join(", ")}. Intégralos (escenas, scripts, recursos) donde correspondan.` : "",
+    "Comprueba que funciona (pruebas headless y consola sin errores) y que el juego en marcha lo recoge con la recarga en caliente. Al terminar, deja en $LEMON_PREVIEW la evidencia de cómo queda ya implementado (vídeo si hay movimiento, imagen si es estático).",
+  ].filter(Boolean).join("\n");
+}
+
+/** The agent's result, like Codex: watch what it made, then "Implementar" applies it in the game. */
 export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }) {
   const [busy, setBusy] = useState(false);
-  const imported = m.imported;
-  const doImport = async () => {
+  const mark = (p: Partial<PreviewMsg>) =>
+    useChats.setState((s) => {
+      const t = s.threads[threadId];
+      if (!t) return s;
+      return { threads: { ...s.threads, [threadId]: { ...t, messages: t.messages.map((x) => (x.id === m.id && x.kind === "preview" ? { ...x, ...p } : x)) } } };
+    });
+  const implement = async () => {
     setBusy(true);
     try {
-      const done = await previews.import(m.root, m.dir);
-      useChats.setState((s) => {
-        const t = s.threads[threadId];
-        if (!t) return s;
-        return { threads: { ...s.threads, [threadId]: { ...t, messages: t.messages.map((x) => (x.id === m.id && x.kind === "preview" ? { ...x, imported: done } : x)) } } };
-      });
-      toast({ kind: "success", title: `Importado al proyecto`, detail: done.length === 1 ? done[0] : `${done.length} archivos` });
+      const done = m.files.length ? await previews.import(m.root, m.dir) : [];
+      mark({ implemented: true, ...(done.length ? { imported: done } : {}) });
+      await useChats.getState().send(threadId, implementPrompt(done), []);
     } catch (e) {
-      toast({ kind: "error", title: "No se pudo importar", detail: String(e) });
+      toast({ kind: "error", title: "No se pudo implementar", detail: String(e) });
     } finally {
       setBusy(false);
     }
   };
+  const done = m.implemented || !!m.imported;
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface/60">
       <div className="flex items-center gap-2 border-b border-line-soft px-3 py-2 text-[12.5px]">
@@ -90,20 +101,19 @@ export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }
       )}
       {m.files.length > 0 && (
         <div className="border-t border-line-soft px-3 py-2">
-          <div className="mb-1 text-[11.5px] text-muted">{imported ? "Importado al proyecto:" : "Al importar se añadirá al proyecto:"}</div>
+          <div className="mb-1 text-[11.5px] text-muted">{m.imported ? "Añadido al proyecto:" : "Al implementar se añadirá al proyecto:"}</div>
           <ul className="max-h-32 overflow-auto font-mono text-[11.5px] leading-5 text-fg-2">
-            {m.files.map((f) => <li key={f} className="flex items-center gap-1.5">{imported && <Check size={11} className="text-success" />}{f}</li>)}
+            {m.files.map((f) => <li key={f} className="flex items-center gap-1.5">{m.imported && <Check size={11} className="text-success" />}{f}</li>)}
           </ul>
         </div>
       )}
-      {m.files.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t border-line-soft px-3 py-2">
-        {(imported
-          ? <span className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} /> Importado</span>
-          : <button disabled={busy} onClick={() => void doImport()} className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-black hover:opacity-90 disabled:opacity-60">
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Importar al proyecto
-            </button>)}
-        {imported && <button disabled={busy} onClick={() => void doImport()} className="text-[11.5px] text-muted hover:text-fg">Importar de nuevo</button>}
-      </div>}
+      <div className="flex items-center gap-2 border-t border-line-soft px-3 py-2">
+        {done
+          ? <span className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} /> Implementado</span>
+          : <button disabled={busy} onClick={() => void implement()} title="Aplica el cambio en el juego" className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1 text-[12px] font-semibold text-black hover:opacity-90 disabled:opacity-60">
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />} Implementar
+            </button>}
+      </div>
     </div>
   );
 }
