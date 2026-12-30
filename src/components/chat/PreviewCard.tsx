@@ -1,6 +1,6 @@
 import { Check, Clapperboard, FolderOpen, Loader2, Maximize2, Rocket, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useChats, type ChatMessage } from "../../features/chat/chatStore";
+import { EVIDENCE_PREFIX, useChats, type ChatMessage } from "../../features/chat/chatStore";
 import { mimeFor } from "../../features/studio/media";
 import { previews, type PreviewMedia } from "../../services/previews";
 import { toast } from "../../stores/toastStore";
@@ -82,6 +82,14 @@ export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }
       setBusy(false);
     }
   };
+  // "Implementar" only for a proposal: files waiting in files/, or a turn that showed the result
+  // without touching the project. A turn that already changed the project is applied.
+  const turn = useChats((s) => s.threads[threadId]?.turns.find((t) => t.id === m.turnId));
+  const ended = !!turn && turn.status !== "running";
+  // The automatic "record what you did" turn only films an already applied change.
+  const evidence = useChats((s) => !!turn && !!s.threads[threadId]?.messages.some((x) => x.kind === "user" && x.at === turn.startedAt && x.text.startsWith(EVIDENCE_PREFIX)));
+  const applied = ended && ((turn.files ?? 0) > 0 || evidence) && m.files.length === 0;
+  const proposal = m.files.length > 0 || (ended && (turn.files ?? 0) === 0 && !evidence);
   const done = m.implemented || !!m.imported;
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface/60">
@@ -107,13 +115,15 @@ export function PreviewCard({ m, threadId }: { m: PreviewMsg; threadId: string }
           </ul>
         </div>
       )}
-      <div className="flex items-center gap-2 border-t border-line-soft px-3 py-2">
-        {done
+      {(done || applied || proposal) && <div className="flex items-center gap-2 border-t border-line-soft px-3 py-2">
+        {applied && !done
+          ? <span className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} /> Ya aplicado en el proyecto</span>
+          : done
           ? <span className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} /> Implementado</span>
           : <button disabled={busy} onClick={() => void implement()} title="Aplica el cambio en el juego" className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1 text-[12px] font-semibold text-black hover:opacity-90 disabled:opacity-60">
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />} Implementar
             </button>}
-      </div>
+      </div>}
     </div>
   );
 }

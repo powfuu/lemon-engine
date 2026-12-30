@@ -174,7 +174,7 @@ function sanitize(t: ChatThread): ChatThread {
   };
 }
 
-const EVIDENCE_PREFIX = "Resultado visual:";
+export const EVIDENCE_PREFIX = "Resultado visual:";
 /** Automatic follow-up when a turn changed files but left nothing to see. */
 const evidencePrompt = () =>
   `${EVIDENCE_PREFIX} has cambiado el proyecto pero no has dejado vídeo ni imagen en $LEMON_PREVIEW. Sin cambiar nada más, graba ahora cómo ha quedado lo que acabas de hacer (vídeo si hay movimiento o comportamiento, imagen PNG si es estático), con la escena afectada cargada y la cámara donde se vea el cambio. Responde en una línea.`;
