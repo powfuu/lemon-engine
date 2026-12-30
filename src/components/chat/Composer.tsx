@@ -3,7 +3,7 @@ import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { local, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
-import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X, SplitSquareHorizontal } from "lucide-react";
+import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X, SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sendParallel } from "../../features/chat/activeThread";
 import { ASSISTANTS, findAgent } from "../../features/agents/seed";
@@ -188,10 +188,13 @@ export function Composer({ threadId }: { threadId: string }) {
           </button>}
           <div className="ml-auto flex shrink-0 items-center gap-1">
           {busy && (
-            <label title="Activado: el mensaje se ejecuta ya, en una sesión en paralelo de este chat con el agente elegido. Desactivado: se pone en cola." className={cn("flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-lg px-2 text-[11.5px] transition-colors", direct ? "bg-accent/15 text-fg" : "text-muted hover:bg-surface-2")}>
-              <input type="checkbox" checked={direct} onChange={toggleDirect} className="accent-[var(--color-accent)]" />
-              <SplitSquareHorizontal size={12} /> Enviar ya
-            </label>
+            <button type="button" role="switch" aria-checked={direct} onClick={toggleDirect}
+              title={direct ? "Enviar ya: se ejecuta al momento en una sesión en paralelo con el agente elegido. Pulsa para volver a la cola." : "En cola: se enviará al terminar. Pulsa para enviarlo ya, en paralelo."}
+              className={cn("group/direct flex h-7 shrink-0 select-none items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium transition-all",
+                direct ? "border-accent/50 bg-accent/15 text-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]" : "border-line text-muted hover:border-line hover:bg-surface-2 hover:text-fg-2")}>
+              {direct ? <SendHorizontal size={12} /> : <ListOrdered size={12} />}
+              {direct ? "Enviar ya" : "En cola"}
+            </button>
           )}
           {busy && (
             <button type="button" title="Detener (Esc)" onClick={() => stop(threadId)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-fg transition hover:bg-line">
