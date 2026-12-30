@@ -92,10 +92,12 @@ pub async fn godot_run_native(
     let project = root.clone();
     tauri::async_runtime::spawn_blocking(move || godot::prepare_play(&bin, &project))
         .await.map_err(|e| e.to_string())??;
+    #[cfg(not(windows))]
+    let host = native::host_window(&window, &bounds)?;
     let generation = state.1.lock().unwrap();
     if *generation != ticket { return Err("Inicio cancelado".into()); }
     let keep = tempfile::tempdir().map_err(|e| e.to_string())?;
-    native::run(&state, &ptys, &window, &godot, keep, bounds, integrated, Some(root), scene, hidden.unwrap_or(false), script, on_event)
+    native::run(&state, &ptys, &window, #[cfg(not(windows))] host, &godot, keep, bounds, integrated, Some(root), scene, hidden.unwrap_or(false), script, on_event)
 }
 
 #[tauri::command]

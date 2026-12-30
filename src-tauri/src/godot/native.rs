@@ -212,6 +212,43 @@ fn rect(win: &WebviewWindow, b: &Bounds, screen: bool) -> Result<(i32, i32, i32,
     ))
 }
 
+/// What run() needs to know about the studio window. Reading it waits for the main thread, so it is
+/// done BEFORE taking the GodotNative locks: godot_stop takes them on the main thread, and holding
+/// them here while waiting for it froze the whole app.
+#[cfg(not(windows))]
+pub struct HostWindow {
+    pos: (i32, i32),
+    #[cfg(target_os = "macos")]
+    scale: f64,
+    /// NSWindow number (`--wid`).
+    #[cfg(target_os = "macos")]
+    id: isize,
+}
+
+#[cfg(not(windows))]
+pub fn host_window(win: &WebviewWindow, b: &Bounds) -> Result<HostWindow, String> {
+    let (x, y, _, _) = rect(win, b, true)?;
+    #[cfg(target_os = "macos")]
+    let id = {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let w = win.clone();
+        win.run_on_main_thread(move || {
+            let id = w.ns_window().map(|p| -> isize {
+                unsafe { objc2::msg_send![p as *mut objc2::runtime::AnyObject, windowNumber] }
+            });
+            let _ = tx.send(id);
+        }).map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?
+    };
+    Ok(HostWindow {
+        pos: (x, y),
+        #[cfg(target_os = "macos")]
+        scale: win.scale_factor().map_err(|e| e.to_string())?,
+        #[cfg(target_os = "macos")]
+        id,
+    })
+}
+
 pub fn stop(state: &GodotNative, _ptys: &PtyManager) {
     if let Some(n) = state.0.lock().unwrap().take() {
         #[cfg(target_os = "macos")]
@@ -235,9 +272,10 @@ pub fn run(
     state: &GodotNative,
     ptys: &PtyManager,
     win: &WebviewWindow,
+    #[cfg(not(windows))] host: HostWindow,
     godot: &str,
     workspace: tempfile::TempDir,
-    b: Bounds,
+    #[cfg_attr(not(windows), allow(unused_variables))] b: Bounds,
     #[allow(unused_variables)] integrated: bool,
     project: Option<String>,
     start_scene: Option<String>,
@@ -286,7 +324,7 @@ pub fn run(
         )
     };
     #[cfg(not(windows))]
-    let (x, y, _, _) = rect(win, &b, true)?;
+    let (x, y) = host.pos;
     // Editor Fixed Size: draw at the project resolution, then show it scaled. A forced 4K buffer
     // is what made rain and particles drop frames here and not in Godot.
     #[cfg(not(windows))]
@@ -295,12 +333,14 @@ pub fn run(
     #[cfg(windows)]
     let (w, h) = (panel_w, panel_h);
     #[cfg(target_os = "macos")]
-    let embed = if integrated { Some(super::embed_macos::Host::start(win)?) } else { None };
+    let embed = if integrated { Some(super::embed_macos::Host::start(win, host.scale)?) } else { None };
     #[allow(unused_mut)]
     let mut args: Vec<String> = vec!["--path".into(), root.into(), "--windowed".into()];
     #[cfg(target_os = "macos")]
     if let Some((_, p)) = &embed {
         args.extend(["--embedded".into(), "--remote-debug".into(), format!("tcp://127.0.0.1:{p}")]);
+        // Godot 4.8 refuses --embedded without these two; 4.6 accepts and ignores them.
+        args.extend(["--wid".into(), host.id.to_string(), "--editor-pid".into(), std::process::id().to_string()]);
     }
     let mut user = vec![format!("--lemon-port={port}")];
     if !integrated {

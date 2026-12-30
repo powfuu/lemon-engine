@@ -44,6 +44,8 @@ struct Shared {
     layer: Option<Layer>,
     /// Host window scale factor (1.0 on regular screens, 2.0 on Retina).
     scale: f64,
+    /// Set by stop(): a replaced game must not trigger the "no picture" fallback of the next one.
+    stopped: bool,
 }
 
 /// Cloning shares the same `shared` state (Arc): callers clone it to release the `GodotNative`
@@ -66,11 +68,11 @@ fn render_scale(device_scale: f64) -> f64 {
 
 impl Host {
     /// Listens on a free local port; returns the host and the port to pass to `--remote-debug`.
-    pub fn start(win: &WebviewWindow) -> Result<(Host, u16), String> {
+    pub fn start(win: &WebviewWindow, scale: f64) -> Result<(Host, u16), String> {
         let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         eprintln!("[lemon-embed] escuchando depurador en {:?}", l.local_addr());
         let port = l.local_addr().map_err(|e| e.to_string())?.port();
-        let shared = Arc::new(Mutex::new(Shared { thread: 1, scale: render_scale(win.scale_factor().unwrap_or(2.0)), ..Default::default() }));
+        let shared = Arc::new(Mutex::new(Shared { thread: 1, scale: render_scale(scale), ..Default::default() }));
         let (s2, w2) = (shared.clone(), win.clone());
         std::thread::spawn(move || {
             let Ok((stream, _)) = l.accept() else { return };
@@ -79,15 +81,20 @@ impl Host {
             s2.lock().unwrap().stream = stream.try_clone().ok();
             let scale = s2.lock().unwrap().scale;
             send(&s2, "embed:ds_state", vec![variant::ds_state(scale as f32)]);
-            if let Some((_, _, px)) = s2.lock().unwrap().frame {
+            // Copy first: in `if let … = lock().frame { send() }` the guard lives through the whole
+            // block and send() takes the same lock. That deadlocked this thread, and then the UI
+            // thread in place()/apply(): the whole app froze on Play.
+            let frame = s2.lock().unwrap().frame;
+            if let Some((_, _, px)) = frame {
                 send(&s2, "embed:window_size", vec![V::V2i(px.0, px.1)]);
             }
             read_loop(stream, &s2, &w2);
         });
         let (watch, win_watch) = (shared.clone(), win.clone());
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(4));
-            if watch.lock().unwrap().layer.is_none() {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            let no_picture = { let s = watch.lock().unwrap(); s.layer.is_none() && !s.stopped };
+            if no_picture {
                 eprintln!("[lemon-embed] sin imagen; el juego pasa a su propia ventana");
                 let _ = win_watch.emit("lemon-embed", false);
             }
@@ -117,6 +124,7 @@ impl Host {
     }
 
     pub fn stop(&self) {
+        self.shared.lock().unwrap().stopped = true;
         let shared = self.shared.clone();
         let _ = self.win.run_on_main_thread(move || {
             if let Some(Layer(l, _)) = shared.lock().unwrap().layer.take() {

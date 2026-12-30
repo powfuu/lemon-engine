@@ -1,8 +1,9 @@
 name: build
 
+# Not on push to master: release.yml already compiles both platforms there, and running both
+# doubled the runners needed and piled up in the queue.
 on:
-  push:
-    branches: [master]
+  pull_request:
   workflow_dispatch:
 
 jobs:
