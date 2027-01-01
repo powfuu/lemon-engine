@@ -1,0 +1,2163 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "escalada-espaldas",
+  "nombre": "Escalada de espaldas",
+  "version": 3,
+  "vista": "Espaldas",
+  "grados": 180,
+  "altura_cm": 163,
+  "px_por_cm": 8.6,
+  "escala_relativa_al_idle": 1.1627907,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 60,
+  "duracion_ms": 1600,
+  "fps": 37.5,
+  "reproduccion": "Reproduce de F01 a F60 por filas. Respeta duracion_ms de cada fotograma.",
+  "bucle": true,
+  "bucle_desde": 1,
+  "bucle_hasta": 60,
+  "duracion_bucle_ms": 1600,
+  "descripcion": "Alterna los apoyos de manos y pies. Desplaza la MFU dos peldaños hacia arriba por ciclo, con 25,2 cm entre peldaños.",
+  "lamina": "laminas/MFU-08-Escalada-Espaldas-12x5.webp",
+  "referencia": "MFU-08-Escalada-Espaldas-Referencia.webp",
+  "tamano_lamina_px": [
+    8184,
+    7280
+  ],
+  "celda_px": [
+    682,
+    1456
+  ],
+  "cuadricula": [
+    12,
+    5
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    341,
+    758
+  ],
+  "tanda": 2,
+  "revision_tanda": 2,
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "ejes": "X crece hacia la derecha e Y hacia abajo. Los puntos en píxeles se miden desde la esquina superior izquierda de cada celda.",
+  "fotogramas_de_referencia": [
+    1,
+    11,
+    21,
+    31,
+    41,
+    51
+  ],
+  "celdas_libres_al_final": 0,
+  "ascenso_por_ciclo_cm": 50.4,
+  "desplazamiento_por_ciclo_cm": [
+    0,
+    -50.4
+  ],
+  "separacion_peldanos_cm": 25.2,
+  "peldanos_por_ciclo": 2,
+  "anclaje_inicial_superior_px": [
+    341,
+    73.44
+  ],
+  "referencia_vertical": "Coloca el pivote en el eje de la escalera. Desplázalo 50,4 cm hacia arriba por ciclo. Los contactos indican los apoyos sobre los peldaños.",
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        361.7898,
+        742.9802
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        0
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            290.16
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            73.44
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1373.76
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-02.webp",
+      "x": 682,
+      "y": 0,
+      "inicio_ms": 27,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        360.8155,
+        740.773
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -0.84
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            297.384
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            80.664
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1380.984
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-03.webp",
+      "x": 1364,
+      "y": 0,
+      "inicio_ms": 53,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        359.6241,
+        738.4541
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -1.68
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            304.608
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            87.888
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1171.488
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1388.208
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-04.webp",
+      "x": 2046,
+      "y": 0,
+      "inicio_ms": 80,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        358.2287,
+        736.1251
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -2.52
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            311.832
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            95.112
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1178.712
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1395.432
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-05.webp",
+      "x": 2728,
+      "y": 0,
+      "inicio_ms": 107,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        356.6445,
+        733.8876
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -3.36
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            319.056
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            102.336
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1185.936
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1402.656
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-06.webp",
+      "x": 3410,
+      "y": 0,
+      "inicio_ms": 133,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        354.8889,
+        731.8394
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -4.2
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            109.56
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1193.16
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1409.88
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-07.webp",
+      "x": 4092,
+      "y": 0,
+      "inicio_ms": 160,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        352.9811,
+        730.0701
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -5.04
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            116.784
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1200.384
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1417.104
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-08.webp",
+      "x": 4774,
+      "y": 0,
+      "inicio_ms": 187,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        350.942,
+        728.657
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -5.88
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            124.008
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1207.608
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1424.328
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-09.webp",
+      "x": 5456,
+      "y": 0,
+      "inicio_ms": 213,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        348.7941,
+        727.6619
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -6.72
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            131.232
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1214.832
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1431.552
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-10.webp",
+      "x": 6138,
+      "y": 0,
+      "inicio_ms": 240,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        346.5607,
+        727.1282
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -7.56
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            138.456
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1222.056
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-11.webp",
+      "x": 6820,
+      "y": 0,
+      "inicio_ms": 267,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        344.2664,
+        727.0792
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -8.4
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            145.68
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1229.28
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-12.webp",
+      "x": 7502,
+      "y": 0,
+      "inicio_ms": 293,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        341.9363,
+        727.5172
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -9.24
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            152.904
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1236.504
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-13.webp",
+      "x": 0,
+      "y": 1456,
+      "inicio_ms": 320,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        339.596,
+        728.4229
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -10.08
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            160.128
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1243.728
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-14.webp",
+      "x": 682,
+      "y": 1456,
+      "inicio_ms": 347,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        337.2711,
+        729.7568
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -10.92
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            167.352
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1250.952
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-15.webp",
+      "x": 1364,
+      "y": 1456,
+      "inicio_ms": 373,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        334.987,
+        731.4606
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -11.76
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            174.576
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1258.176
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-16.webp",
+      "x": 2046,
+      "y": 1456,
+      "inicio_ms": 400,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        332.7687,
+        733.4598
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -12.6
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            181.8
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1265.4
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-17.webp",
+      "x": 2728,
+      "y": 1456,
+      "inicio_ms": 427,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        330.6407,
+        735.667
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -13.44
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            189.024
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1272.624
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-18.webp",
+      "x": 3410,
+      "y": 1456,
+      "inicio_ms": 453,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        328.6262,
+        737.9859
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -14.28
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            196.248
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1279.848
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-19.webp",
+      "x": 4092,
+      "y": 1456,
+      "inicio_ms": 480,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        326.7472,
+        740.3149
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -15.12
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            203.472
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1287.072
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-20.webp",
+      "x": 4774,
+      "y": 1456,
+      "inicio_ms": 507,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        325.0244,
+        742.5524
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -15.96
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            210.696
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1294.296
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-21.webp",
+      "x": 5456,
+      "y": 1456,
+      "inicio_ms": 533,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        323.4766,
+        744.6006
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -16.8
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            217.92
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1301.52
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-22.webp",
+      "x": 6138,
+      "y": 1456,
+      "inicio_ms": 560,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        322.1208,
+        746.3699
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -17.64
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            225.144
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1308.744
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-23.webp",
+      "x": 6820,
+      "y": 1456,
+      "inicio_ms": 587,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        320.9719,
+        747.783
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -18.48
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            232.368
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1315.968
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-24.webp",
+      "x": 7502,
+      "y": 1456,
+      "inicio_ms": 613,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        320.0424,
+        748.7781
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -19.32
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            239.592
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1323.192
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-25.webp",
+      "x": 0,
+      "y": 2912,
+      "inicio_ms": 640,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        319.3425,
+        749.3118
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -20.16
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            246.816
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1330.416
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-26.webp",
+      "x": 682,
+      "y": 2912,
+      "inicio_ms": 667,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        318.8799,
+        749.3608
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -21
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            254.04
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1337.64
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-27.webp",
+      "x": 1364,
+      "y": 2912,
+      "inicio_ms": 693,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        318.6596,
+        748.9228
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -21.84
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            261.264
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1344.864
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-28.webp",
+      "x": 2046,
+      "y": 2912,
+      "inicio_ms": 720,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        318.6841,
+        748.0171
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -22.68
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            268.488
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1352.088
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-29.webp",
+      "x": 2728,
+      "y": 2912,
+      "inicio_ms": 747,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        318.9531,
+        746.6832
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -23.52
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            275.712
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1359.312
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-30.webp",
+      "x": 3410,
+      "y": 2912,
+      "inicio_ms": 773,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        319.4637,
+        744.9794
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -24.36
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            282.936
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1366.536
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-31.webp",
+      "x": 4092,
+      "y": 2912,
+      "inicio_ms": 800,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        320.2102,
+        742.9802
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -25.2
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            73.44
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            290.16
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1373.76
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-32.webp",
+      "x": 4774,
+      "y": 2912,
+      "inicio_ms": 827,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        321.1845,
+        740.773
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -26.04
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            80.664
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            297.384
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1380.984
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-33.webp",
+      "x": 5456,
+      "y": 2912,
+      "inicio_ms": 853,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        322.3759,
+        738.4541
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -26.88
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            87.888
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            304.608
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1388.208
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1171.488
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-34.webp",
+      "x": 6138,
+      "y": 2912,
+      "inicio_ms": 880,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        323.7713,
+        736.1251
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -27.72
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            95.112
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            311.832
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1395.432
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1178.712
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-35.webp",
+      "x": 6820,
+      "y": 2912,
+      "inicio_ms": 907,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        325.3555,
+        733.8876
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -28.56
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            102.336
+          ]
+        },
+        {
+          "apoyo": "mano_derecha",
+          "posicion_px": [
+            525.9,
+            319.056
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1402.656
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1185.936
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-36.webp",
+      "x": 7502,
+      "y": 2912,
+      "inicio_ms": 933,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        327.1111,
+        731.8394
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -29.4
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            109.56
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1409.88
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1193.16
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-37.webp",
+      "x": 0,
+      "y": 4368,
+      "inicio_ms": 960,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        329.0189,
+        730.0701
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -30.24
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            116.784
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1417.104
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1200.384
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-38.webp",
+      "x": 682,
+      "y": 4368,
+      "inicio_ms": 987,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        331.058,
+        728.657
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -31.08
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            124.008
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1424.328
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1207.608
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-39.webp",
+      "x": 1364,
+      "y": 4368,
+      "inicio_ms": 1013,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        333.2059,
+        727.6619
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -31.92
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            131.232
+          ]
+        },
+        {
+          "apoyo": "pie_izquierdo",
+          "posicion_px": [
+            241.24,
+            1431.552
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1214.832
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-40.webp",
+      "x": 2046,
+      "y": 4368,
+      "inicio_ms": 1040,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        335.4393,
+        727.1282
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -32.76
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            138.456
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1222.056
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 41,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-41.webp",
+      "x": 2728,
+      "y": 4368,
+      "inicio_ms": 1067,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        337.7336,
+        727.0792
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -33.6
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            145.68
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1229.28
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 42,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-42.webp",
+      "x": 3410,
+      "y": 4368,
+      "inicio_ms": 1093,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        340.0637,
+        727.5172
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -34.44
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            152.904
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1236.504
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 43,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-43.webp",
+      "x": 4092,
+      "y": 4368,
+      "inicio_ms": 1120,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        342.404,
+        728.4229
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -35.28
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            160.128
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1243.728
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 44,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-44.webp",
+      "x": 4774,
+      "y": 4368,
+      "inicio_ms": 1147,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        344.7289,
+        729.7568
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -36.12
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            167.352
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1250.952
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 45,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-45.webp",
+      "x": 5456,
+      "y": 4368,
+      "inicio_ms": 1173,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        347.013,
+        731.4606
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -36.96
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            174.576
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1258.176
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 46,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-46.webp",
+      "x": 6138,
+      "y": 4368,
+      "inicio_ms": 1200,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        349.2313,
+        733.4598
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -37.8
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            181.8
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1265.4
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 47,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-47.webp",
+      "x": 6820,
+      "y": 4368,
+      "inicio_ms": 1227,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        351.3593,
+        735.667
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -38.64
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            189.024
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1272.624
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 48,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-48.webp",
+      "x": 7502,
+      "y": 4368,
+      "inicio_ms": 1253,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        353.3738,
+        737.9859
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -39.48
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            196.248
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1279.848
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 49,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-49.webp",
+      "x": 0,
+      "y": 5824,
+      "inicio_ms": 1280,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        355.2528,
+        740.3149
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -40.32
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            203.472
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1287.072
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 50,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-50.webp",
+      "x": 682,
+      "y": 5824,
+      "inicio_ms": 1307,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        356.9756,
+        742.5524
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -41.16
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            210.696
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1294.296
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 51,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-51.webp",
+      "x": 1364,
+      "y": 5824,
+      "inicio_ms": 1333,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        358.5234,
+        744.6006
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -42
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            217.92
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1301.52
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 52,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-52.webp",
+      "x": 2046,
+      "y": 5824,
+      "inicio_ms": 1360,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        359.8792,
+        746.3699
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -42.84
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            225.144
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1308.744
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 53,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-53.webp",
+      "x": 2728,
+      "y": 5824,
+      "inicio_ms": 1387,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        361.0281,
+        747.783
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -43.68
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            232.368
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1315.968
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 54,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-54.webp",
+      "x": 3410,
+      "y": 5824,
+      "inicio_ms": 1413,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        361.9576,
+        748.7781
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -44.52
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            239.592
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1323.192
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 55,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-55.webp",
+      "x": 4092,
+      "y": 5824,
+      "inicio_ms": 1440,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        362.6575,
+        749.3118
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -45.36
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            246.816
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1330.416
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 56,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-56.webp",
+      "x": 4774,
+      "y": 5824,
+      "inicio_ms": 1467,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        363.1201,
+        749.3608
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -46.2
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            254.04
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1337.64
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 57,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-57.webp",
+      "x": 5456,
+      "y": 5824,
+      "inicio_ms": 1493,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        363.3404,
+        748.9228
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -47.04
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            261.264
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1344.864
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 58,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-58.webp",
+      "x": 6138,
+      "y": 5824,
+      "inicio_ms": 1520,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        363.3159,
+        748.0171
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -47.88
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            268.488
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1352.088
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 59,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-59.webp",
+      "x": 6820,
+      "y": 5824,
+      "inicio_ms": 1547,
+      "duracion_ms": 26,
+      "pivote_cadera_px": [
+        363.0469,
+        746.6832
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -48.72
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            275.712
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1359.312
+          ]
+        }
+      ]
+    },
+    {
+      "numero": 60,
+      "imagen": "individuales/MFU-08-Escalada-Espaldas-60.webp",
+      "x": 7502,
+      "y": 5824,
+      "inicio_ms": 1573,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        362.5363,
+        744.9794
+      ],
+      "desplazamiento_acumulado_cm": [
+        0,
+        -49.56
+      ],
+      "contactos": [
+        {
+          "apoyo": "mano_izquierda",
+          "posicion_px": [
+            156.1,
+            282.936
+          ]
+        },
+        {
+          "apoyo": "pie_derecho",
+          "posicion_px": [
+            440.76,
+            1366.536
+          ]
+        }
+      ]
+    }
+  ]
+}

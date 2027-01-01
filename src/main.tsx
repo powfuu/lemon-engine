@@ -32,8 +32,12 @@ initTheme();
 void import("./services/secrets").then(({ secretPresent }) =>
   secretPresent("discord").then((has) => (has ? useDiscord.getState().reconnect().then(watchChannels) : useDiscord.setState({ connected: false }))),
 ).catch((e) => useDiscord.setState({ error: String(e) }));
-// Install Godot + export templates in the background on first launch.
-void import("./features/installer/installer").then((m) => m.ensureGodot().catch(() => undefined));
+// Install Godot + export templates, then the EOD-MFU animation engine (native deps), in the background
+// on first launch. ensureEodEngine never throws: if Node is missing the engine feature just stays off.
+void import("./features/installer/installer").then((m) => {
+  void m.ensureGodot().catch(() => undefined);
+  void m.ensureEodEngine().catch(() => undefined);
+});
 
 const libraryState = useLibrary.getState();
 showStartupStatus(libraryState.roots.length ? "Buscando tus proyectos…" : "Preparando el espacio de trabajo…");

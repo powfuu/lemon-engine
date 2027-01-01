@@ -1,4 +1,6 @@
+mod blender;
 mod commands;
+mod eod;
 mod fonts;
 mod git;
 mod godot;
@@ -7,6 +9,7 @@ pub mod agent_tools;
 mod persistence;
 mod process;
 mod protocol;
+pub mod sprites2d;
 mod terminal;
 
 use tauri::Manager;
@@ -181,6 +184,7 @@ pub fn run() {
         .manage(PtyManager::default())
         .manage(commands::openai::Cancels::default())
         .manage(commands::exec::Runs::default())
+        .manage(commands::blender::ModelRuns::default())
         .manage(commands::codex::CodexRuns::default())
         .manage(commands::claude::ClaudeRuns::default())
         .manage(commands::recording::Recording::default())
@@ -318,6 +322,24 @@ pub fn run() {
             commands::claude::claude_login,
             commands::claude::claude_run,
             commands::claude::claude_kill,
+            commands::blender::blender_detect,
+            commands::blender::blender_install,
+            commands::blender::model3d_run,
+            commands::blender::model3d_cancel,
+            commands::blender::model3d_list,
+            commands::blender::model3d_place,
+            commands::blender::model3d_trash,
+            commands::blender::model3d_duplicate,
+            sprites2d::char2d_list,
+            sprites2d::char2d_sheet,
+            sprites2d::char2d_trash,
+            sprites2d::char2d_duplicate,
+            eod::eod_status,
+            eod::eod_install,
+            eod::eod_install_brain,
+            eod::eod_brain_ready,
+            eod::eod_list,
+            eod::eod_render,
             commands::installer::godot_install,
             commands::installer::godot_installed,
             commands::installer::godot_templates_ok,
@@ -353,6 +375,7 @@ pub fn run() {
                 godot::native::stop(&app.state::<godot::native::GodotNative>(), &app.state::<PtyManager>());
                 app.state::<PtyManager>().kill_all();
                 commands::exec::kill_all(&app.state::<commands::exec::Runs>());
+                app.state::<commands::blender::ModelRuns>().kill_all();
             }
         });
 }

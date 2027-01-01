@@ -1,0 +1,18 @@
+{
+  "name": "eod-mfu-animacion-2d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fuentes y referencias de animación 2D de la MFU de Echoes of Dawn",
+  "type": "commonjs",
+  "main": "animar.cjs",
+  "scripts": {
+    "test": "node verificar.cjs",
+    "lista": "node animar.cjs",
+    "video": "node video.cjs"
+  },
+  "engines": { "node": ">=22.12.0" },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.6"
+  }
+}

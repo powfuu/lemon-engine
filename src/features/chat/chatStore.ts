@@ -31,7 +31,7 @@ import { claudeParser } from "./claudeEvents";
 import { useClaudeLimits } from "./claudeLimits";
 import { codexOps } from "./codexEvents";
 import { interrupted } from "./recovery";
-import { sessionsOf, sessionsPrompt } from "./sessions";
+import { isDockChat, sessionsOf, sessionsPrompt } from "./sessions";
 import { DEFAULT_CONFIG, activeCustom, renderRules, styleFilePath, type AgentConfig } from "../agentConfig/config";
 import { knowledgeBlock } from "../knowledge/knowledge";
 import { activeRefPaths, loadKnowledge } from "../knowledge/io";
@@ -121,6 +121,8 @@ export interface ChatThread {
   createdAt?: number;
   /** Background work (Motor Drive AI waves, Intelligent Plus studies): kept out of the chat lists. */
   worker?: boolean;
+  /** Slug of the 3D model this chat works on: it lives in the 3D tab, not in the assistant dock. */
+  model?: string;
 }
 
 export interface Draft { text: string; images: string[] }
@@ -138,7 +140,9 @@ interface ChatState {
   /** Removes a queued message; with `toDraft` it goes back to the composer to edit. */
   unqueue: (threadId: string, id: string, toDraft?: boolean) => void;
   runIds: Record<string, string | null>;
-  newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string; worker?: boolean }) => string;
+  newThread: (projectId: string, agentId: string, opts?: { group?: string; title?: string; worker?: boolean; model?: string }) => string;
+  /** Moves an existing chat to the 3D tab, as the one of that model. */
+  setModel: (threadId: string, model: string) => void;
   setFocus: (threadId: string, focus: string) => void;
   setEffort: (id: string, key: string, value: string) => void;
   setAgent: (threadId: string, agentId: string) => void;
@@ -406,7 +410,7 @@ export const useChats = create<ChatState>()(
             patchThread(threadId, (t) => ({ ...t, lastResponseId: res.responseId ?? undefined }));
             break;
           }
-          const results: { callId: string; output: string }[] = [];
+          const results: { callId: string; output: string; see?: string }[] = [];
           for (const call of res.toolCalls) {
             if (r.stopped) break;
             const id = uid();
@@ -428,7 +432,7 @@ export const useChats = create<ChatState>()(
               : { ok: false, output: "Argumentos JSON no válidos" };
             const finalStatus = r.stopped ? "cancelled" : out.ok ? "ok" : "error";
             patchMsg(threadId, id, (m) => (m.kind === "tool" ? { ...m, status: finalStatus, output: out.output, image: out.image, endedAt: Date.now() } : m));
-            results.push({ callId: call.callId, output: out.output });
+            results.push({ callId: call.callId, output: out.output, see: out.see });
           }
           if (r.stopped) { status = "stopped"; break; }
           prev = res.responseId ?? undefined;
@@ -445,9 +449,10 @@ export const useChats = create<ChatState>()(
         newThread: (projectId, agentId, opts) => {
           const id = uid();
           const now = Date.now();
-          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: opts?.title ?? "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: now, createdAt: now, group: opts?.group ?? id, ...(opts?.worker ? { worker: true } : {}) } } }));
+          set((s) => ({ threads: { ...s.threads, [id]: { id, projectId, agentId, title: opts?.title ?? "Nueva conversación", messages: [], turns: [], busy: false, updatedAt: now, createdAt: now, group: opts?.group ?? id, ...(opts?.worker ? { worker: true } : {}), ...(opts?.model ? { model: opts.model } : {}) } } }));
           return id;
         },
+        setModel: (id, model) => patchThread(id, (t) => ({ ...t, model })),
         setFocus: (id, focus) => patchThread(id, (t) => ({ ...t, focus })),
         rename: (id, title) => patchThread(id, (t) => ({ ...t, title: title.trim() || t.title })),
         resetSession: (id) => patchThread(id, (t) => ({ ...t, codexSession: undefined, claudeSession: undefined, lastResponseId: undefined })),
@@ -556,7 +561,7 @@ export const useChats = create<ChatState>()(
           const after = get().threads[threadId];
           const sentText = after?.messages.filter((m) => m.kind === "user").at(-1);
           const shown = after?.messages.some((m) => m.kind === "preview" && m.turnId === turnId && m.media.length > 0);
-          if (status === "done" && files > 0 && !shown && !after?.worker && !(sentText?.kind === "user" && sentText.text.startsWith(EVIDENCE_PREFIX))) {
+          if (status === "done" && files > 0 && !shown && after && isDockChat(after) && !(sentText?.kind === "user" && sentText.text.startsWith(EVIDENCE_PREFIX))) {
             set((s) => ({ queues: { ...s.queues, [threadId]: [{ id: uid(), text: evidencePrompt(), images: [], choice }, ...(s.queues[threadId] ?? [])] } }));
           }
           // Next queued message, unless the user stopped this turn (then the queue waits for them).

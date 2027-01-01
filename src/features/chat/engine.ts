@@ -74,3 +74,6 @@ export function engineHandoff(messages: readonly Msg[], engine: Engine): string 
   if (body.length > MAX_CHARS) body = `…${body.slice(-MAX_CHARS)}`;
   return `<conversacion_previa>\nEn este chat respondió antes otro asistente. Esto es lo que se habló y aún no has visto; continúa desde aquí:\n\n${body}\n</conversacion_previa>`;
 }
+
+/** "Claude", "ChatGPT", "OpenAI · API key", "Claude · API key": the access shows only for keys. */
+export const engineName = (e: Engine) => (ENGINES[e].access === "token" ? `${ENGINES[e].label} · API key` : ENGINES[e].label);

@@ -9,6 +9,6 @@ export function parseToolArgs(json: string): Record<string, unknown> | null {
 }
 
 /** Responses API input that answers tool calls, in call order. */
-export function toolOutputsInput(results: { callId: string; output: string }[]): unknown[] {
-  return results.map((r) => ({ type: "function_call_output", call_id: r.callId, output: r.output }));
+export function toolOutputsInput(results: { callId: string; output: string; see?: string }[]): unknown[] {
+  return results.map((r) => ({ type: "function_call_output", call_id: r.callId, output: r.see ? [{ type: "input_text", text: r.output }, { type: "input_image", image_url: r.see }] : r.output }));
 }

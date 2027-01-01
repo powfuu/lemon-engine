@@ -4,8 +4,8 @@ import { persistOptions } from "./persist";
 import type { SectionId, SectionScope } from "../features/sections/sections";
 
 export type BottomTab = "terminal" | "consola" | "discord" | "web" | "git";
-export type CenterDoc = { kind: "game" } | { kind: "tests" } | { kind: "assets" } | { kind: "drive" } | { kind: "knowledge" } | { kind: "section"; scope: SectionScope; id: SectionId } | { kind: "file"; path: string };
-export const docKey = (d: CenterDoc) => (d.kind === "game" || d.kind === "tests" || d.kind === "assets" || d.kind === "drive" || d.kind === "knowledge" ? d.kind : d.kind === "file" ? `file:${d.path}` : `${d.scope}:${d.id}`);
+export type CenterDoc = { kind: "game" } | { kind: "tests" } | { kind: "assets" } | { kind: "models" } | { kind: "sound" } | { kind: "stories" } | { kind: "drive" } | { kind: "knowledge" } | { kind: "section"; scope: SectionScope; id: SectionId } | { kind: "file"; path: string };
+export const docKey = (d: CenterDoc) => (d.kind === "game" || d.kind === "tests" || d.kind === "assets" || d.kind === "models" || d.kind === "sound" || d.kind === "stories" || d.kind === "drive" || d.kind === "knowledge" ? d.kind : d.kind === "file" ? `file:${d.path}` : `${d.scope}:${d.id}`);
 
 interface UiState {
   settingsOpen: boolean;

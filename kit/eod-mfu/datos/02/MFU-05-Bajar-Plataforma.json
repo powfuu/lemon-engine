@@ -1,0 +1,1114 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "bajar-plataforma",
+  "nombre": "Bajar de plataforma",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 6.1,
+  "escala_relativa_al_idle": 1.6393443,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 64,
+  "duracion_ms": 1575,
+  "fps": 40.635,
+  "reproduccion": "Reproduce de F01 a F64 por filas. Respeta duracion_ms de cada fotograma. Omite las celdas vacías al final de la lámina.",
+  "bucle": false,
+  "descripcion": "Pulsa abajo dos veces. El descenso ya está dibujado en la secuencia. El pie delantero alcanza la plataforma inferior en F42.",
+  "lamina": "laminas/MFU-05-Bajar-Plataforma-13x5.webp",
+  "referencia": "MFU-05-Bajar-Plataforma-Referencia.webp",
+  "tamano_lamina_px": [
+    8190,
+    8190
+  ],
+  "celda_px": [
+    630,
+    1638
+  ],
+  "cuadricula": [
+    13,
+    5
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    266,
+    1016
+  ],
+  "tanda": 2,
+  "revision_tanda": 2,
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "ejes": "X crece hacia la derecha e Y hacia abajo. Los puntos en píxeles se miden desde la esquina superior izquierda de cada celda.",
+  "fotogramas_de_referencia": [
+    1,
+    15,
+    24,
+    36,
+    47,
+    64
+  ],
+  "celdas_libres_al_final": 1,
+  "altura_incluida_en_sprite": true,
+  "referencia_vertical": "El pivote fijo está en el suelo de la plataforma superior. Para controlar el salto con la física del juego, utiliza pivote_cadera_px.",
+  "entrada": "Abajo dos veces",
+  "altura_entre_plataformas_cm": 98.2,
+  "salida_relativa_cm": [
+    11,
+    98.2
+  ],
+  "salida_px": [
+    333.1,
+    1615.02
+  ],
+  "fases": {
+    "preparacion": [
+      1,
+      16
+    ],
+    "descenso": [
+      17,
+      41
+    ],
+    "aterrizaje": [
+      42,
+      48
+    ],
+    "recuperacion": [
+      49,
+      64
+    ]
+  },
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        266,
+        483.5516
+      ],
+      "cadera_desde_origen_cm": [
+        0,
+        -87.2866
+      ]
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-02.webp",
+      "x": 630,
+      "y": 0,
+      "inicio_ms": 25,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        266,
+        483.5516
+      ],
+      "cadera_desde_origen_cm": [
+        0,
+        -87.2866
+      ]
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-03.webp",
+      "x": 1260,
+      "y": 0,
+      "inicio_ms": 49,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        266,
+        483.5516
+      ],
+      "cadera_desde_origen_cm": [
+        0,
+        -87.2866
+      ]
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-04.webp",
+      "x": 1890,
+      "y": 0,
+      "inicio_ms": 74,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        266,
+        483.5516
+      ],
+      "cadera_desde_origen_cm": [
+        0,
+        -87.2866
+      ]
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-05.webp",
+      "x": 2520,
+      "y": 0,
+      "inicio_ms": 98,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        266,
+        483.5516
+      ],
+      "cadera_desde_origen_cm": [
+        0,
+        -87.2866
+      ]
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-06.webp",
+      "x": 3150,
+      "y": 0,
+      "inicio_ms": 123,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        264.1905,
+        488.2226
+      ],
+      "cadera_desde_origen_cm": [
+        -0.2966,
+        -86.5209
+      ]
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-07.webp",
+      "x": 3780,
+      "y": 0,
+      "inicio_ms": 148,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        260.0385,
+        498.8633
+      ],
+      "cadera_desde_origen_cm": [
+        -0.9773,
+        -84.7765
+      ]
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-08.webp",
+      "x": 4410,
+      "y": 0,
+      "inicio_ms": 172,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        254.7226,
+        512.5525
+      ],
+      "cadera_desde_origen_cm": [
+        -1.8487,
+        -82.5324
+      ]
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-09.webp",
+      "x": 5040,
+      "y": 0,
+      "inicio_ms": 197,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        248.4751,
+        528.8526
+      ],
+      "cadera_desde_origen_cm": [
+        -2.8729,
+        -79.8602
+      ]
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-10.webp",
+      "x": 5670,
+      "y": 0,
+      "inicio_ms": 221,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        241.4586,
+        547.5122
+      ],
+      "cadera_desde_origen_cm": [
+        -4.0232,
+        -76.8013
+      ]
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-11.webp",
+      "x": 6300,
+      "y": 0,
+      "inicio_ms": 246,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        231.6687,
+        573.9754
+      ],
+      "cadera_desde_origen_cm": [
+        -5.6281,
+        -72.4631
+      ]
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-12.webp",
+      "x": 6930,
+      "y": 0,
+      "inicio_ms": 271,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        219.9994,
+        605.6979
+      ],
+      "cadera_desde_origen_cm": [
+        -7.5411,
+        -67.2626
+      ]
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-13.webp",
+      "x": 7560,
+      "y": 0,
+      "inicio_ms": 295,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        209.0589,
+        635.5184
+      ],
+      "cadera_desde_origen_cm": [
+        -9.3346,
+        -62.374
+      ]
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-14.webp",
+      "x": 0,
+      "y": 1638,
+      "inicio_ms": 320,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        201.4552,
+        656.2754
+      ],
+      "cadera_desde_origen_cm": [
+        -10.5811,
+        -58.9712
+      ]
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-15.webp",
+      "x": 630,
+      "y": 1638,
+      "inicio_ms": 345,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        199.5143,
+        660.9899
+      ],
+      "cadera_desde_origen_cm": [
+        -10.8993,
+        -58.1984
+      ]
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-16.webp",
+      "x": 1260,
+      "y": 1638,
+      "inicio_ms": 369,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        199.9777,
+        650.657
+      ],
+      "cadera_desde_origen_cm": [
+        -10.8233,
+        -59.8923
+      ]
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-17.webp",
+      "x": 1890,
+      "y": 1638,
+      "inicio_ms": 394,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        202.1919,
+        635.0876
+      ],
+      "cadera_desde_origen_cm": [
+        -10.4603,
+        -62.4447
+      ]
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-18.webp",
+      "x": 2520,
+      "y": 1638,
+      "inicio_ms": 418,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        207.1101,
+        621.2809
+      ],
+      "cadera_desde_origen_cm": [
+        -9.6541,
+        -64.7081
+      ]
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-19.webp",
+      "x": 3150,
+      "y": 1638,
+      "inicio_ms": 443,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        213.5657,
+        605.0502
+      ],
+      "cadera_desde_origen_cm": [
+        -8.5958,
+        -67.3688
+      ]
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-20.webp",
+      "x": 3780,
+      "y": 1638,
+      "inicio_ms": 468,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        220.762,
+        588.9631
+      ],
+      "cadera_desde_origen_cm": [
+        -7.4161,
+        -70.0061
+      ]
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-21.webp",
+      "x": 4410,
+      "y": 1638,
+      "inicio_ms": 492,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        228.0138,
+        576.5446
+      ],
+      "cadera_desde_origen_cm": [
+        -6.2272,
+        -72.0419
+      ]
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-22.webp",
+      "x": 5040,
+      "y": 1638,
+      "inicio_ms": 517,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        234.6359,
+        571.3195
+      ],
+      "cadera_desde_origen_cm": [
+        -5.1417,
+        -72.8984
+      ]
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-23.webp",
+      "x": 5670,
+      "y": 1638,
+      "inicio_ms": 541,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        240.32,
+        570.2495
+      ],
+      "cadera_desde_origen_cm": [
+        -4.2098,
+        -73.0739
+      ]
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-24.webp",
+      "x": 6300,
+      "y": 1638,
+      "inicio_ms": 566,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        245.4214,
+        569.0929
+      ],
+      "cadera_desde_origen_cm": [
+        -3.3735,
+        -73.2635
+      ]
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-25.webp",
+      "x": 6930,
+      "y": 1638,
+      "inicio_ms": 591,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        250.1893,
+        571.3006
+      ],
+      "cadera_desde_origen_cm": [
+        -2.5919,
+        -72.9015
+      ]
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-26.webp",
+      "x": 7560,
+      "y": 1638,
+      "inicio_ms": 615,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        254.8494,
+        578.759
+      ],
+      "cadera_desde_origen_cm": [
+        -1.828,
+        -71.6789
+      ]
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-27.webp",
+      "x": 0,
+      "y": 3276,
+      "inicio_ms": 640,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        259.4441,
+        587.6077
+      ],
+      "cadera_desde_origen_cm": [
+        -1.0747,
+        -70.2283
+      ]
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-28.webp",
+      "x": 630,
+      "y": 3276,
+      "inicio_ms": 664,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        263.9473,
+        597.884
+      ],
+      "cadera_desde_origen_cm": [
+        -0.3365,
+        -68.5436
+      ]
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-29.webp",
+      "x": 1260,
+      "y": 3276,
+      "inicio_ms": 689,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        268.3353,
+        610.1529
+      ],
+      "cadera_desde_origen_cm": [
+        0.3828,
+        -66.5323
+      ]
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-30.webp",
+      "x": 1890,
+      "y": 3276,
+      "inicio_ms": 714,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        272.5843,
+        624.9789
+      ],
+      "cadera_desde_origen_cm": [
+        1.0794,
+        -64.1018
+      ]
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-31.webp",
+      "x": 2520,
+      "y": 3276,
+      "inicio_ms": 738,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        276.6699,
+        642.9196
+      ],
+      "cadera_desde_origen_cm": [
+        1.7492,
+        -61.1607
+      ]
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-32.webp",
+      "x": 3150,
+      "y": 3276,
+      "inicio_ms": 763,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        280.5219,
+        663.173
+      ],
+      "cadera_desde_origen_cm": [
+        2.3806,
+        -57.8405
+      ]
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-33.webp",
+      "x": 3780,
+      "y": 3276,
+      "inicio_ms": 788,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        284.1565,
+        685.7377
+      ],
+      "cadera_desde_origen_cm": [
+        2.9765,
+        -54.1414
+      ]
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-34.webp",
+      "x": 4410,
+      "y": 3276,
+      "inicio_ms": 812,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        287.6553,
+        711.8251
+      ],
+      "cadera_desde_origen_cm": [
+        3.5501,
+        -49.8647
+      ]
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-35.webp",
+      "x": 5040,
+      "y": 3276,
+      "inicio_ms": 837,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        291.0998,
+        742.6465
+      ],
+      "cadera_desde_origen_cm": [
+        4.1147,
+        -44.812
+      ]
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-36.webp",
+      "x": 5670,
+      "y": 3276,
+      "inicio_ms": 861,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        294.5716,
+        779.4132
+      ],
+      "cadera_desde_origen_cm": [
+        4.6839,
+        -38.7847
+      ]
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-37.webp",
+      "x": 6300,
+      "y": 3276,
+      "inicio_ms": 886,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        298.5559,
+        823.6602
+      ],
+      "cadera_desde_origen_cm": [
+        5.337,
+        -31.5311
+      ]
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-38.webp",
+      "x": 6930,
+      "y": 3276,
+      "inicio_ms": 911,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        303.0938,
+        874.5272
+      ],
+      "cadera_desde_origen_cm": [
+        6.0809,
+        -23.1923
+      ]
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-39.webp",
+      "x": 7560,
+      "y": 3276,
+      "inicio_ms": 935,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        307.5097,
+        929.4724
+      ],
+      "cadera_desde_origen_cm": [
+        6.8049,
+        -14.1848
+      ]
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-40.webp",
+      "x": 0,
+      "y": 4914,
+      "inicio_ms": 960,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        311.1277,
+        985.9533
+      ],
+      "cadera_desde_origen_cm": [
+        7.398,
+        -4.9257
+      ]
+    },
+    {
+      "numero": 41,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-41.webp",
+      "x": 630,
+      "y": 4914,
+      "inicio_ms": 984,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        313.2718,
+        1041.4271
+      ],
+      "cadera_desde_origen_cm": [
+        7.7495,
+        4.1684
+      ]
+    },
+    {
+      "numero": 42,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-42.webp",
+      "x": 1260,
+      "y": 4914,
+      "inicio_ms": 1009,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        312.9285,
+        1094.7046
+      ],
+      "cadera_desde_origen_cm": [
+        7.6932,
+        12.9024
+      ]
+    },
+    {
+      "numero": 43,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-43.webp",
+      "x": 1890,
+      "y": 4914,
+      "inicio_ms": 1034,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        308.3943,
+        1150.5344
+      ],
+      "cadera_desde_origen_cm": [
+        6.9499,
+        22.0548
+      ]
+    },
+    {
+      "numero": 44,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-44.webp",
+      "x": 2520,
+      "y": 4914,
+      "inicio_ms": 1058,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        301.4009,
+        1204.9182
+      ],
+      "cadera_desde_origen_cm": [
+        5.8034,
+        30.9702
+      ]
+    },
+    {
+      "numero": 45,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-45.webp",
+      "x": 3150,
+      "y": 4914,
+      "inicio_ms": 1083,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        294.1676,
+        1252.272
+      ],
+      "cadera_desde_origen_cm": [
+        4.6176,
+        38.7331
+      ]
+    },
+    {
+      "numero": 46,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-46.webp",
+      "x": 3780,
+      "y": 4914,
+      "inicio_ms": 1107,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        287.771,
+        1285.5487
+      ],
+      "cadera_desde_origen_cm": [
+        3.569,
+        44.1883
+      ]
+    },
+    {
+      "numero": 47,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-47.webp",
+      "x": 4410,
+      "y": 4914,
+      "inicio_ms": 1132,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        280.729,
+        1299.1533
+      ],
+      "cadera_desde_origen_cm": [
+        2.4146,
+        46.4186
+      ]
+    },
+    {
+      "numero": 48,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-48.webp",
+      "x": 5040,
+      "y": 4914,
+      "inicio_ms": 1157,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        277.6013,
+        1301.4446
+      ],
+      "cadera_desde_origen_cm": [
+        1.9018,
+        46.7942
+      ]
+    },
+    {
+      "numero": 49,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-49.webp",
+      "x": 5670,
+      "y": 4914,
+      "inicio_ms": 1181,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        280.2234,
+        1293.1076
+      ],
+      "cadera_desde_origen_cm": [
+        2.3317,
+        45.4275
+      ]
+    },
+    {
+      "numero": 50,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-50.webp",
+      "x": 6300,
+      "y": 4914,
+      "inicio_ms": 1206,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        286.0189,
+        1274.2965
+      ],
+      "cadera_desde_origen_cm": [
+        3.2818,
+        42.3437
+      ]
+    },
+    {
+      "numero": 51,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-51.webp",
+      "x": 6930,
+      "y": 4914,
+      "inicio_ms": 1230,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        292.9169,
+        1251.0519
+      ],
+      "cadera_desde_origen_cm": [
+        4.4126,
+        38.5331
+      ]
+    },
+    {
+      "numero": 52,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-52.webp",
+      "x": 7560,
+      "y": 4914,
+      "inicio_ms": 1255,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        298.9359,
+        1229.1273
+      ],
+      "cadera_desde_origen_cm": [
+        5.3993,
+        34.9389
+      ]
+    },
+    {
+      "numero": 53,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-53.webp",
+      "x": 0,
+      "y": 6552,
+      "inicio_ms": 1280,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        304.8116,
+        1205.8798
+      ],
+      "cadera_desde_origen_cm": [
+        6.3625,
+        31.1278
+      ]
+    },
+    {
+      "numero": 54,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-54.webp",
+      "x": 630,
+      "y": 6552,
+      "inicio_ms": 1304,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        310.9236,
+        1180.7783
+      ],
+      "cadera_desde_origen_cm": [
+        7.3645,
+        27.0128
+      ]
+    },
+    {
+      "numero": 55,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-55.webp",
+      "x": 1260,
+      "y": 6552,
+      "inicio_ms": 1329,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        316.7103,
+        1156.4778
+      ],
+      "cadera_desde_origen_cm": [
+        8.3132,
+        23.0291
+      ]
+    },
+    {
+      "numero": 56,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-56.webp",
+      "x": 1890,
+      "y": 6552,
+      "inicio_ms": 1354,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        321.6099,
+        1135.6329
+      ],
+      "cadera_desde_origen_cm": [
+        9.1164,
+        19.612
+      ]
+    },
+    {
+      "numero": 57,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-57.webp",
+      "x": 2520,
+      "y": 6552,
+      "inicio_ms": 1378,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        325.1798,
+        1120.2793
+      ],
+      "cadera_desde_origen_cm": [
+        9.7016,
+        17.095
+      ]
+    },
+    {
+      "numero": 58,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-58.webp",
+      "x": 3150,
+      "y": 6552,
+      "inicio_ms": 1403,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        327.7534,
+        1108.7033
+      ],
+      "cadera_desde_origen_cm": [
+        10.1235,
+        15.1973
+      ]
+    },
+    {
+      "numero": 59,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-59.webp",
+      "x": 3780,
+      "y": 6552,
+      "inicio_ms": 1427,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        329.6273,
+        1099.7886
+      ],
+      "cadera_desde_origen_cm": [
+        10.4307,
+        13.7358
+      ]
+    },
+    {
+      "numero": 60,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-60.webp",
+      "x": 4410,
+      "y": 6552,
+      "inicio_ms": 1452,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        331.0504,
+        1092.6883
+      ],
+      "cadera_desde_origen_cm": [
+        10.664,
+        12.5719
+      ]
+    },
+    {
+      "numero": 61,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-61.webp",
+      "x": 5040,
+      "y": 6552,
+      "inicio_ms": 1477,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        332.2718,
+        1086.5553
+      ],
+      "cadera_desde_origen_cm": [
+        10.8642,
+        11.5664
+      ]
+    },
+    {
+      "numero": 62,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-62.webp",
+      "x": 5670,
+      "y": 6552,
+      "inicio_ms": 1501,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        333.1,
+        1082.5716
+      ],
+      "cadera_desde_origen_cm": [
+        11,
+        10.9134
+      ]
+    },
+    {
+      "numero": 63,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-63.webp",
+      "x": 6300,
+      "y": 6552,
+      "inicio_ms": 1526,
+      "duracion_ms": 24,
+      "pivote_cadera_px": [
+        333.1,
+        1082.5716
+      ],
+      "cadera_desde_origen_cm": [
+        11,
+        10.9134
+      ]
+    },
+    {
+      "numero": 64,
+      "imagen": "individuales/MFU-05-Bajar-Plataforma-64.webp",
+      "x": 6930,
+      "y": 6552,
+      "inicio_ms": 1550,
+      "duracion_ms": 25,
+      "pivote_cadera_px": [
+        333.1,
+        1082.5716
+      ],
+      "cadera_desde_origen_cm": [
+        11,
+        10.9134
+      ]
+    }
+  ]
+}

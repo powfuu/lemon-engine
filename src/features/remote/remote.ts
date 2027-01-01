@@ -12,7 +12,8 @@ import { mediaKind, mediaUrl } from "../studio/media";
 import { useSettings } from "../../stores/settingsStore";
 import { useUi } from "../../stores/uiStore";
 import { THEMES } from "../theme/themes";
-import { ASSISTANTS, findAgent } from "../agents/seed";
+import { CHAT_ASSISTANTS, findAgent } from "../agents/seed";
+import { isDockChat } from "../chat/sessions";
 import { modelOptions } from "../agents/models";
 import { useAccountModels } from "../agents/accountModels";
 import { phoneFiles, phoneGit, phoneMessages, phoneThread } from "./view";
@@ -47,7 +48,7 @@ interface RemoteState {
 }
 
 const THEME_IDS = new Set<string>([...THEMES.map((t) => t.id), "system"]);
-const AGENT_IDS = new Set<string>(ASSISTANTS.map((a) => a.id));
+const AGENT_IDS = new Set<string>(CHAT_ASSISTANTS.map((a) => a.id));
 const VISUAL = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|mp4|webm|mov|m4v)$/i;
 const AUDIO = /\.(mp3|wav|ogg|m4a)$/i;
 const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
@@ -191,7 +192,7 @@ function snapshot(root: string) {
   const chats = useChats.getState();
   const settings = useSettings.getState();
   const active = root ? useUi.getState().activeThread[root] : undefined;
-  const view = phoneThread(Object.values(chats.threads).filter((t) => !t.worker), root, active);
+  const view = phoneThread(Object.values(chats.threads).filter(isDockChat), root, active);
   const thread = view.threadId ? chats.threads[view.threadId] : undefined;
   const assets = useAssets.getState();
   const status = useCodexStatus.getState().status;
@@ -225,7 +226,7 @@ function snapshot(root: string) {
       engineLabel: engineName(engine),
       engines: (connected.length ? connected : [engine]).map((e) => ({ value: e, label: engineName(e) })),
       agentId: agent.id,
-      agents: ASSISTANTS.map((a) => ({ id: a.id, name: a.name })),
+      agents: CHAT_ASSISTANTS.map((a) => ({ id: a.id, name: a.name })),
       model,
       models: (models.length ? models : model ? [model] : []).slice(0, 40),
       effort: {

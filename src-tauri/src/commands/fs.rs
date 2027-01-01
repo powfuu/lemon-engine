@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 const SKIP_DIRS: [&str; 4] = [".git", ".godot", ".import", "node_modules"];
 const MAX_TEXT: u64 = 2 * 1024 * 1024;
-const MAX_BIN: u64 = 10 * 1024 * 1024;
+const MAX_BIN: u64 = 64 * 1024 * 1024;
 
 #[derive(Deserialize, Clone)]
 pub struct Roots {
@@ -356,7 +356,7 @@ pub fn fs_read_base64(roots: Roots, path: String) -> Result<String, String> {
     let t = resolve(&roots, &path)?;
     let md = std::fs::metadata(&t).map_err(|_| format!("No existe: {path}"))?;
     if !md.is_file() || md.len() > MAX_BIN {
-        return Err("No es un archivo o supera 10 MB".into());
+        return Err("No es un archivo o supera 64 MB".into());
     }
     Ok(base64::engine::general_purpose::STANDARD.encode(std::fs::read(&t).map_err(|e| e.to_string())?))
 }
@@ -370,7 +370,7 @@ pub fn fs_write_base64(roots: Roots, path: String, b64: String, expect_version: 
     }
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|e| format!("base64 no válido: {e}"))?;
     if bytes.len() as u64 > MAX_BIN {
-        return Err("Archivo demasiado grande (máx. 10 MB)".into());
+        return Err("Archivo demasiado grande (máx. 64 MB)".into());
     }
     check_version(&t, &expect_version)?;
     write_atomic(&t, &bytes)?;

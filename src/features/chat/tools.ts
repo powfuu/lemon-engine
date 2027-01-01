@@ -3,11 +3,12 @@ import { gitService } from "../../services/git";
 import { openai } from "../../services/openai";
 import { exec, fs, type Roots } from "../../services/workspace";
 import { claim } from "./claims";
+import { mimeFor } from "../studio/media";
 import { MAX_OUTPUT, MAX_READ, defaultImagePath, formatHits, truncate } from "./toolFormat";
 
 export { defaultImagePath, formatHits, truncate };
 
-export type ToolName = "list_files" | "read_file" | "search_files" | "write_file" | "edit_file" | "delete_file" | "run_command" | "git" | "generate_image";
+export type ToolName = "list_files" | "read_file" | "search_files" | "write_file" | "edit_file" | "delete_file" | "run_command" | "git" | "generate_image" | "view_image";
 
 export interface ToolCtx {
   threadId: string;
@@ -25,7 +26,7 @@ export interface ToolCtx {
   style?: string[];
 }
 
-export interface ToolResult { ok: boolean; output: string; image?: string }
+export interface ToolResult { ok: boolean; output: string; image?: string; /** Image the model itself gets to look at. */ see?: string }
 
 const ty = (type: string, nullable = false) => ({ type: nullable ? [type, "null"] : type });
 const fn = (name: ToolName, description: string, properties: Record<string, unknown>) => ({
@@ -53,6 +54,7 @@ export const TOOL_DEFS: unknown[] = [
     action: { type: "string", enum: ["status", "diff", "commit", "pull", "push"] },
     message: ty("string", true),
   }),
+  fn("view_image", "Mira una imagen (PNG, JPG, WebP) del proyecto: referencias, capturas o renders de un modelo 3D.", { path: ty("string") }),
   fn("generate_image", "Genera una imagen PNG y la guarda en el proyecto. Si el proyecto tiene estilo de arte global, esas imágenes se adjuntan solas: el prompt describe el sujeto, la pose y el encuadre, sin nombrar un estilo genérico.", {
     prompt: ty("string"), path: ty("string", true), size: { type: "string", enum: ["1024x1024", "1024x1536", "1536x1024"] },
   }),
@@ -188,6 +190,11 @@ export async function runTool(ctx: ToolCtx, name: ToolName, args: Record<string,
         return await runCommand(ctx, args);
       case "git":
         return await gitTool(ctx, args);
+      case "view_image": {
+        const url = `data:${mimeFor(path)};base64,${await fs.readBase64(ctx.roots, path)}`;
+        if (!url.startsWith("data:image/")) return fail("No es una imagen");
+        return { ok: true, output: path, image: url, see: url };
+      }
       case "generate_image":
         return await generateImage(ctx, args);
       default:

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupOf, sessionsOf, sessionsPrompt } from "./sessions.ts";
+import { isDockChat, groupOf, sessionsOf, sessionsPrompt } from "./sessions.ts";
 
 const t = (id: string, extra: Record<string, unknown> = {}) => ({ id, projectId: "/g", agentId: "general", title: id, messages: [], turns: [], busy: false, updatedAt: 1, ...extra });
 
@@ -22,4 +22,11 @@ test("each session is told its own job and the other sessions' jobs", () => {
   assert.match(p, /Sesión 1.*UI del inventario.*trabajando ahora/s);
   assert.match(p, /No modifiques/);
   assert.equal(sessionsPrompt(me, [me]), "", "alone: nothing to coordinate");
+});
+
+// lemon-3d-studio-AC-11
+test("a 3D model's chat and background work stay out of the assistant's chats", () => {
+  assert.equal(isDockChat({}), true);
+  assert.equal(isDockChat({ model: "eva" }), false);
+  assert.equal(isDockChat({ worker: true }), false);
 });

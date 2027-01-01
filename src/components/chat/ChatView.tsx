@@ -397,7 +397,10 @@ export function ChatView({ id, readOnly }: { id: ID; readOnly?: boolean }) {
       >
         <InitialIds.Provider value={initialIds}>
         <div className="mx-auto flex max-w-3xl flex-col gap-3.5">
-          {thread.messages.length === 0 && !readOnly && (
+          {thread.messages.length === 0 && !readOnly && thread.model && (
+            <p className="px-4 pt-12 text-center text-[12.5px] leading-relaxed text-muted">Pide aquí los cambios de <span className="text-fg">{thread.model}</span>. La IA edita su código, lo construye y lo ves en el visor.</p>
+          )}
+          {thread.messages.length === 0 && !readOnly && !thread.model && (
             <div className="flex flex-col items-center gap-5 px-2 pt-12 text-center">
               <div className="grid h-11 w-11 place-items-center rounded-lg bg-surface">
                 <Gamepad2 size={20} className="text-fg-2" />

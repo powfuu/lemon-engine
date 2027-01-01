@@ -4,3 +4,7 @@ src-tauri/target
 src-tauri/gen
 .DS_Store
 *.tsbuildinfo
+
+# EOD engine (heavy/native)
+kit/eod-mfu/node_modules/
+kit/eod-mfu/salida/

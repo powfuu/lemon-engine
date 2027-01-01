@@ -10,6 +10,7 @@ const TOOL: Record<string, string> = {
   run_command: "ejecutando",
   git: "git",
   generate_image: "generando imagen",
+  view_image: "mirando una imagen",
 };
 
 /** What the running turn is doing. There is no real percent: the model does not know how much is left. */

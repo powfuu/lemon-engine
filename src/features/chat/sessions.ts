@@ -3,6 +3,9 @@ import type { ChatThread } from "./chatStore";
 /** A chat groups parallel sessions; threads created before sessions existed are their own chat. */
 export const groupOf = (t: Pick<ChatThread, "id" | "group">) => t.group ?? t.id;
 
+/** Chats listed in the assistant dock, ⌘K and the phone: not background work nor a 3D model's own chat. */
+export const isDockChat = (t: Pick<ChatThread, "worker" | "model">) => !t.worker && !t.model;
+
 /** Sessions of `t`'s chat (same project and group), in creation order. */
 export const sessionsOf = (threads: Record<string, ChatThread>, t: ChatThread): ChatThread[] =>
   Object.values(threads)

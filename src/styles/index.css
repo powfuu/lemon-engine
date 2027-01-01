@@ -117,6 +117,7 @@ html.is-resizing { user-select: none; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer2d { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .rise { animation: rise .42s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 /* Scrollable strips without a visible scrollbar (WebKit ignores scrollbar-width). */

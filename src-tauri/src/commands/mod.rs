@@ -11,6 +11,7 @@ pub mod godot;
 pub mod discord;
 pub mod library;
 pub mod installer;
+pub mod blender;
 pub mod assets;
 pub mod codex;
 pub mod claude;

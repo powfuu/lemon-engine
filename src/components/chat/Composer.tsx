@@ -1,34 +1,29 @@
-import { effortOptions } from "../../features/chat/effort";
-import { useCodexStatus } from "../../features/chat/codexStatus";
 import { AttachButton, pasteFiles } from "../ui/AttachButton";
 import { local, toAgent } from "../../features/studio/transfers";
 import { AttachmentPreview } from "./AttachmentPreview";
-import { Gauge, PlugZap, TriangleAlert, Zap, ArrowUp, ListOrdered, ListPlus, Pencil, Square, X, SendHorizontal } from "lucide-react";
+import { ArrowUp, ListOrdered, ListPlus, Pencil, PlugZap, SendHorizontal, Square, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sendParallel } from "../../features/chat/activeThread";
-import { ASSISTANTS, findAgent } from "../../features/agents/seed";
-import { resolveModel } from "../../features/agents/roles";
+import { CHAT_ASSISTANTS, findAgent } from "../../features/agents/seed";
 import { useSettings } from "../../stores/settingsStore";
-import { ClaudeModelPicker, CodexModelPicker, ModelPicker } from "./ModelPickers";
+import { EngineControls } from "./EngineControls";
 import { historyStep } from "../../features/chat/history";
 import { useChats, type Draft } from "../../features/chat/chatStore";
 import { Select } from "../ui/Select";
-import { ENGINES, ENGINE_ORDER, isClaude, pickEngine } from "../../features/chat/engine";
+import { ENGINE_ORDER, engineName, pickEngine } from "../../features/chat/engine";
 import { useEngines } from "../../features/chat/engines";
-import { ENGINE_ICON } from "../settings/EngineSection";
 import { useUi } from "../../stores/uiStore";
 import { cn } from "../../lib/cn";
-import type { Engine } from "../../features/chat/effort";
 
 
 const EMPTY: Draft = { text: "", images: [] };
-/** "Claude", "ChatGPT", "OpenAI · API key", "Claude · API key": the access shows only for keys. */
-const engineName = (e: Engine) => (ENGINES[e].access === "token" ? `${ENGINES[e].label} · API key` : ENGINES[e].label);
 
 export function Composer({ threadId }: { threadId: string }) {
   const draft = useChats((s) => s.drafts[threadId]) ?? EMPTY;
   const root = useChats((s) => s.threads[threadId]?.projectId ?? "");
   const agentId = useChats((s) => s.threads[threadId]?.agentId ?? "general");
+  /** A 3D model's chat: one job, one agent, always queued (two agents on the same model.py would clash). */
+  const model = useChats((s) => s.threads[threadId]?.model);
   const busy = useChats((s) => !!s.threads[threadId]?.busy);
   const queue = useChats((s) => s.queues[threadId]) ?? [];
   const defaultEngine = useSettings((s) => s.engine);
@@ -40,14 +35,8 @@ export function Composer({ threadId }: { threadId: string }) {
   const engine = engines.loaded ? pickEngine(ownEngine, defaultEngine, Object.fromEntries(connected.map((e) => [e, true]))) : ownEngine ?? defaultEngine;
   const noEngine = engines.loaded && !connected.length;
   const lostEngine = engines.loaded && !noEngine && ownEngine && ownEngine !== engine ? ownEngine : null;
-  const models = useSettings((s) => s.models);
   const agent = findAgent(agentId);
-  const codexModel = useSettings((s) => s.codexModel);
-  const claudeModel = useSettings((s) => s.claudeModel);
-  const claudeModels = useSettings((s) => s.claudeModels);
-  const status = useCodexStatus((s) => s.status);
   const saved = useChats((s) => s.threads[threadId]?.efforts);
-  const effort = effortOptions(engine, engine === "codex" ? codexModel : isClaude(engine) ? claudeModels[agent.role] || claudeModel : resolveModel(agent, models), agentId, status, saved);
   // Your earlier messages in this conversation (oldest → newest) for ↑/↓ recall.
   const past = useChats((s) => s.threads[threadId]?.messages)?.flatMap((m) => (m.kind === "user" && m.text.trim() ? [m.text] : [])) ?? [];
   const hist = useRef({ index: -1, draft: "" });
@@ -56,7 +45,8 @@ export function Composer({ threadId }: { threadId: string }) {
 
   const addFiles = (files: File[]) => toAgent(files.map(local), threadId);
   // While busy: queue (default) or "Enviar ya" in a parallel session with the chosen agent.
-  const [direct, setDirect] = useState(() => localStorage.getItem("lemon.sendDirect") === "1");
+  const [directPref, setDirect] = useState(() => localStorage.getItem("lemon.sendDirect") === "1");
+  const direct = directPref && !model;
   const [parallelAgent, setParallelAgent] = useState(agentId);
   useEffect(() => { if (!busy) setParallelAgent(agentId); }, [busy, agentId]);
   const toggleDirect = () => setDirect((v) => { localStorage.setItem("lemon.sendDirect", v ? "0" : "1"); return !v; });
@@ -122,7 +112,7 @@ export function Composer({ threadId }: { threadId: string }) {
           value={draft.text}
           rows={2}
           aria-label="Mensaje para el asistente"
-          placeholder={busy ? (direct ? "Se enviará ya, en una sesión en paralelo…" : "Escribe otro mensaje para la cola…") : "Describe qué quieres hacer en el juego…"}
+          placeholder={busy ? (direct ? "Se enviará ya, en una sesión en paralelo…" : "Escribe otro mensaje para la cola…") : model ? "Pide un cambio en este modelo…" : "Describe qué quieres hacer en el juego…"}
           aria-description="Enter para enviar, Mayús y Enter para una nueva línea, flecha arriba para ver mensajes anteriores"
           onChange={(e) => { hist.current = { index: -1, draft: "" }; setDraft(threadId, { ...draft, text: e.target.value }); }}
           onPaste={(e) => pasteFiles(e, addFiles)}
@@ -151,43 +141,18 @@ export function Composer({ threadId }: { threadId: string }) {
         />
         <div className="composer-bar">
           <AttachButton accept={addFiles} />
-          <Select
+          {!model && <Select
             ariaLabel="Tipo de tarea"
             value={busy && direct ? parallelAgent : agentId}
             disabled={busy && !direct}
-            options={ASSISTANTS.map((a) => ({ value: a.id, label: a.name }))}
+            options={CHAT_ASSISTANTS.map((a) => ({ value: a.id, label: a.name }))}
             onChange={(v) => (busy ? setParallelAgent(v) : setAgent(threadId, v))}
             className="composer-agent"
-          />
-          <div className="composer-model">
-            <Select
-              ariaLabel="Motor del asistente"
-              value={engine}
-              disabled={busy || connected.length < 2}
-              className="composer-engine"
-              options={(connected.length ? connected : [engine]).map((e) => {
-                const Icon = ENGINE_ICON[e];
-                return { value: e, label: engineName(e), icon: <Icon size={13} />, hint: engines.byEngine[e]?.ready ? (ENGINES[e].access === "account" ? "Tu cuenta" : "API key") : "Sin conectar" };
-              })}
-              onChange={(v) => useChats.getState().setEngine(threadId, v as Engine)}
-            />
-            {engine === "codex" ? <CodexModelPicker /> : isClaude(engine) ? <ClaudeModelPicker role={agent.role} /> : <ModelPicker role={agent.role} current={resolveModel(agent, models)} />}
-              <Select className="composer-effort" ariaLabel="Esfuerzo de razonamiento" value={effort.value}
-                disabled={!effort.levels.length}
-                options={[{ value: "", icon: <Gauge size={14} />, label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
-                  ...effort.levels.map((value) => ({ value, label: value, icon: <Gauge size={14} /> }))]}
-                onChange={(v) => useChats.getState().setEffort(threadId, effort.key, v)} />
-          </div>
-          {!isClaude(engine) && <button type="button" disabled={!effort.canFast} aria-pressed={!!effort.choice.fast}
-            aria-label={effort.choice.fast ? "Velocidad rápida" : "Velocidad estándar"}
-            title={!effort.canFast ? "Modo rápido no disponible para este modelo" : effort.choice.fast ? "Volver a velocidad estándar" : "Activar modo rápido · Mayor consumo de cuota o coste"}
-            onClick={() => useChats.getState().setEffort(threadId, effort.speedKey, effort.choice.fast ? "default" : "fast")}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:bg-surface-2 aria-pressed:bg-amber-400/10 aria-pressed:text-amber-400 disabled:opacity-40">
-            <Zap size={14} fill={effort.choice.fast ? "currentColor" : "none"} />
-            <span className="composer-speed">{effort.choice.fast ? "Rápida" : "Estándar"}</span>
-          </button>}
+          />}
+          <EngineControls engine={engine} onEngine={(e) => useChats.getState().setEngine(threadId, e)} role={agent.role} agentId={agentId} efforts={saved}
+            onEffort={(key, v) => useChats.getState().setEffort(threadId, key, v)} locked={busy} />
           <div className="ml-auto flex shrink-0 items-center gap-1">
-          {busy && (
+          {busy && !model && (
             <button type="button" role="switch" aria-checked={direct} onClick={toggleDirect}
               title={direct ? "Enviar ya: se ejecuta al momento en una sesión en paralelo con el agente elegido. Pulsa para volver a la cola." : "En cola: se enviará al terminar. Pulsa para enviarlo ya, en paralelo."}
               className={cn("group/direct flex h-7 shrink-0 select-none items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium transition-all",

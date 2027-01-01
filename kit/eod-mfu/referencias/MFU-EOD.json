@@ -1,0 +1,105 @@
+{
+  "personaje": "MFU",
+  "proyecto": "Echoes of Dawn",
+  "altura_cm": 163,
+  "px_por_cm": 10,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "vistas": {
+    "celda_px": [
+      960,
+      1832
+    ],
+    "pivote_px": [
+      480,
+      1807
+    ],
+    "altura_px": 1630,
+    "variantes": [
+      "9x1",
+      "3x3"
+    ],
+    "archivos": [
+      {
+        "grados": 0,
+        "imagen": "individuales/MFU-Pose-000.webp"
+      },
+      {
+        "grados": 22.5,
+        "imagen": "individuales/MFU-Pose-022-5.webp"
+      },
+      {
+        "grados": 45,
+        "imagen": "individuales/MFU-Pose-045.webp"
+      },
+      {
+        "grados": 67.5,
+        "imagen": "individuales/MFU-Pose-067-5.webp"
+      },
+      {
+        "grados": 90,
+        "imagen": "individuales/MFU-Pose-090.webp"
+      },
+      {
+        "grados": 112.5,
+        "imagen": "individuales/MFU-Pose-112-5.webp"
+      },
+      {
+        "grados": 135,
+        "imagen": "individuales/MFU-Pose-135.webp"
+      },
+      {
+        "grados": 157.5,
+        "imagen": "individuales/MFU-Pose-157-5.webp"
+      },
+      {
+        "grados": 180,
+        "imagen": "individuales/MFU-Pose-180.webp"
+      }
+    ],
+    "laminas": {
+      "9x1": "laminas/MFU-EOD-A-Pose-9x1.webp",
+      "3x3": "laminas/MFU-EOD-A-Pose-3x3.webp"
+    }
+  },
+  "manos": {
+    "celda_px": [
+      576,
+      576
+    ],
+    "cuadricula": [
+      4,
+      4
+    ],
+    "archivos": [
+      "individuales/MFU-Mano-01-Dorso.webp",
+      "individuales/MFU-Mano-02-Tres-cuartos.webp",
+      "individuales/MFU-Mano-03-Perfil.webp",
+      "individuales/MFU-Mano-04-Dedos-flexionados.webp",
+      "individuales/MFU-Mano-05-Palma.webp",
+      "individuales/MFU-Mano-06-Palma-oblicua.webp",
+      "individuales/MFU-Mano-07-Palma-abierta.webp",
+      "individuales/MFU-Mano-08-Recibir.webp",
+      "individuales/MFU-Mano-09-Puno-relajado.webp",
+      "individuales/MFU-Mano-10-Puno-dorso.webp",
+      "individuales/MFU-Mano-11-Puno-palma.webp",
+      "individuales/MFU-Mano-12-Sujecion.webp",
+      "individuales/MFU-Mano-13-Katana-cerca.webp",
+      "individuales/MFU-Mano-14-Katana-lejos.webp",
+      "individuales/MFU-Mano-15-Saliente.webp",
+      "individuales/MFU-Mano-16-Apoyo.webp"
+    ],
+    "laminas": {
+      "4x4": "laminas/MFU-EOD-Manos-4x4.webp"
+    }
+  },
+  "referencias": {
+    "cuerpo": "MFU-EOD-Referencia-Cuerpo.webp",
+    "manos": "MFU-EOD-Referencia-Manos.webp"
+  }
+}

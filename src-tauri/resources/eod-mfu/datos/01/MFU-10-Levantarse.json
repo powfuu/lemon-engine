@@ -1,0 +1,242 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "levantarse",
+  "nombre": "Levantarse",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 7.48,
+  "escala_relativa_al_idle": 1.3368984,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 24,
+  "duracion_ms": 750,
+  "fps": 32,
+  "reproduccion": "Reproducir los fotogramas en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": false,
+  "descripcion": "Desde la postura sentada, recoge las piernas, transfiere el peso a los pies y vuelve al reposo.",
+  "lamina": "laminas/MFU-10-Levantarse-6x4.webp",
+  "referencia": "MFU-10-Levantarse-Referencia.webp",
+  "tamano_lamina_px": [
+    8160,
+    5184
+  ],
+  "celda_px": [
+    1360,
+    1296
+  ],
+  "cuadricula": [
+    6,
+    4
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    859,
+    1258
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "revision_tanda": 4,
+  "entrada": "09-Descanso",
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-10-Levantarse-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-10-Levantarse-02.webp",
+      "x": 1360,
+      "y": 0,
+      "inicio_ms": 31,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-10-Levantarse-03.webp",
+      "x": 2720,
+      "y": 0,
+      "inicio_ms": 63,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-10-Levantarse-04.webp",
+      "x": 4080,
+      "y": 0,
+      "inicio_ms": 94,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-10-Levantarse-05.webp",
+      "x": 5440,
+      "y": 0,
+      "inicio_ms": 125,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-10-Levantarse-06.webp",
+      "x": 6800,
+      "y": 0,
+      "inicio_ms": 156,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-10-Levantarse-07.webp",
+      "x": 0,
+      "y": 1296,
+      "inicio_ms": 188,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-10-Levantarse-08.webp",
+      "x": 1360,
+      "y": 1296,
+      "inicio_ms": 219,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-10-Levantarse-09.webp",
+      "x": 2720,
+      "y": 1296,
+      "inicio_ms": 250,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-10-Levantarse-10.webp",
+      "x": 4080,
+      "y": 1296,
+      "inicio_ms": 281,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-10-Levantarse-11.webp",
+      "x": 5440,
+      "y": 1296,
+      "inicio_ms": 313,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-10-Levantarse-12.webp",
+      "x": 6800,
+      "y": 1296,
+      "inicio_ms": 344,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-10-Levantarse-13.webp",
+      "x": 0,
+      "y": 2592,
+      "inicio_ms": 375,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-10-Levantarse-14.webp",
+      "x": 1360,
+      "y": 2592,
+      "inicio_ms": 406,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-10-Levantarse-15.webp",
+      "x": 2720,
+      "y": 2592,
+      "inicio_ms": 438,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-10-Levantarse-16.webp",
+      "x": 4080,
+      "y": 2592,
+      "inicio_ms": 469,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-10-Levantarse-17.webp",
+      "x": 5440,
+      "y": 2592,
+      "inicio_ms": 500,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-10-Levantarse-18.webp",
+      "x": 6800,
+      "y": 2592,
+      "inicio_ms": 531,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-10-Levantarse-19.webp",
+      "x": 0,
+      "y": 3888,
+      "inicio_ms": 563,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-10-Levantarse-20.webp",
+      "x": 1360,
+      "y": 3888,
+      "inicio_ms": 594,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-10-Levantarse-21.webp",
+      "x": 2720,
+      "y": 3888,
+      "inicio_ms": 625,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-10-Levantarse-22.webp",
+      "x": 4080,
+      "y": 3888,
+      "inicio_ms": 656,
+      "duracion_ms": 32
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-10-Levantarse-23.webp",
+      "x": 5440,
+      "y": 3888,
+      "inicio_ms": 688,
+      "duracion_ms": 31
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-10-Levantarse-24.webp",
+      "x": 6800,
+      "y": 3888,
+      "inicio_ms": 719,
+      "duracion_ms": 31
+    }
+  ]
+}

@@ -98,6 +98,7 @@ export function toolLine(name: string, args: Record<string, unknown>, status: st
     case "edit_file": return pick("Editando", "Editó", path);
     case "delete_file": return pick("Borrando", "Borró", path);
     case "git": return pick("Git", "Git", `${str(args.action)}`.trim());
+    case "view_image": return pick("Mirando", "Miró", str(args.path));
     case "generate_image": return pick("Generando imagen", "Generó imagen", str(args.prompt).slice(0, 80));
     case "run_command": return pick("Ejecutando", "Ejecutó", unwrapShell(str(args.command)).split("\n")[0] ?? "");
     default: return pick(name, name, path);

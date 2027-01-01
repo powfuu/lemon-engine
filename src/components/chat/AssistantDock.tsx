@@ -4,6 +4,7 @@ import { isMac, modKey } from "../../lib/platform";
 import { useEffect, useMemo, useState } from "react";
 import { useChats } from "../../features/chat/chatStore";
 import { ensureThread, newThread } from "../../features/chat/activeThread";
+import { isDockChat } from "../../features/chat/sessions";
 import { findAgent } from "../../features/agents/seed";
 import { useUi } from "../../stores/uiStore";
 import { cn } from "../../lib/cn";
@@ -27,7 +28,7 @@ function Conversations({ path, active, onPick }: { path: string; active?: string
   const list = useMemo(
     () =>
       Object.values(threads)
-        .filter((t) => t.projectId === path && !t.worker && t.title.toLowerCase().includes(q.toLowerCase()))
+        .filter((t) => t.projectId === path && isDockChat(t) && t.title.toLowerCase().includes(q.toLowerCase()))
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
     [threads, path, q],
   );
@@ -88,9 +89,9 @@ function Conversations({ path, active, onPick }: { path: string; active?: string
 /** Right dock: the project's AI assistant, with several conversations per project. */
 export function AssistantDock({ path }: { path: string }) {
   const id = useUi((s) => s.activeThread[path]);
-  const thread = useChats((s) => (id ? s.threads[id]?.title : undefined));
+  const thread = useChats((s) => { const t = id ? s.threads[id] : undefined; return t && isDockChat(t) ? t.title : undefined; });
   const busy = useChats((s) => (id ? !!s.threads[id]?.busy : false));
-  const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path && !t.worker).length);
+  const count = useChats((s) => Object.values(s.threads).filter((t) => t.projectId === path && isDockChat(t)).length);
   const [history, setHistory] = useState(false);
   useEffect(() => { if (thread === undefined) ensureThread(path); }, [thread, path]);
 

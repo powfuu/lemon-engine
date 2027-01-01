@@ -1,0 +1,1121 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "herida-25-vida",
+  "nombre": "Herida al 25 % de vida",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 8.3,
+  "escala_relativa_al_idle": 1.2048193,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 88,
+  "duracion_ms": 2400,
+  "fps": 36.667,
+  "reproduccion": "Reproduce de F01 a F88 por filas. Respeta duracion_ms de cada fotograma. Omite las celdas vacías al final de la lámina.",
+  "bucle": true,
+  "bucle_desde": 1,
+  "bucle_hasta": 88,
+  "duracion_bucle_ms": 2400,
+  "descripcion": "La respiración marca el esfuerzo. La mano descansa junto al muslo y deja libre la cadera. Repite desde F01.",
+  "lamina": "laminas/MFU-02-Herida-25-Vida-15x6.webp",
+  "referencia": "MFU-02-Herida-25-Vida-Referencia.webp",
+  "tamano_lamina_px": [
+    8190,
+    7800
+  ],
+  "celda_px": [
+    546,
+    1300
+  ],
+  "cuadricula": [
+    15,
+    6
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    246,
+    1278
+  ],
+  "tanda": 2,
+  "revision_tanda": 2,
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "ejes": "X crece hacia la derecha e Y hacia abajo. Los puntos en píxeles se miden desde la esquina superior izquierda de cada celda.",
+  "fotogramas_de_referencia": [
+    1,
+    12,
+    22,
+    32,
+    50,
+    78
+  ],
+  "celdas_libres_al_final": 2,
+  "referencia_vertical": "El pivote corresponde al suelo.",
+  "vida_porcentaje": 25,
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        214.2557,
+        632.7797
+      ]
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-02.webp",
+      "x": 546,
+      "y": 0,
+      "inicio_ms": 27,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        214.7282,
+        632.4467
+      ]
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-03.webp",
+      "x": 1092,
+      "y": 0,
+      "inicio_ms": 55,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        215.2373,
+        631.952
+      ]
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-04.webp",
+      "x": 1638,
+      "y": 0,
+      "inicio_ms": 82,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        215.7806,
+        631.3222
+      ]
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-05.webp",
+      "x": 2184,
+      "y": 0,
+      "inicio_ms": 109,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        216.3552,
+        630.5837
+      ]
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-06.webp",
+      "x": 2730,
+      "y": 0,
+      "inicio_ms": 136,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        216.9582,
+        629.7627
+      ]
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-07.webp",
+      "x": 3276,
+      "y": 0,
+      "inicio_ms": 164,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        217.5866,
+        628.8854
+      ]
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-08.webp",
+      "x": 3822,
+      "y": 0,
+      "inicio_ms": 191,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        218.237,
+        627.9777
+      ]
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-09.webp",
+      "x": 4368,
+      "y": 0,
+      "inicio_ms": 218,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        218.9063,
+        627.0657
+      ]
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-10.webp",
+      "x": 4914,
+      "y": 0,
+      "inicio_ms": 245,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        219.5911,
+        626.1751
+      ]
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-11.webp",
+      "x": 5460,
+      "y": 0,
+      "inicio_ms": 273,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        220.2877,
+        625.3315
+      ]
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-12.webp",
+      "x": 6006,
+      "y": 0,
+      "inicio_ms": 300,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        220.9927,
+        624.5606
+      ]
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-13.webp",
+      "x": 6552,
+      "y": 0,
+      "inicio_ms": 327,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        221.7025,
+        623.8876
+      ]
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-14.webp",
+      "x": 7098,
+      "y": 0,
+      "inicio_ms": 355,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        222.4134,
+        623.3379
+      ]
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-15.webp",
+      "x": 7644,
+      "y": 0,
+      "inicio_ms": 382,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        223.1219,
+        622.9365
+      ]
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-16.webp",
+      "x": 0,
+      "y": 1300,
+      "inicio_ms": 409,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        223.8243,
+        622.7086
+      ]
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-17.webp",
+      "x": 546,
+      "y": 1300,
+      "inicio_ms": 436,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        224.517,
+        622.679
+      ]
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-18.webp",
+      "x": 1092,
+      "y": 1300,
+      "inicio_ms": 464,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        225.1966,
+        622.8354
+      ]
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-19.webp",
+      "x": 1638,
+      "y": 1300,
+      "inicio_ms": 491,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        225.8595,
+        623.0874
+      ]
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-20.webp",
+      "x": 2184,
+      "y": 1300,
+      "inicio_ms": 518,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        226.5024,
+        623.4237
+      ]
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-21.webp",
+      "x": 2730,
+      "y": 1300,
+      "inicio_ms": 545,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        227.122,
+        623.8382
+      ]
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-22.webp",
+      "x": 3276,
+      "y": 1300,
+      "inicio_ms": 573,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        227.7151,
+        624.3246
+      ]
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-23.webp",
+      "x": 3822,
+      "y": 1300,
+      "inicio_ms": 600,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        228.2787,
+        624.8768
+      ]
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-24.webp",
+      "x": 4368,
+      "y": 1300,
+      "inicio_ms": 627,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        228.81,
+        625.4882
+      ]
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-25.webp",
+      "x": 4914,
+      "y": 1300,
+      "inicio_ms": 655,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        229.3063,
+        626.1523
+      ]
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-26.webp",
+      "x": 5460,
+      "y": 1300,
+      "inicio_ms": 682,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        229.7649,
+        626.8625
+      ]
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-27.webp",
+      "x": 6006,
+      "y": 1300,
+      "inicio_ms": 709,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        230.1837,
+        627.6123
+      ]
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-28.webp",
+      "x": 6552,
+      "y": 1300,
+      "inicio_ms": 736,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        230.5604,
+        628.3948
+      ]
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-29.webp",
+      "x": 7098,
+      "y": 1300,
+      "inicio_ms": 764,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        230.893,
+        629.2032
+      ]
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-30.webp",
+      "x": 7644,
+      "y": 1300,
+      "inicio_ms": 791,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.1801,
+        630.0308
+      ]
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-31.webp",
+      "x": 0,
+      "y": 2600,
+      "inicio_ms": 818,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.4199,
+        630.8706
+      ]
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-32.webp",
+      "x": 546,
+      "y": 2600,
+      "inicio_ms": 845,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        231.6115,
+        631.7158
+      ]
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-33.webp",
+      "x": 1092,
+      "y": 2600,
+      "inicio_ms": 873,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.7537,
+        632.5593
+      ]
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-34.webp",
+      "x": 1638,
+      "y": 2600,
+      "inicio_ms": 900,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.8458,
+        633.3943
+      ]
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-35.webp",
+      "x": 2184,
+      "y": 2600,
+      "inicio_ms": 927,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        231.8874,
+        634.2138
+      ]
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-36.webp",
+      "x": 2730,
+      "y": 2600,
+      "inicio_ms": 955,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.8783,
+        635.0109
+      ]
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-37.webp",
+      "x": 3276,
+      "y": 2600,
+      "inicio_ms": 982,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.8184,
+        635.7785
+      ]
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-38.webp",
+      "x": 3822,
+      "y": 2600,
+      "inicio_ms": 1009,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.7082,
+        636.5098
+      ]
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-39.webp",
+      "x": 4368,
+      "y": 2600,
+      "inicio_ms": 1036,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        231.5482,
+        637.198
+      ]
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-40.webp",
+      "x": 4914,
+      "y": 2600,
+      "inicio_ms": 1064,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.3391,
+        637.8361
+      ]
+    },
+    {
+      "numero": 41,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-41.webp",
+      "x": 5460,
+      "y": 2600,
+      "inicio_ms": 1091,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        231.0821,
+        638.4173
+      ]
+    },
+    {
+      "numero": 42,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-42.webp",
+      "x": 6006,
+      "y": 2600,
+      "inicio_ms": 1118,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        230.7785,
+        638.935
+      ]
+    },
+    {
+      "numero": 43,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-43.webp",
+      "x": 6552,
+      "y": 2600,
+      "inicio_ms": 1145,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        230.4297,
+        639.3824
+      ]
+    },
+    {
+      "numero": 44,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-44.webp",
+      "x": 7098,
+      "y": 2600,
+      "inicio_ms": 1173,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        230.0377,
+        639.753
+      ]
+    },
+    {
+      "numero": 45,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-45.webp",
+      "x": 7644,
+      "y": 2600,
+      "inicio_ms": 1200,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        229.6043,
+        640.0403
+      ]
+    },
+    {
+      "numero": 46,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-46.webp",
+      "x": 0,
+      "y": 3900,
+      "inicio_ms": 1227,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        229.1318,
+        640.1751
+      ]
+    },
+    {
+      "numero": 47,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-47.webp",
+      "x": 546,
+      "y": 3900,
+      "inicio_ms": 1255,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        228.6227,
+        640.109
+      ]
+    },
+    {
+      "numero": 48,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-48.webp",
+      "x": 1092,
+      "y": 3900,
+      "inicio_ms": 1282,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        228.0794,
+        639.8661
+      ]
+    },
+    {
+      "numero": 49,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-49.webp",
+      "x": 1638,
+      "y": 3900,
+      "inicio_ms": 1309,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        227.5048,
+        639.471
+      ]
+    },
+    {
+      "numero": 50,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-50.webp",
+      "x": 2184,
+      "y": 3900,
+      "inicio_ms": 1336,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        226.9018,
+        638.9481
+      ]
+    },
+    {
+      "numero": 51,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-51.webp",
+      "x": 2730,
+      "y": 3900,
+      "inicio_ms": 1364,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        226.2734,
+        638.3221
+      ]
+    },
+    {
+      "numero": 52,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-52.webp",
+      "x": 3276,
+      "y": 3900,
+      "inicio_ms": 1391,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        225.623,
+        637.6177
+      ]
+    },
+    {
+      "numero": 53,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-53.webp",
+      "x": 3822,
+      "y": 3900,
+      "inicio_ms": 1418,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        224.9537,
+        636.8598
+      ]
+    },
+    {
+      "numero": 54,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-54.webp",
+      "x": 4368,
+      "y": 3900,
+      "inicio_ms": 1445,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        224.2689,
+        636.0734
+      ]
+    },
+    {
+      "numero": 55,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-55.webp",
+      "x": 4914,
+      "y": 3900,
+      "inicio_ms": 1473,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        223.5723,
+        635.2836
+      ]
+    },
+    {
+      "numero": 56,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-56.webp",
+      "x": 5460,
+      "y": 3900,
+      "inicio_ms": 1500,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        222.8673,
+        634.5157
+      ]
+    },
+    {
+      "numero": 57,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-57.webp",
+      "x": 6006,
+      "y": 3900,
+      "inicio_ms": 1527,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        222.1575,
+        633.795
+      ]
+    },
+    {
+      "numero": 58,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-58.webp",
+      "x": 6552,
+      "y": 3900,
+      "inicio_ms": 1555,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        221.4466,
+        633.1471
+      ]
+    },
+    {
+      "numero": 59,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-59.webp",
+      "x": 7098,
+      "y": 3900,
+      "inicio_ms": 1582,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        220.7381,
+        632.5976
+      ]
+    },
+    {
+      "numero": 60,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-60.webp",
+      "x": 7644,
+      "y": 3900,
+      "inicio_ms": 1609,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        220.0357,
+        632.1723
+      ]
+    },
+    {
+      "numero": 61,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-61.webp",
+      "x": 0,
+      "y": 5200,
+      "inicio_ms": 1636,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        219.343,
+        631.8971
+      ]
+    },
+    {
+      "numero": 62,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-62.webp",
+      "x": 546,
+      "y": 5200,
+      "inicio_ms": 1664,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        218.6634,
+        631.7609
+      ]
+    },
+    {
+      "numero": 63,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-63.webp",
+      "x": 1092,
+      "y": 5200,
+      "inicio_ms": 1691,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        218.0005,
+        631.6748
+      ]
+    },
+    {
+      "numero": 64,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-64.webp",
+      "x": 1638,
+      "y": 5200,
+      "inicio_ms": 1718,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        217.3576,
+        631.6293
+      ]
+    },
+    {
+      "numero": 65,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-65.webp",
+      "x": 2184,
+      "y": 5200,
+      "inicio_ms": 1745,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        216.738,
+        631.6201
+      ]
+    },
+    {
+      "numero": 66,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-66.webp",
+      "x": 2730,
+      "y": 5200,
+      "inicio_ms": 1773,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        216.1449,
+        631.6433
+      ]
+    },
+    {
+      "numero": 67,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-67.webp",
+      "x": 3276,
+      "y": 5200,
+      "inicio_ms": 1800,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        215.5813,
+        631.6949
+      ]
+    },
+    {
+      "numero": 68,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-68.webp",
+      "x": 3822,
+      "y": 5200,
+      "inicio_ms": 1827,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        215.05,
+        631.7709
+      ]
+    },
+    {
+      "numero": 69,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-69.webp",
+      "x": 4368,
+      "y": 5200,
+      "inicio_ms": 1855,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        214.5537,
+        631.8677
+      ]
+    },
+    {
+      "numero": 70,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-70.webp",
+      "x": 4914,
+      "y": 5200,
+      "inicio_ms": 1882,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        214.0951,
+        631.9815
+      ]
+    },
+    {
+      "numero": 71,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-71.webp",
+      "x": 5460,
+      "y": 5200,
+      "inicio_ms": 1909,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        213.6763,
+        632.1087
+      ]
+    },
+    {
+      "numero": 72,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-72.webp",
+      "x": 6006,
+      "y": 5200,
+      "inicio_ms": 1936,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        213.2996,
+        632.2457
+      ]
+    },
+    {
+      "numero": 73,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-73.webp",
+      "x": 6552,
+      "y": 5200,
+      "inicio_ms": 1964,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.967,
+        632.389
+      ]
+    },
+    {
+      "numero": 74,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-74.webp",
+      "x": 7098,
+      "y": 5200,
+      "inicio_ms": 1991,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.6799,
+        632.5353
+      ]
+    },
+    {
+      "numero": 75,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-75.webp",
+      "x": 7644,
+      "y": 5200,
+      "inicio_ms": 2018,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.4401,
+        632.681
+      ]
+    },
+    {
+      "numero": 76,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-76.webp",
+      "x": 0,
+      "y": 6500,
+      "inicio_ms": 2045,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        212.2485,
+        632.8229
+      ]
+    },
+    {
+      "numero": 77,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-77.webp",
+      "x": 546,
+      "y": 6500,
+      "inicio_ms": 2073,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.1063,
+        632.9575
+      ]
+    },
+    {
+      "numero": 78,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-78.webp",
+      "x": 1092,
+      "y": 6500,
+      "inicio_ms": 2100,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.0142,
+        633.0815
+      ]
+    },
+    {
+      "numero": 79,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-79.webp",
+      "x": 1638,
+      "y": 6500,
+      "inicio_ms": 2127,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        211.9726,
+        633.1916
+      ]
+    },
+    {
+      "numero": 80,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-80.webp",
+      "x": 2184,
+      "y": 6500,
+      "inicio_ms": 2155,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        211.9817,
+        633.2845
+      ]
+    },
+    {
+      "numero": 81,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-81.webp",
+      "x": 2730,
+      "y": 6500,
+      "inicio_ms": 2182,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.0416,
+        633.3567
+      ]
+    },
+    {
+      "numero": 82,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-82.webp",
+      "x": 3276,
+      "y": 6500,
+      "inicio_ms": 2209,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.1518,
+        633.405
+      ]
+    },
+    {
+      "numero": 83,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-83.webp",
+      "x": 3822,
+      "y": 6500,
+      "inicio_ms": 2236,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        212.3118,
+        633.4259
+      ]
+    },
+    {
+      "numero": 84,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-84.webp",
+      "x": 4368,
+      "y": 6500,
+      "inicio_ms": 2264,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.5209,
+        633.416
+      ]
+    },
+    {
+      "numero": 85,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-85.webp",
+      "x": 4914,
+      "y": 6500,
+      "inicio_ms": 2291,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        212.7779,
+        633.3718
+      ]
+    },
+    {
+      "numero": 86,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-86.webp",
+      "x": 5460,
+      "y": 6500,
+      "inicio_ms": 2318,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        213.0815,
+        633.2897
+      ]
+    },
+    {
+      "numero": 87,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-87.webp",
+      "x": 6006,
+      "y": 6500,
+      "inicio_ms": 2345,
+      "duracion_ms": 28,
+      "pivote_cadera_px": [
+        213.4303,
+        633.1661
+      ]
+    },
+    {
+      "numero": 88,
+      "imagen": "individuales/MFU-02-Herida-25-Vida-88.webp",
+      "x": 6552,
+      "y": 6500,
+      "inicio_ms": 2373,
+      "duracion_ms": 27,
+      "pivote_cadera_px": [
+        213.8223,
+        632.9974
+      ]
+    }
+  ]
+}

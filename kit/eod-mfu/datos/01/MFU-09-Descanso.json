@@ -1,0 +1,571 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "descanso",
+  "nombre": "Descanso",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 5.8,
+  "escala_relativa_al_idle": 1.7241379,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 64,
+  "duracion_ms": 4700,
+  "reproduccion": "Reproducir los fotogramas en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": true,
+  "bucle_desde": 25,
+  "bucle_hasta": 64,
+  "duracion_bucle_ms": 3900,
+  "descripcion": "Reproduce la entrada una vez. Repite desde F25 para mantener la respiración en la postura sentada.",
+  "lamina": "laminas/MFU-09-Descanso-8x8.webp",
+  "referencia": "MFU-09-Descanso-Referencia.webp",
+  "tamano_lamina_px": [
+    8192,
+    8064
+  ],
+  "celda_px": [
+    1024,
+    1008
+  ],
+  "cuadricula": [
+    8,
+    8
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    670,
+    977
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "revision_tanda": 4,
+  "pestaneo": {
+    "inicio_ms": 2100,
+    "duracion_ms": 200,
+    "cierre": 38,
+    "cerrado": 39,
+    "apertura": 40
+  },
+  "salida": "10-Levantarse",
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-09-Descanso-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-09-Descanso-02.webp",
+      "x": 1024,
+      "y": 0,
+      "inicio_ms": 33,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-09-Descanso-03.webp",
+      "x": 2048,
+      "y": 0,
+      "inicio_ms": 67,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-09-Descanso-04.webp",
+      "x": 3072,
+      "y": 0,
+      "inicio_ms": 100,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-09-Descanso-05.webp",
+      "x": 4096,
+      "y": 0,
+      "inicio_ms": 133,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-09-Descanso-06.webp",
+      "x": 5120,
+      "y": 0,
+      "inicio_ms": 167,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-09-Descanso-07.webp",
+      "x": 6144,
+      "y": 0,
+      "inicio_ms": 200,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-09-Descanso-08.webp",
+      "x": 7168,
+      "y": 0,
+      "inicio_ms": 233,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-09-Descanso-09.webp",
+      "x": 0,
+      "y": 1008,
+      "inicio_ms": 267,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-09-Descanso-10.webp",
+      "x": 1024,
+      "y": 1008,
+      "inicio_ms": 300,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-09-Descanso-11.webp",
+      "x": 2048,
+      "y": 1008,
+      "inicio_ms": 333,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-09-Descanso-12.webp",
+      "x": 3072,
+      "y": 1008,
+      "inicio_ms": 367,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-09-Descanso-13.webp",
+      "x": 4096,
+      "y": 1008,
+      "inicio_ms": 400,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-09-Descanso-14.webp",
+      "x": 5120,
+      "y": 1008,
+      "inicio_ms": 433,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-09-Descanso-15.webp",
+      "x": 6144,
+      "y": 1008,
+      "inicio_ms": 467,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-09-Descanso-16.webp",
+      "x": 7168,
+      "y": 1008,
+      "inicio_ms": 500,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-09-Descanso-17.webp",
+      "x": 0,
+      "y": 2016,
+      "inicio_ms": 533,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-09-Descanso-18.webp",
+      "x": 1024,
+      "y": 2016,
+      "inicio_ms": 567,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-09-Descanso-19.webp",
+      "x": 2048,
+      "y": 2016,
+      "inicio_ms": 600,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-09-Descanso-20.webp",
+      "x": 3072,
+      "y": 2016,
+      "inicio_ms": 633,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-09-Descanso-21.webp",
+      "x": 4096,
+      "y": 2016,
+      "inicio_ms": 667,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-09-Descanso-22.webp",
+      "x": 5120,
+      "y": 2016,
+      "inicio_ms": 700,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-09-Descanso-23.webp",
+      "x": 6144,
+      "y": 2016,
+      "inicio_ms": 733,
+      "duracion_ms": 34
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-09-Descanso-24.webp",
+      "x": 7168,
+      "y": 2016,
+      "inicio_ms": 767,
+      "duracion_ms": 33
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-09-Descanso-25.webp",
+      "x": 0,
+      "y": 3024,
+      "inicio_ms": 800,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-09-Descanso-26.webp",
+      "x": 1024,
+      "y": 3024,
+      "inicio_ms": 900,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-09-Descanso-27.webp",
+      "x": 2048,
+      "y": 3024,
+      "inicio_ms": 1000,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-09-Descanso-28.webp",
+      "x": 3072,
+      "y": 3024,
+      "inicio_ms": 1100,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-09-Descanso-29.webp",
+      "x": 4096,
+      "y": 3024,
+      "inicio_ms": 1200,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-09-Descanso-30.webp",
+      "x": 5120,
+      "y": 3024,
+      "inicio_ms": 1300,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-09-Descanso-31.webp",
+      "x": 6144,
+      "y": 3024,
+      "inicio_ms": 1400,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-09-Descanso-32.webp",
+      "x": 7168,
+      "y": 3024,
+      "inicio_ms": 1500,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-09-Descanso-33.webp",
+      "x": 0,
+      "y": 4032,
+      "inicio_ms": 1600,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-09-Descanso-34.webp",
+      "x": 1024,
+      "y": 4032,
+      "inicio_ms": 1700,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-09-Descanso-35.webp",
+      "x": 2048,
+      "y": 4032,
+      "inicio_ms": 1800,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-09-Descanso-36.webp",
+      "x": 3072,
+      "y": 4032,
+      "inicio_ms": 1900,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-09-Descanso-37.webp",
+      "x": 4096,
+      "y": 4032,
+      "inicio_ms": 2000,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-09-Descanso-38.webp",
+      "x": 5120,
+      "y": 4032,
+      "inicio_ms": 2100,
+      "duracion_ms": 65
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-09-Descanso-39.webp",
+      "x": 6144,
+      "y": 4032,
+      "inicio_ms": 2165,
+      "duracion_ms": 70
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-09-Descanso-40.webp",
+      "x": 7168,
+      "y": 4032,
+      "inicio_ms": 2235,
+      "duracion_ms": 65
+    },
+    {
+      "numero": 41,
+      "imagen": "individuales/MFU-09-Descanso-41.webp",
+      "x": 0,
+      "y": 5040,
+      "inicio_ms": 2300,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 42,
+      "imagen": "individuales/MFU-09-Descanso-42.webp",
+      "x": 1024,
+      "y": 5040,
+      "inicio_ms": 2400,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 43,
+      "imagen": "individuales/MFU-09-Descanso-43.webp",
+      "x": 2048,
+      "y": 5040,
+      "inicio_ms": 2500,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 44,
+      "imagen": "individuales/MFU-09-Descanso-44.webp",
+      "x": 3072,
+      "y": 5040,
+      "inicio_ms": 2600,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 45,
+      "imagen": "individuales/MFU-09-Descanso-45.webp",
+      "x": 4096,
+      "y": 5040,
+      "inicio_ms": 2700,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 46,
+      "imagen": "individuales/MFU-09-Descanso-46.webp",
+      "x": 5120,
+      "y": 5040,
+      "inicio_ms": 2800,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 47,
+      "imagen": "individuales/MFU-09-Descanso-47.webp",
+      "x": 6144,
+      "y": 5040,
+      "inicio_ms": 2900,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 48,
+      "imagen": "individuales/MFU-09-Descanso-48.webp",
+      "x": 7168,
+      "y": 5040,
+      "inicio_ms": 3000,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 49,
+      "imagen": "individuales/MFU-09-Descanso-49.webp",
+      "x": 0,
+      "y": 6048,
+      "inicio_ms": 3100,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 50,
+      "imagen": "individuales/MFU-09-Descanso-50.webp",
+      "x": 1024,
+      "y": 6048,
+      "inicio_ms": 3200,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 51,
+      "imagen": "individuales/MFU-09-Descanso-51.webp",
+      "x": 2048,
+      "y": 6048,
+      "inicio_ms": 3300,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 52,
+      "imagen": "individuales/MFU-09-Descanso-52.webp",
+      "x": 3072,
+      "y": 6048,
+      "inicio_ms": 3400,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 53,
+      "imagen": "individuales/MFU-09-Descanso-53.webp",
+      "x": 4096,
+      "y": 6048,
+      "inicio_ms": 3500,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 54,
+      "imagen": "individuales/MFU-09-Descanso-54.webp",
+      "x": 5120,
+      "y": 6048,
+      "inicio_ms": 3600,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 55,
+      "imagen": "individuales/MFU-09-Descanso-55.webp",
+      "x": 6144,
+      "y": 6048,
+      "inicio_ms": 3700,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 56,
+      "imagen": "individuales/MFU-09-Descanso-56.webp",
+      "x": 7168,
+      "y": 6048,
+      "inicio_ms": 3800,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 57,
+      "imagen": "individuales/MFU-09-Descanso-57.webp",
+      "x": 0,
+      "y": 7056,
+      "inicio_ms": 3900,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 58,
+      "imagen": "individuales/MFU-09-Descanso-58.webp",
+      "x": 1024,
+      "y": 7056,
+      "inicio_ms": 4000,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 59,
+      "imagen": "individuales/MFU-09-Descanso-59.webp",
+      "x": 2048,
+      "y": 7056,
+      "inicio_ms": 4100,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 60,
+      "imagen": "individuales/MFU-09-Descanso-60.webp",
+      "x": 3072,
+      "y": 7056,
+      "inicio_ms": 4200,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 61,
+      "imagen": "individuales/MFU-09-Descanso-61.webp",
+      "x": 4096,
+      "y": 7056,
+      "inicio_ms": 4300,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 62,
+      "imagen": "individuales/MFU-09-Descanso-62.webp",
+      "x": 5120,
+      "y": 7056,
+      "inicio_ms": 4400,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 63,
+      "imagen": "individuales/MFU-09-Descanso-63.webp",
+      "x": 6144,
+      "y": 7056,
+      "inicio_ms": 4500,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 64,
+      "imagen": "individuales/MFU-09-Descanso-64.webp",
+      "x": 7168,
+      "y": 7056,
+      "inicio_ms": 4600,
+      "duracion_ms": 100
+    }
+  ]
+}

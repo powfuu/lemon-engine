@@ -1,0 +1,78 @@
+{
+  "01-01": {
+    "numero": 19,
+    "sha256": "190e185f802889b1cd824a27b496ff31f896802aebb4d3ffcdca8c4a9b6c7227"
+  },
+  "01-02": {
+    "numero": 16,
+    "sha256": "31ea6d5bf43e266b75d0b0af435b19d78451a32a9ab306f2b80943dda870e9c0"
+  },
+  "01-03": {
+    "numero": 12,
+    "sha256": "88cb1d971008edf13761f4f5cf932b27b96acb23334b2d5ce3b1af604009d668"
+  },
+  "01-04": {
+    "numero": 12,
+    "sha256": "0fcc27bd5e93f3a824c1e9d3a53ca28e96131cfc07e71b2419248237c496ce98"
+  },
+  "01-05": {
+    "numero": 12,
+    "sha256": "1e5e62d111c11fb6a066589d0f1f5ecdcfef98b2ca68eef05ccdf5408baf1ffb"
+  },
+  "01-06": {
+    "numero": 15,
+    "sha256": "1ef222ddca1dc6dc35949c5b1a1c5c8893d5a4381e445004c26420335d13fc33"
+  },
+  "01-07": {
+    "numero": 19,
+    "sha256": "91162b48c2aa2c50c8f12b13ff60b1dc0022b2383295f734d970a569a4757f90"
+  },
+  "01-08": {
+    "numero": 23,
+    "sha256": "77e269ce2a9475298a6761b4f5b412f052d655098abeac20b5849c6ee059dc13"
+  },
+  "01-09": {
+    "numero": 31,
+    "sha256": "ed02f5497a8a0315f801279fdce05a4f237146c5bd6b04f57b8ecdc3d47fa363"
+  },
+  "01-10": {
+    "numero": 12,
+    "sha256": "3e60190ba597719dd60f7950d1534770466934e05390e9dd33c4706533b791ee"
+  },
+  "01-11": {
+    "numero": 23,
+    "sha256": "976187d24a8cdbe786d18e21ee06816c21acebda61fb7bb4aad698361ac5a6c6"
+  },
+  "02-01": {
+    "numero": 23,
+    "sha256": "4c20073e080bee6b76089099a755008b5c691a04d670d8fe13873bec595da5b3"
+  },
+  "02-02": {
+    "numero": 42,
+    "sha256": "47b0fa0fc98862917373dac7899ed4e10035c85789d2defab3a49da2d7b04945"
+  },
+  "02-03": {
+    "numero": 31,
+    "sha256": "e18c3976de16df7963cc8834aafab8c7b287879b0743b13b18b25850aa26b5c3"
+  },
+  "02-04": {
+    "numero": 45,
+    "sha256": "97e3ebdeffd2f5f321e9e8e112f654e0a44500a74b01265ed1ddbc8ea95923d4"
+  },
+  "02-05": {
+    "numero": 31,
+    "sha256": "34f75d53222c478ca2096ded5dcbcbad62e0b4b8cfb33169f856de831cdf979b"
+  },
+  "02-06": {
+    "numero": 46,
+    "sha256": "8d1228f0c230f1362d33a1f9cc73ecdf78cc89109448c4900df5dcde52a25cc1"
+  },
+  "02-07": {
+    "numero": 46,
+    "sha256": "cecdbaa3b2501614b721ac6610110461c28de6957d55db47172a3dc00f81e9f0"
+  },
+  "02-08": {
+    "numero": 29,
+    "sha256": "425de99e4ebadab345a58facc6bec197dad0ba46ee00e7d6431c27935595b4d7"
+  }
+}

@@ -1,4 +1,4 @@
-export const ROLES = ["general", "codigo", "sprites", "analisis", "historia", "bugs"] as const;
+export const ROLES = ["general", "codigo", "sprites", "analisis", "historia", "bugs", "modelado", "sonidos"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -8,6 +8,8 @@ export const ROLE_LABEL: Record<Role, string> = {
   analisis: "Análisis",
   historia: "Historia",
   bugs: "Bugs",
+  modelado: "Modelado 3D",
+  sonidos: "Sonidos y música",
 };
 
 export const DEFAULT_MODEL = "Astra";

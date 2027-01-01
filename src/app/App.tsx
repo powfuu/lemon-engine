@@ -12,6 +12,7 @@ import { SettingsView } from "../components/settings/SettingsView";
 import { Modal } from "../components/ui/Modal";
 import { Toaster } from "../components/ui/Toaster";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { PromptDialog } from "../components/ui/PromptDialog";
 import { TitleTooltips } from "../components/ui/TitleTooltips";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { CredentialsDialog } from "../components/git/CredentialsDialog";
@@ -67,6 +68,7 @@ export function App() {
       <ErrorBoundary quiet label="Agente del proyecto"><AgentConfigDialog /></ErrorBoundary>
       <ErrorBoundary quiet label="Avisos"><Toaster /></ErrorBoundary>
       <ErrorBoundary quiet label="Confirmación"><ConfirmDialog /></ErrorBoundary>
+      <ErrorBoundary quiet label="Entrada de texto"><PromptDialog /></ErrorBoundary>
       <ErrorBoundary quiet label="Tooltips"><TitleTooltips /></ErrorBoundary>
       <ErrorBoundary quiet label="Credenciales"><CredentialsDialog /></ErrorBoundary>
     </MotionConfig>

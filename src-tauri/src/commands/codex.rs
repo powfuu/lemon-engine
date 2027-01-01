@@ -349,6 +349,7 @@ pub fn with_preview(cmd: &mut std::process::Command, dir: Option<&str>) {
 pub fn with_tools(cmd: &mut std::process::Command, image_model: Option<&str>) {
     if let Ok(me) = std::env::current_exe() { cmd.env("LEMON_TOOLS", me); }
     if let Some(m) = image_model.filter(|m| !m.is_empty()) { cmd.env("LEMON_IMAGE_MODEL", m); }
+    if let Some(b) = crate::blender::current() { cmd.env(crate::blender::ENV, b); }
 }
 
 /// Gives an agent process the studio's Godot as `$GODOT`: this same executable in proxy mode

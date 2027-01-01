@@ -5,7 +5,7 @@
 use crate::godot::{self, GodotInfo};
 use futures_util::StreamExt;
 use serde::Serialize;
-use sha2::{Digest, Sha512};
+use sha2::{digest::DynDigest, Digest, Sha512};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tauri::{ipc::Channel, AppHandle, Manager};
@@ -70,13 +70,14 @@ fn expected_sum(sums: &str, asset: &str) -> Option<String> {
     })
 }
 
-async fn download(client: &reqwest::Client, asset: &str, sum: &str, to: &Path, label: &str, ch: &Channel<Progress>) -> Result<(), String> {
+/// Streams `base`+`asset` to disk and discards it unless `hasher` ends up matching `sum`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn download(client: &reqwest::Client, base: &str, asset: &str, mut hasher: Box<dyn DynDigest + Send>, sum: &str, to: &Path, label: &str, ch: &Channel<Progress>) -> Result<(), String> {
     let p = |phase: &str, received, total, message: Option<String>| Progress { id: asset.into(), label: label.into(), phase: phase.into(), received, total, message };
     let _ = ch.send(p("download", 0, None, None));
-    let res = client.get(format!("{BASE}{asset}")).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("Descarga fallida: {e}"))?;
+    let res = client.get(format!("{base}{asset}")).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("Descarga fallida: {e}"))?;
     let total = res.content_length();
     let mut file = std::fs::File::create(to).map_err(|e| e.to_string())?;
-    let mut hasher = Sha512::new();
     let (mut got, mut last) = (0u64, 0u64);
     let mut stream = res.bytes_stream();
     while let Some(chunk) = stream.next().await {
@@ -94,14 +95,14 @@ async fn download(client: &reqwest::Client, asset: &str, sum: &str, to: &Path, l
     let hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if hex != sum {
         let _ = std::fs::remove_file(to);
-        return Err(format!("La suma SHA-512 de {asset} no coincide: descarga descartada"));
+        return Err(format!("La suma de verificación de {asset} no coincide: descarga descartada"));
     }
     Ok(())
 }
 
 /// Unpacks `zip` into `dest`, optionally dropping a leading folder (`templates/` in .tpz).
 /// `enclosed_name` rejects absolute paths and `..` (zip-slip).
-fn extract(zip: &Path, dest: &Path, strip: Option<&str>) -> Result<(), String> {
+pub(crate) fn extract(zip: &Path, dest: &Path, strip: Option<&str>) -> Result<(), String> {
     let f = std::fs::File::open(zip).map_err(|e| e.to_string())?;
     let mut ar = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
     for i in 0..ar.len() {
@@ -136,7 +137,7 @@ fn extract(zip: &Path, dest: &Path, strip: Option<&str>) -> Result<(), String> {
 async fn install_asset(client: &reqwest::Client, sums: &str, asset: &str, label: &str, tmp: &Path, dest: &Path, strip: Option<&str>, ch: &Channel<Progress>) -> Result<(), String> {
     let sum = expected_sum(sums, asset).ok_or_else(|| format!("{asset} no aparece en SHA512-SUMS.txt"))?;
     let file = tmp.join(asset);
-    download(client, asset, &sum, &file, label, ch).await?;
+    download(client, BASE, asset, Box::new(Sha512::new()), &sum, &file, label, ch).await?;
     let _ = ch.send(Progress { id: asset.into(), label: label.into(), phase: "extract".into(), received: 0, total: None, message: None });
     let scratch = tempfile::tempdir_in(dest.parent().ok_or("Destino inválido")?).map_err(|e| e.to_string())?;
     let staging = scratch.path().join("unpacked");
@@ -159,6 +160,13 @@ async fn install_asset(client: &reqwest::Client, sums: &str, asset: &str, label:
     Ok(())
 }
 
+pub(crate) fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().user_agent("LemonMotor")
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build().map_err(|e| e.to_string())
+}
+
 /// Path of the app-managed editor, if already installed.
 #[tauri::command]
 pub fn godot_installed(app: AppHandle) -> Option<String> {
@@ -173,10 +181,7 @@ pub async fn godot_install(app: AppHandle, on_progress: Channel<Progress>) -> Re
     let tmp = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("downloads");
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(editor_dir.parent().unwrap()).map_err(|e| e.to_string())?;
-    let client = reqwest::Client::builder().user_agent("LemonMotor")
-        .connect_timeout(std::time::Duration::from_secs(20))
-        .read_timeout(std::time::Duration::from_secs(60))
-        .build().map_err(|e| e.to_string())?;
+    let client = client()?;
     let need_editor = editor_binary(&editor_dir).is_none();
     let tpl = templates_dir().ok_or("No se pudo ubicar la carpeta de plantillas de Godot")?;
     let need_tpl = !web_ready(&tpl);

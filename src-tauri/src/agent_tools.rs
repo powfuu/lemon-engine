@@ -14,6 +14,8 @@ pub fn dispatch() -> Option<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some(IMAGE_CMD) => Some(image(&args[1..])),
+        Some(crate::blender::CMD) => Some(crate::blender::agent(&args[1..])),
+        Some(crate::sprites2d::CMD) => Some(crate::sprites2d::agent(&args[1..])),
         _ => None,
     }
 }

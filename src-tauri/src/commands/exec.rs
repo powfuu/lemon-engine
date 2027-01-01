@@ -151,6 +151,7 @@ pub(crate) fn run_blocking(
         .stderr(Stdio::piped());
     // Through the proxy like Codex and Claude Code: queued, on the invisible desktop, no focus theft.
     super::codex::with_godot(&mut cmd, godot.as_deref());
+    super::codex::with_tools(&mut cmd, None);
     let mut child = cmd.spawn().map_err(|e| format!("No se pudo ejecutar el comando: {e}"))?;
     #[cfg(windows)]
     let job = job_for(&child);
@@ -284,8 +285,10 @@ mod tests {
     #[test]
     fn env_and_stdin_and_tail() {
         let runs = Runs::default();
-        let r = run_blocking(&runs, "t4", &cwd(), "echo $GODOT $CI; cat", Duration::from_secs(10), Some("/g/godot".into()), out()).unwrap();
-        assert!(r.output.contains("/g/godot 1"));
+        let r = run_blocking(&runs, "t4", &cwd(), "echo $LEMON_GODOT_REAL $CI; echo tools=$LEMON_TOOLS; cat", Duration::from_secs(10), Some("/bin/sh".into()), out()).unwrap();
+        assert!(r.output.contains("/bin/sh 1"));
+        // lemon-3d-studio-AC-5: the API assistant gets the studio's tools (lemon-3d) like the CLI engines.
+        assert!(r.output.contains("tools=/"), "{}", r.output);
         assert_eq!(r.code, Some(0)); // stdin is null: cat returns immediately
         let r = run_blocking(&runs, "t5", &cwd(), "yes x | head -c 40000", Duration::from_secs(10), None, out()).unwrap();
         assert!(r.output.chars().count() <= TAIL_CHARS);

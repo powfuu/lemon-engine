@@ -1,0 +1,289 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "giro",
+  "nombre": "Giro",
+  "version": 3,
+  "vista": "Cambio de dirección",
+  "altura_cm": 163,
+  "px_por_cm": 9.9,
+  "escala_relativa_al_idle": 1.010101,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 30,
+  "duracion_ms": 601,
+  "reproduccion": "Reproducir los fotogramas en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": false,
+  "descripcion": "Los hombros guían el cambio de dirección. La fase frontal dura menos para enlazar con el trote.",
+  "lamina": "laminas/MFU-06-Giro-6x5.webp",
+  "referencia": "MFU-06-Giro-Referencia.webp",
+  "tamano_lamina_px": [
+    6720,
+    8160
+  ],
+  "celda_px": [
+    1120,
+    1632
+  ],
+  "cuadricula": [
+    6,
+    5
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    642,
+    1595
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "salida": "Perfil izquierdo",
+  "paso_frontal_del_rostro": 13,
+  "revision_tanda": 4,
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-06-Giro-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-06-Giro-02.webp",
+      "x": 1120,
+      "y": 0,
+      "inicio_ms": 19,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-06-Giro-03.webp",
+      "x": 2240,
+      "y": 0,
+      "inicio_ms": 38,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-06-Giro-04.webp",
+      "x": 3360,
+      "y": 0,
+      "inicio_ms": 57,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-06-Giro-05.webp",
+      "x": 4480,
+      "y": 0,
+      "inicio_ms": 76,
+      "duracion_ms": 20
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-06-Giro-06.webp",
+      "x": 5600,
+      "y": 0,
+      "inicio_ms": 96,
+      "duracion_ms": 21
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-06-Giro-07.webp",
+      "x": 0,
+      "y": 1632,
+      "inicio_ms": 117,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-06-Giro-08.webp",
+      "x": 1120,
+      "y": 1632,
+      "inicio_ms": 139,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-06-Giro-09.webp",
+      "x": 2240,
+      "y": 1632,
+      "inicio_ms": 161,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-06-Giro-10.webp",
+      "x": 3360,
+      "y": 1632,
+      "inicio_ms": 183,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-06-Giro-11.webp",
+      "x": 4480,
+      "y": 1632,
+      "inicio_ms": 205,
+      "duracion_ms": 20
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-06-Giro-12.webp",
+      "x": 5600,
+      "y": 1632,
+      "inicio_ms": 225,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-06-Giro-13.webp",
+      "x": 0,
+      "y": 3264,
+      "inicio_ms": 244,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-06-Giro-14.webp",
+      "x": 1120,
+      "y": 3264,
+      "inicio_ms": 261,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-06-Giro-15.webp",
+      "x": 2240,
+      "y": 3264,
+      "inicio_ms": 278,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-06-Giro-16.webp",
+      "x": 3360,
+      "y": 3264,
+      "inicio_ms": 295,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-06-Giro-17.webp",
+      "x": 4480,
+      "y": 3264,
+      "inicio_ms": 312,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-06-Giro-18.webp",
+      "x": 5600,
+      "y": 3264,
+      "inicio_ms": 329,
+      "duracion_ms": 17
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-06-Giro-19.webp",
+      "x": 0,
+      "y": 4896,
+      "inicio_ms": 346,
+      "duracion_ms": 18
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-06-Giro-20.webp",
+      "x": 1120,
+      "y": 4896,
+      "inicio_ms": 364,
+      "duracion_ms": 19
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-06-Giro-21.webp",
+      "x": 2240,
+      "y": 4896,
+      "inicio_ms": 383,
+      "duracion_ms": 20
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-06-Giro-22.webp",
+      "x": 3360,
+      "y": 4896,
+      "inicio_ms": 403,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-06-Giro-23.webp",
+      "x": 4480,
+      "y": 4896,
+      "inicio_ms": 425,
+      "duracion_ms": 23
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-06-Giro-24.webp",
+      "x": 5600,
+      "y": 4896,
+      "inicio_ms": 448,
+      "duracion_ms": 23
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-06-Giro-25.webp",
+      "x": 0,
+      "y": 6528,
+      "inicio_ms": 471,
+      "duracion_ms": 23
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-06-Giro-26.webp",
+      "x": 1120,
+      "y": 6528,
+      "inicio_ms": 494,
+      "duracion_ms": 23
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-06-Giro-27.webp",
+      "x": 2240,
+      "y": 6528,
+      "inicio_ms": 517,
+      "duracion_ms": 22
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-06-Giro-28.webp",
+      "x": 3360,
+      "y": 6528,
+      "inicio_ms": 539,
+      "duracion_ms": 21
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-06-Giro-29.webp",
+      "x": 4480,
+      "y": 6528,
+      "inicio_ms": 560,
+      "duracion_ms": 21
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-06-Giro-30.webp",
+      "x": 5600,
+      "y": 6528,
+      "inicio_ms": 581,
+      "duracion_ms": 20
+    }
+  ]
+}

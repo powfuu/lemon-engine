@@ -28,6 +28,7 @@ openh264 = "0.6"
 openh264-sys2 = "0.6"
 mp4 = "0.14"
 png = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
 notify = "8"
 notify-debouncer-mini = "0.6"

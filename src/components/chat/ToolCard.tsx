@@ -11,7 +11,7 @@ type ToolMsg = Extract<ChatMessage, { kind: "tool" }>;
 
 const ICON: Record<ToolMsg["name"], LucideIcon> = {
   list_files: FileText, read_file: FileText, search_files: Search, write_file: Pencil, edit_file: Pencil,
-  delete_file: Trash2, run_command: Terminal, git: GitBranch, generate_image: ImageIcon,
+  delete_file: Trash2, run_command: Terminal, git: GitBranch, generate_image: ImageIcon, view_image: ImageIcon,
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -28,6 +28,7 @@ function parts(m: ToolMsg): [string, string] {
     case "edit_file": return [run ? "Editando" : "Editó", str(a.path)];
     case "delete_file": return [run ? "Borrando" : "Borró", str(a.path)];
     case "git": return ["Git", `${str(a.action)} (${str(a.repo)})`];
+    case "view_image": return [run ? "Mirando" : "Miró", str(a.path)];
     case "generate_image": return [run ? "Generando imagen" : "Generó imagen", str(a.prompt).slice(0, 80)];
     case "run_command": return [run ? "Ejecutando" : "Ejecutó", unwrapShell(str(a.command)).split("\n")[0]!];
   }

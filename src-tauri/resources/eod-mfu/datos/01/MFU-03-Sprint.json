@@ -1,0 +1,249 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "sprint",
+  "nombre": "Sprint",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 10,
+  "escala_relativa_al_idle": 1,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 24,
+  "duracion_ms": 600,
+  "fps": 40,
+  "reproduccion": "Reproducir los fotogramas en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": true,
+  "bucle_desde": 1,
+  "bucle_hasta": 24,
+  "duracion_bucle_ms": 600,
+  "descripcion": "Repite el ciclo completo. La zancada se alarga y el torso se inclina al acelerar.",
+  "lamina": "laminas/MFU-03-Sprint-6x4.webp",
+  "referencia": "MFU-03-Sprint-Referencia.webp",
+  "tamano_lamina_px": [
+    7968,
+    6592
+  ],
+  "celda_px": [
+    1328,
+    1648
+  ],
+  "cuadricula": [
+    6,
+    4
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    738,
+    1614
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "avance_por_ciclo_cm": 346,
+  "apoyo_inicial": [
+    1,
+    13
+  ],
+  "revision_tanda": 4,
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-03-Sprint-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-03-Sprint-02.webp",
+      "x": 1328,
+      "y": 0,
+      "inicio_ms": 25,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-03-Sprint-03.webp",
+      "x": 2656,
+      "y": 0,
+      "inicio_ms": 50,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-03-Sprint-04.webp",
+      "x": 3984,
+      "y": 0,
+      "inicio_ms": 75,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-03-Sprint-05.webp",
+      "x": 5312,
+      "y": 0,
+      "inicio_ms": 100,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-03-Sprint-06.webp",
+      "x": 6640,
+      "y": 0,
+      "inicio_ms": 125,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-03-Sprint-07.webp",
+      "x": 0,
+      "y": 1648,
+      "inicio_ms": 150,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-03-Sprint-08.webp",
+      "x": 1328,
+      "y": 1648,
+      "inicio_ms": 175,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-03-Sprint-09.webp",
+      "x": 2656,
+      "y": 1648,
+      "inicio_ms": 200,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-03-Sprint-10.webp",
+      "x": 3984,
+      "y": 1648,
+      "inicio_ms": 225,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-03-Sprint-11.webp",
+      "x": 5312,
+      "y": 1648,
+      "inicio_ms": 250,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-03-Sprint-12.webp",
+      "x": 6640,
+      "y": 1648,
+      "inicio_ms": 275,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-03-Sprint-13.webp",
+      "x": 0,
+      "y": 3296,
+      "inicio_ms": 300,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-03-Sprint-14.webp",
+      "x": 1328,
+      "y": 3296,
+      "inicio_ms": 325,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-03-Sprint-15.webp",
+      "x": 2656,
+      "y": 3296,
+      "inicio_ms": 350,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-03-Sprint-16.webp",
+      "x": 3984,
+      "y": 3296,
+      "inicio_ms": 375,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-03-Sprint-17.webp",
+      "x": 5312,
+      "y": 3296,
+      "inicio_ms": 400,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-03-Sprint-18.webp",
+      "x": 6640,
+      "y": 3296,
+      "inicio_ms": 425,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-03-Sprint-19.webp",
+      "x": 0,
+      "y": 4944,
+      "inicio_ms": 450,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-03-Sprint-20.webp",
+      "x": 1328,
+      "y": 4944,
+      "inicio_ms": 475,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-03-Sprint-21.webp",
+      "x": 2656,
+      "y": 4944,
+      "inicio_ms": 500,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-03-Sprint-22.webp",
+      "x": 3984,
+      "y": 4944,
+      "inicio_ms": 525,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-03-Sprint-23.webp",
+      "x": 5312,
+      "y": 4944,
+      "inicio_ms": 550,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-03-Sprint-24.webp",
+      "x": 6640,
+      "y": 4944,
+      "inicio_ms": 575,
+      "duracion_ms": 25
+    }
+  ]
+}

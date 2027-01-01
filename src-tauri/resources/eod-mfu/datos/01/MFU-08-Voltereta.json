@@ -1,0 +1,433 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "voltereta",
+  "nombre": "Voltereta",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 6.05,
+  "escala_relativa_al_idle": 1.6528926,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 48,
+  "duracion_ms": 1200,
+  "fps": 40,
+  "reproduccion": "Reproducir los fotogramas en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": false,
+  "descripcion": "Impulso, apoyo de manos y giro sobre el hombro. Recupera el equilibrio al ponerse de pie.",
+  "lamina": "laminas/MFU-08-Voltereta-6x8.webp",
+  "referencia": "MFU-08-Voltereta-Referencia.webp",
+  "tamano_lamina_px": [
+    6864,
+    8192
+  ],
+  "celda_px": [
+    1144,
+    1024
+  ],
+  "cuadricula": [
+    6,
+    8
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    576,
+    1006
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "revision_tanda": 4,
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-08-Voltereta-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-08-Voltereta-02.webp",
+      "x": 1144,
+      "y": 0,
+      "inicio_ms": 25,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-08-Voltereta-03.webp",
+      "x": 2288,
+      "y": 0,
+      "inicio_ms": 50,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-08-Voltereta-04.webp",
+      "x": 3432,
+      "y": 0,
+      "inicio_ms": 75,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-08-Voltereta-05.webp",
+      "x": 4576,
+      "y": 0,
+      "inicio_ms": 100,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-08-Voltereta-06.webp",
+      "x": 5720,
+      "y": 0,
+      "inicio_ms": 125,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-08-Voltereta-07.webp",
+      "x": 0,
+      "y": 1024,
+      "inicio_ms": 150,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-08-Voltereta-08.webp",
+      "x": 1144,
+      "y": 1024,
+      "inicio_ms": 175,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-08-Voltereta-09.webp",
+      "x": 2288,
+      "y": 1024,
+      "inicio_ms": 200,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-08-Voltereta-10.webp",
+      "x": 3432,
+      "y": 1024,
+      "inicio_ms": 225,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-08-Voltereta-11.webp",
+      "x": 4576,
+      "y": 1024,
+      "inicio_ms": 250,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-08-Voltereta-12.webp",
+      "x": 5720,
+      "y": 1024,
+      "inicio_ms": 275,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-08-Voltereta-13.webp",
+      "x": 0,
+      "y": 2048,
+      "inicio_ms": 300,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-08-Voltereta-14.webp",
+      "x": 1144,
+      "y": 2048,
+      "inicio_ms": 325,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-08-Voltereta-15.webp",
+      "x": 2288,
+      "y": 2048,
+      "inicio_ms": 350,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-08-Voltereta-16.webp",
+      "x": 3432,
+      "y": 2048,
+      "inicio_ms": 375,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-08-Voltereta-17.webp",
+      "x": 4576,
+      "y": 2048,
+      "inicio_ms": 400,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-08-Voltereta-18.webp",
+      "x": 5720,
+      "y": 2048,
+      "inicio_ms": 425,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-08-Voltereta-19.webp",
+      "x": 0,
+      "y": 3072,
+      "inicio_ms": 450,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-08-Voltereta-20.webp",
+      "x": 1144,
+      "y": 3072,
+      "inicio_ms": 475,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-08-Voltereta-21.webp",
+      "x": 2288,
+      "y": 3072,
+      "inicio_ms": 500,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-08-Voltereta-22.webp",
+      "x": 3432,
+      "y": 3072,
+      "inicio_ms": 525,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-08-Voltereta-23.webp",
+      "x": 4576,
+      "y": 3072,
+      "inicio_ms": 550,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-08-Voltereta-24.webp",
+      "x": 5720,
+      "y": 3072,
+      "inicio_ms": 575,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-08-Voltereta-25.webp",
+      "x": 0,
+      "y": 4096,
+      "inicio_ms": 600,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-08-Voltereta-26.webp",
+      "x": 1144,
+      "y": 4096,
+      "inicio_ms": 625,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-08-Voltereta-27.webp",
+      "x": 2288,
+      "y": 4096,
+      "inicio_ms": 650,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-08-Voltereta-28.webp",
+      "x": 3432,
+      "y": 4096,
+      "inicio_ms": 675,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-08-Voltereta-29.webp",
+      "x": 4576,
+      "y": 4096,
+      "inicio_ms": 700,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-08-Voltereta-30.webp",
+      "x": 5720,
+      "y": 4096,
+      "inicio_ms": 725,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-08-Voltereta-31.webp",
+      "x": 0,
+      "y": 5120,
+      "inicio_ms": 750,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-08-Voltereta-32.webp",
+      "x": 1144,
+      "y": 5120,
+      "inicio_ms": 775,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-08-Voltereta-33.webp",
+      "x": 2288,
+      "y": 5120,
+      "inicio_ms": 800,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-08-Voltereta-34.webp",
+      "x": 3432,
+      "y": 5120,
+      "inicio_ms": 825,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-08-Voltereta-35.webp",
+      "x": 4576,
+      "y": 5120,
+      "inicio_ms": 850,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-08-Voltereta-36.webp",
+      "x": 5720,
+      "y": 5120,
+      "inicio_ms": 875,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-08-Voltereta-37.webp",
+      "x": 0,
+      "y": 6144,
+      "inicio_ms": 900,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-08-Voltereta-38.webp",
+      "x": 1144,
+      "y": 6144,
+      "inicio_ms": 925,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-08-Voltereta-39.webp",
+      "x": 2288,
+      "y": 6144,
+      "inicio_ms": 950,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-08-Voltereta-40.webp",
+      "x": 3432,
+      "y": 6144,
+      "inicio_ms": 975,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 41,
+      "imagen": "individuales/MFU-08-Voltereta-41.webp",
+      "x": 4576,
+      "y": 6144,
+      "inicio_ms": 1000,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 42,
+      "imagen": "individuales/MFU-08-Voltereta-42.webp",
+      "x": 5720,
+      "y": 6144,
+      "inicio_ms": 1025,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 43,
+      "imagen": "individuales/MFU-08-Voltereta-43.webp",
+      "x": 0,
+      "y": 7168,
+      "inicio_ms": 1050,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 44,
+      "imagen": "individuales/MFU-08-Voltereta-44.webp",
+      "x": 1144,
+      "y": 7168,
+      "inicio_ms": 1075,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 45,
+      "imagen": "individuales/MFU-08-Voltereta-45.webp",
+      "x": 2288,
+      "y": 7168,
+      "inicio_ms": 1100,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 46,
+      "imagen": "individuales/MFU-08-Voltereta-46.webp",
+      "x": 3432,
+      "y": 7168,
+      "inicio_ms": 1125,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 47,
+      "imagen": "individuales/MFU-08-Voltereta-47.webp",
+      "x": 4576,
+      "y": 7168,
+      "inicio_ms": 1150,
+      "duracion_ms": 25
+    },
+    {
+      "numero": 48,
+      "imagen": "individuales/MFU-08-Voltereta-48.webp",
+      "x": 5720,
+      "y": 7168,
+      "inicio_ms": 1175,
+      "duracion_ms": 25
+    }
+  ]
+}

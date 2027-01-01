@@ -1,0 +1,382 @@
+{
+  "proyecto": "Echoes of Dawn",
+  "personaje": "MFU",
+  "modelo": "MFU EOD v3",
+  "animacion": "idle",
+  "nombre": "Idle de perfil",
+  "version": 3,
+  "vista": "Perfil derecho",
+  "grados": 90,
+  "altura_cm": 163,
+  "px_por_cm": 10,
+  "escala_relativa_al_idle": 1,
+  "piel": [
+    "#FAEBD4",
+    "#E2B7A0",
+    "#CC947A"
+  ],
+  "linea": "#1D0304",
+  "fotogramas": 40,
+  "duracion_ms": 4000,
+  "reproduccion": "Duración variable. Reproducir cada fotograma en orden durante el tiempo indicado en duracion_ms.",
+  "bucle": true,
+  "bucle_desde": 1,
+  "bucle_hasta": 40,
+  "duracion_bucle_ms": 4000,
+  "descripcion": "Respiración de perfil con un pestañeo. Repite el ciclo completo desde F01.",
+  "lamina": "laminas/MFU-01-Idle-10x4.webp",
+  "referencia": "MFU-01-Idle-Referencia.webp",
+  "tamano_lamina_px": [
+    4000,
+    6784
+  ],
+  "celda_px": [
+    400,
+    1696
+  ],
+  "cuadricula": [
+    10,
+    4
+  ],
+  "orden": "Por filas, de izquierda a derecha y de arriba abajo",
+  "origen_px": "Esquina superior izquierda",
+  "pivote_px": [
+    176,
+    1671
+  ],
+  "ajuste_de_escala": "Aplica escala_relativa_al_idle a la celda con el origen en pivote_px para igualar el tamaño del idle.",
+  "revision_tanda": 4,
+  "pestaneo": {
+    "inicio_ms": 1680,
+    "duracion_ms": 200,
+    "cierre": 18,
+    "cerrado": 19,
+    "apertura": 20
+  },
+  "recorte_desde_v3_px": [
+    304,
+    136
+  ],
+  "archivos": [
+    {
+      "numero": 1,
+      "imagen": "individuales/MFU-01-Idle-01.webp",
+      "x": 0,
+      "y": 0,
+      "inicio_ms": 0,
+      "duracion_ms": 180
+    },
+    {
+      "numero": 2,
+      "imagen": "individuales/MFU-01-Idle-02.webp",
+      "x": 400,
+      "y": 0,
+      "inicio_ms": 180,
+      "duracion_ms": 140
+    },
+    {
+      "numero": 3,
+      "imagen": "individuales/MFU-01-Idle-03.webp",
+      "x": 800,
+      "y": 0,
+      "inicio_ms": 320,
+      "duracion_ms": 120
+    },
+    {
+      "numero": 4,
+      "imagen": "individuales/MFU-01-Idle-04.webp",
+      "x": 1200,
+      "y": 0,
+      "inicio_ms": 440,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 5,
+      "imagen": "individuales/MFU-01-Idle-05.webp",
+      "x": 1600,
+      "y": 0,
+      "inicio_ms": 540,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 6,
+      "imagen": "individuales/MFU-01-Idle-06.webp",
+      "x": 2000,
+      "y": 0,
+      "inicio_ms": 620,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 7,
+      "imagen": "individuales/MFU-01-Idle-07.webp",
+      "x": 2400,
+      "y": 0,
+      "inicio_ms": 700,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 8,
+      "imagen": "individuales/MFU-01-Idle-08.webp",
+      "x": 2800,
+      "y": 0,
+      "inicio_ms": 780,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 9,
+      "imagen": "individuales/MFU-01-Idle-09.webp",
+      "x": 3200,
+      "y": 0,
+      "inicio_ms": 860,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 10,
+      "imagen": "individuales/MFU-01-Idle-10.webp",
+      "x": 3600,
+      "y": 0,
+      "inicio_ms": 940,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 11,
+      "imagen": "individuales/MFU-01-Idle-11.webp",
+      "x": 0,
+      "y": 1696,
+      "inicio_ms": 1020,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 12,
+      "imagen": "individuales/MFU-01-Idle-12.webp",
+      "x": 400,
+      "y": 1696,
+      "inicio_ms": 1100,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 13,
+      "imagen": "individuales/MFU-01-Idle-13.webp",
+      "x": 800,
+      "y": 1696,
+      "inicio_ms": 1180,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 14,
+      "imagen": "individuales/MFU-01-Idle-14.webp",
+      "x": 1200,
+      "y": 1696,
+      "inicio_ms": 1260,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 15,
+      "imagen": "individuales/MFU-01-Idle-15.webp",
+      "x": 1600,
+      "y": 1696,
+      "inicio_ms": 1340,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 16,
+      "imagen": "individuales/MFU-01-Idle-16.webp",
+      "x": 2000,
+      "y": 1696,
+      "inicio_ms": 1440,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 17,
+      "imagen": "individuales/MFU-01-Idle-17.webp",
+      "x": 2400,
+      "y": 1696,
+      "inicio_ms": 1540,
+      "duracion_ms": 140
+    },
+    {
+      "numero": 18,
+      "imagen": "individuales/MFU-01-Idle-18.webp",
+      "x": 2800,
+      "y": 1696,
+      "inicio_ms": 1680,
+      "duracion_ms": 40
+    },
+    {
+      "numero": 19,
+      "imagen": "individuales/MFU-01-Idle-19.webp",
+      "x": 3200,
+      "y": 1696,
+      "inicio_ms": 1720,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 20,
+      "imagen": "individuales/MFU-01-Idle-20.webp",
+      "x": 3600,
+      "y": 1696,
+      "inicio_ms": 1800,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 21,
+      "imagen": "individuales/MFU-01-Idle-21.webp",
+      "x": 0,
+      "y": 3392,
+      "inicio_ms": 1880,
+      "duracion_ms": 160
+    },
+    {
+      "numero": 22,
+      "imagen": "individuales/MFU-01-Idle-22.webp",
+      "x": 400,
+      "y": 3392,
+      "inicio_ms": 2040,
+      "duracion_ms": 140
+    },
+    {
+      "numero": 23,
+      "imagen": "individuales/MFU-01-Idle-23.webp",
+      "x": 800,
+      "y": 3392,
+      "inicio_ms": 2180,
+      "duracion_ms": 120
+    },
+    {
+      "numero": 24,
+      "imagen": "individuales/MFU-01-Idle-24.webp",
+      "x": 1200,
+      "y": 3392,
+      "inicio_ms": 2300,
+      "duracion_ms": 120
+    },
+    {
+      "numero": 25,
+      "imagen": "individuales/MFU-01-Idle-25.webp",
+      "x": 1600,
+      "y": 3392,
+      "inicio_ms": 2420,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 26,
+      "imagen": "individuales/MFU-01-Idle-26.webp",
+      "x": 2000,
+      "y": 3392,
+      "inicio_ms": 2520,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 27,
+      "imagen": "individuales/MFU-01-Idle-27.webp",
+      "x": 2400,
+      "y": 3392,
+      "inicio_ms": 2620,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 28,
+      "imagen": "individuales/MFU-01-Idle-28.webp",
+      "x": 2800,
+      "y": 3392,
+      "inicio_ms": 2720,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 29,
+      "imagen": "individuales/MFU-01-Idle-29.webp",
+      "x": 3200,
+      "y": 3392,
+      "inicio_ms": 2820,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 30,
+      "imagen": "individuales/MFU-01-Idle-30.webp",
+      "x": 3600,
+      "y": 3392,
+      "inicio_ms": 2900,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 31,
+      "imagen": "individuales/MFU-01-Idle-31.webp",
+      "x": 0,
+      "y": 5088,
+      "inicio_ms": 2980,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 32,
+      "imagen": "individuales/MFU-01-Idle-32.webp",
+      "x": 400,
+      "y": 5088,
+      "inicio_ms": 3060,
+      "duracion_ms": 80
+    },
+    {
+      "numero": 33,
+      "imagen": "individuales/MFU-01-Idle-33.webp",
+      "x": 800,
+      "y": 5088,
+      "inicio_ms": 3140,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 34,
+      "imagen": "individuales/MFU-01-Idle-34.webp",
+      "x": 1200,
+      "y": 5088,
+      "inicio_ms": 3240,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 35,
+      "imagen": "individuales/MFU-01-Idle-35.webp",
+      "x": 1600,
+      "y": 5088,
+      "inicio_ms": 3340,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 36,
+      "imagen": "individuales/MFU-01-Idle-36.webp",
+      "x": 2000,
+      "y": 5088,
+      "inicio_ms": 3440,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 37,
+      "imagen": "individuales/MFU-01-Idle-37.webp",
+      "x": 2400,
+      "y": 5088,
+      "inicio_ms": 3540,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 38,
+      "imagen": "individuales/MFU-01-Idle-38.webp",
+      "x": 2800,
+      "y": 5088,
+      "inicio_ms": 3640,
+      "duracion_ms": 100
+    },
+    {
+      "numero": 39,
+      "imagen": "individuales/MFU-01-Idle-39.webp",
+      "x": 3200,
+      "y": 5088,
+      "inicio_ms": 3740,
+      "duracion_ms": 120
+    },
+    {
+      "numero": 40,
+      "imagen": "individuales/MFU-01-Idle-40.webp",
+      "x": 3600,
+      "y": 5088,
+      "inicio_ms": 3860,
+      "duracion_ms": 140
+    }
+  ]
+}

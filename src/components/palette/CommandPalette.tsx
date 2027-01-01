@@ -3,6 +3,7 @@ import { backdrop, popover } from "../../lib/motion";
 import {
   AppWindow, BookOpen, Camera, CornerDownLeft, FileCode2, Folder, Gamepad2, GitBranch, Globe, Hash, Image as ImageIcon, KeyRound, LibraryBig,
   Maximize2, MessageSquare, Palette, PanelLeft, PanelRight, Plus, RotateCw, ShieldCheck, Smartphone, MessageSquarePlus, PanelBottom, PanelsTopLeft, Pause, Play, Search, Settings, Square, Terminal,
+  Box,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -12,6 +13,7 @@ import { useLibrary } from "../../features/library/libraryStore";
 import { useGodot } from "../../features/godot/godotStore";
 import { useChats } from "../../features/chat/chatStore";
 import { newSession, newThread } from "../../features/chat/activeThread";
+import { isDockChat } from "../../features/chat/sessions";
 import { useAssets } from "../../features/studio/assets";
 import { useSettings } from "../../stores/settingsStore";
 import { command as godotCommand } from "../../features/godot/viewport";
@@ -48,6 +50,7 @@ function actions(close: () => void): Item[] {
       { id: "m-int", group: "Acciones", icon: <PanelsTopLeft size={14} />, label: "Modo Integrado", run: run(() => g.setMode("integrated")) },
       { id: "game", group: "Acciones", icon: <Gamepad2 size={14} />, label: "Ir al juego", run: run(() => ui.openDoc({ kind: "game" })) },
       { id: "assets", group: "Acciones", icon: <ImageIcon size={14} />, label: "Abrir assets y animaciones", run: run(() => ui.openDoc({ kind: "assets" })) },
+      { id: "models", group: "Acciones", icon: <Box size={14} />, label: "Abrir Personajes 2D", run: run(() => ui.openDoc({ kind: "models" })) },
       { id: "right", group: "Acciones", icon: <PanelRight size={14} />, label: "Mostrar / ocultar asistente", keys: `${modKey}${isMac ? "⌥" : "+Alt+"}B`, run: run(() => ui.set({ rightOpen: !useUi.getState().rightOpen })) },
       { id: "left", group: "Acciones", icon: <PanelLeft size={14} />, label: "Mostrar / ocultar barra lateral", keys: `${modKey}B`, run: run(() => ui.set({ leftOpen: !useUi.getState().leftOpen })) },
       { id: "panel", group: "Acciones", icon: <PanelBottom size={14} />, label: "Mostrar / ocultar panel inferior", run: run(() => ui.set({ bottomOpen: !useUi.getState().bottomOpen })) },
@@ -132,7 +135,7 @@ export function CommandPalette() {
         run: () => { close(); ui.openDoc({ kind: "file", path: f }); },
       })));
     if (project && want("chat"))
-      out.push(...rank(Object.values(useChats.getState().threads).filter((t) => t.projectId === project && !t.worker), term, (t) => t.title, scope === "chat" ? 40 : 4).map((t): Item => ({
+      out.push(...rank(Object.values(useChats.getState().threads).filter((t) => t.projectId === project && isDockChat(t)), term, (t) => t.title, scope === "chat" ? 40 : 4).map((t): Item => ({
         id: `c:${t.id}`, group: "Conversaciones", icon: <MessageSquare size={14} />, label: t.title, hint: t.busy ? "trabajando" : undefined,
         run: () => { close(); ui.setThread(project, t.id); },
       })));
