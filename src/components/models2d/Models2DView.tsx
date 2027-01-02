@@ -1,4 +1,4 @@
-import { Copy, Gamepad2, Grid3x3, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Star, Trash2, User, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Gamepad2, Grid3x3, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Star, Trash2, User, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -70,7 +70,9 @@ const useChatBusy = (root: string, slug: string) => {
   return useChats((s) => !!(id && s.threads[id]?.busy));
 };
 
-const CHECKER = "bg-[repeating-conic-gradient(#8884_0_25%,transparent_0_50%)] bg-[length:16px_16px]";
+// Muted mid-grey checkerboard (opaque, not tied to the dark app bg) so both dark and light
+// sprites read their true colours — a dark sprite on a near-black board looks washed-out.
+const CHECKER = "bg-[repeating-conic-gradient(#4c4f56_0_25%,#666a72_0_50%)] bg-[length:16px_16px]";
 
 export interface ZoomTarget { url: string; label: string }
 
@@ -204,24 +206,43 @@ function StripThumb({ root, path, bust, label, has, original, onZoom }: { root: 
   );
 }
 
-/** Full-screen viewer with wheel zoom and drag-to-pan. */
-function Zoom({ target, onClose }: { target: ZoomTarget; onClose: () => void }) {
+/** Full-screen viewer with wheel zoom, drag-to-pan and ←/→ to walk the set's frames. */
+function Zoom({ target, gallery, onClose }: { target: ZoomTarget; gallery?: readonly ZoomTarget[]; onClose: () => void }) {
+  // Walk siblings only when the opened image is part of the current set; a lone image (e.g. a sheet) stays single.
+  const list = gallery?.some((g) => g.url === target.url) ? gallery : [target];
+  const [idx, setIdx] = useState(() => Math.max(0, list.findIndex((g) => g.url === target.url)));
   const [s, setS] = useState(1);
   const [t, setT] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
   const clamp = (v: number) => Math.min(8, Math.max(0.3, v));
   const reset = () => { setS(1); setT({ x: 0, y: 0 }); };
+  const cur = list[idx] ?? target;
+  const go = (d: number) => { if (list.length < 2) return; setIdx((i) => (i + d + list.length) % list.length); reset(); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+      else if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const onWheel = (e: React.WheelEvent) => { e.preventDefault(); setS((v) => clamp(v * (e.deltaY < 0 ? 1.12 : 0.89))); };
   const onDown = (e: React.PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y }; (e.target as Element).setPointerCapture?.(e.pointerId); };
   const onMove = (e: React.PointerEvent) => { if (drag.current) setT({ x: drag.current.tx + e.clientX - drag.current.x, y: drag.current.ty + e.clientY - drag.current.y }); };
   const onUp = () => { drag.current = null; };
   const btn = "grid size-9 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20";
+  const nav = "absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20";
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-black/85 backdrop-blur-sm">
-      <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 text-[12px] font-medium text-white/80">{target.label} · {Math.round(s * 100)}%</div>
+      <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 text-[12px] font-medium text-white/80">{cur.label}{list.length > 1 ? ` · ${idx + 1}/${list.length}` : ""} · {Math.round(s * 100)}%</div>
       <button onClick={onClose} aria-label="Cerrar" className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"><X size={18} /></button>
+      {list.length > 1 && <>
+        <button onClick={() => go(-1)} aria-label="Anterior" className={cn(nav, "left-4")}><ChevronLeft size={22} /></button>
+        <button onClick={() => go(1)} aria-label="Siguiente" className={cn(nav, "right-4")}><ChevronRight size={22} /></button>
+      </>}
       <div className="min-h-0 flex-1 overflow-hidden" onClick={onClose} onWheel={onWheel}>
-        <img src={target.url} alt={target.label} draggable={false}
+        <img src={cur.url} alt={cur.label} draggable={false}
           onClick={(e) => e.stopPropagation()} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
           style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${s})`, cursor: drag.current ? "grabbing" : "grab" }}
           className={cn("mx-auto h-full max-h-[86vh] select-none object-contain rounded-lg", CHECKER)} />
@@ -298,6 +319,11 @@ function Detail({ root, c }: { root: string; c: Char2D }) {
   };
   const canPlace = c.files.some((f) => f.endsWith("laminas/apose-9x1.webp"));
   const options = [{ value: "apose", label: "A-Pose · 9 ángulos" }, ...anims.map((a) => ({ value: a, label: a }))];
+  // Ordered gallery of the current set, so the big viewer can walk it with ←/→.
+  const galAngles = set === "apose" ? MFU.angles.filter((g) => hasPose(c, g)) : [];
+  const galPaths = set === "apose" ? galAngles.map((g) => posePath(c, g)) : animFrames(c.slug, c.files, set);
+  const galUrls = useUrls(root, galPaths, c.source);
+  const gallery: ZoomTarget[] = galUrls.map((url, i) => ({ url, label: set === "apose" ? `${galAngles[i]}°` : String(i + 1) }));
   return (
     <>
       <section className="@container relative flex min-w-0 flex-1 flex-col">
@@ -314,7 +340,7 @@ function Detail({ root, c }: { root: string; c: Char2D }) {
         </div></div>
         <AngleStrip root={root} c={c} set={set} onZoom={setZoom} />
         <div className="relative min-h-0 flex-1">{pane === "sheet" ? <SheetView root={root} c={c} set={set} onZoom={setZoom} /> : pane === "play" ? <Player root={root} c={c} set={set} /> : <Frames root={root} c={c} set={set} busy={busy} onRegen={regen} onZoom={setZoom} />}</div>
-        <AnimatePresence>{zoom && <Zoom target={zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{zoom && <Zoom target={zoom} gallery={gallery} onClose={() => setZoom(null)} />}</AnimatePresence>
       </section>
       <Side root={root} c={c} />
       <AnimatePresence>{gen && <GenerateDialog root={root} slug={c.slug} onClose={() => { setGen(false); void loadChars(root); }} />}</AnimatePresence>

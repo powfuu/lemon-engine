@@ -155,6 +155,14 @@ export const STRICT = [
   "- Pasa SIEMPRE la imagen original como `--ref` en cada generación (y, para la vista que más se parezca a la original, usa `--edit` sobre ella para conservar el dibujo). Compara cada resultado con el original; si no es claramente el mismo personaje con el mismo estilo, descártalo y repítelo. Prefiere parecerte demasiado al original antes que \"mejorarlo\".",
 ].join("\n");
 
+/** Hard colour rule: the model keeps drifting to grey/desaturated output — forbid it at top priority. */
+const COLOR = [
+  "COLOR (OBLIGATORIO, MÁXIMA PRIORIDAD): entrega el personaje CON SU COLOR PLENO y saturado. PROHIBIDO devolverlo en gris, en escala de grises, monocromo, sepia, desaturado, lavado, apagado o \"desteñido\". NO bajes la saturación ni cambies el tono (hue) de ningún color.",
+  "- Si hay referencia o paleta, respeta EXACTAMENTE esos colores: mismo tono y misma saturación que el original, sin aclararlos, oscurecerlos ni grisarlos.",
+  "- Si es desde cero, usa una paleta con COLOR REAL y saturación natural; el gris neutro solo como detalle, nunca como color dominante del personaje.",
+  "- Antes de dar por bueno un resultado, comprueba que NO ha salido grisáceo ni desaturado respecto a lo pedido; si lo está, repítelo.",
+].join("\n");
+
 const refsNote = (slug: string, refs: readonly string[]) =>
   refs.length ? `Referencias en \`${refsDir(slug)}/\`: ${refs.join(", ")}. Son guía de pose, anatomía y manos; míralas antes de dibujar.` : "";
 
@@ -193,6 +201,7 @@ export function createPrompt(slug: string, name: string, description: string, re
     description.trim() || "Diseña el personaje a tu criterio, coherente y atractivo.",
     patternBrief(p),
     preserve ? STRICT : "",
+    COLOR,
     paletteNote(palette),
     CLEAN,
     refsNote(slug, refs),
@@ -212,6 +221,7 @@ export function modifyPrompt(slug: string, name: string, from: Pick<Source2D, "p
       : `Genera el turnaround completo (${p.angles.length} ángulos) del MISMO personaje, usando esa imagen como \`--ref ${from.path}\` en cada vista para no perder la identidad.`,
     description.trim() ? `Cambios pedidos (solo estos, nada más): ${description.trim()}` : "No cambies el diseño; solo complétalo en todos los ángulos.",
     preserve ? STRICT : "",
+    COLOR,
     paletteNote(palette),
     CLEAN,
     patternBrief(p),
@@ -255,6 +265,7 @@ export function modifySetPrompt(slug: string, name: string, set: string, descrip
     `MODIFICA ${isAnim ? `la animación «${set}»` : "el turnaround (9 ángulos)"} del personaje «${name}».`,
     `Parte de lo que YA existe en \`${where}/\` como base y referencia: míralo y consérvalo, salvo lo que se pida cambiar. Mantén identidad, estilo, proporciones, TAMAÑO y paleta EXACTOS.`,
     `CAMBIO PEDIDO (aplica SOLO esto, nada más): ${description.trim() || "mejóralo manteniendo todo lo demás."}`,
+    COLOR,
     paletteNote(palette),
     CLEAN,
     isAnim ? [vistaNote(slug, view), ANATOMY, MOVEMENT, ATTACK_RE.test(set) ? ATTACK_MOTION : "", LOOP_RE.test(set) ? LOOP : ""].filter(Boolean).join("\n\n") : "",
@@ -295,13 +306,26 @@ const MOVEMENT = [
 ].join("\n");
 
 const ATTACK_MOTION = [
-  "ATAQUE HIPERREALISTA (obligatorio — con impulso y física reales; un golpe plano desde el centro sin carga está PROHIBIDO por irreal):",
-  "1) CARGA/ANTICIPACIÓN: el cuerpo se COILA en dirección CONTRARIA al golpe acumulando torsión — el brazo atacante se echa atrás/arriba, el hombro rota hacia atrás, el codo se flexiona, la garra se arma; el peso baja a las piernas (rodillas flexionadas), cadera y torso rotan cargando tensión. Cola/alas/otra mano contrapesan.",
-  "2) GOLPE (látigo de la cadena cinética): la fuerza SALE DEL SUELO → piernas empujan → cadera rota → torso → hombro → codo → muñeca → garra, EN ESE ORDEN (nunca desde el centro del cuerpo). El brazo se EXTIENDE describiendo un arco amplio y potente; el cuerpo se desplaza e inclina siguiendo el golpe; el peso se transfiere al pie adelantado.",
-  "3) IMPACTO: 1-2 fotogramas de contacto con máxima extensión y tensión, cuerpo en su punto más adelantado, ligera deformación/estela de velocidad (smear).",
-  "4) FOLLOW-THROUGH: el brazo/garra NO frena en seco — sigue su arco por inercia MÁS ALLÁ del objetivo y el torso sigue rotando.",
-  "5) RECUPERACIÓN: el cuerpo vuelve a la guardia amortiguando y reasentando el peso.",
-  "Timing: muchos fotogramas lentos en la carga y la recuperación, poquísimos y muy rápidos en el golpe. Que se SIENTA la potencia, el peso y la velocidad.",
+  "ATAQUE HIPERREALISTA (obligatorio — LA FÍSICA Y EL IMPULSO SON LO MÁS IMPORTANTE DE ESTA ANIMACIÓN). Un golpe plano que nace del centro del pecho/torso sin carga y sin arco está TERMINANTEMENTE PROHIBIDO: es irreal y queda feo.",
+
+  "PASO 0 — ELIGE EL TIPO DE IMPULSO ANTES DE DIBUJAR (decídelo según el ataque, el arma y la anatomía de ESTE enemigo). Hay 3 orígenes de fuerza y cada uno tiene su física:",
+  "  • ASCENDENTE (impulso DESDE ABAJO): gancho/uppercut, zarpazo que sube, barrido bajo, golpe que levanta. El brazo/garra ARRANCA abajo, cerca del suelo o la cadera, y SUBE en un arco hacia arriba. El impulso nace de FLEXIONAR las piernas y EXTENDERLAS de golpe (empuje vertical): las rodillas se estiran, la cadera sube, el cuerpo se ELEVA o se pone de puntillas siguiendo el golpe. Ideal para garras, colmillos que embisten hacia arriba, lanzar al rival por el aire.",
+  "  • DESCENDENTE (impulso DESDE ARRIBA): martillazo, hachazo, zarpazo que baja, pisotón, caída de peso. El brazo/garra/arma se LEVANTA por encima de la cabeza en la carga y CAE con TODO el peso del cuerpo. En el impacto las rodillas se flexionan absorbiendo, el torso se dobla hacia delante-abajo y el centro de masa BAJA. Ideal para aplastar, golpes pesados, criaturas grandes.",
+  "  • FRONTAL/RECTO (DESDE EL CENTRO = OTRO tipo de ataque, NUNCA un swing plano): estocada, embestida, puñetazo recto, mordisco lanzado, placaje, o disparo/proyectil a distancia. Aquí el cuerpo NO barre con el brazo: se RETRAE cargando y se LANZA hacia delante en línea recta — el impulso es la extensión EXPLOSIVA de las piernas que desplaza todo el centro de masa hacia el objetivo (lunge). El brazo/arma sale recto como una punta; o, si es a distancia, el cuerpo se abre y expulsa el proyectil. Reserva el origen-centro SOLO para estos casos.",
+
+  "CUÁNDO USAR CADA UNO (regla de decisión):",
+  "  - Garra/zarpa/gancho/golpe que sube → ASCENDENTE. Martillo/hacha/mazo/peso/caída/pisotón → DESCENDENTE. Lanza/pincho/puñetazo recto/embestida/mordisco/placaje/disparo/proyectil/hechizo → FRONTAL (estocada o lanzamiento).",
+  "  - Si el nombre no lo aclara, NO uses el frontal-plano por defecto: elige ASCENDENTE o DESCENDENTE (tienen impulso claro del suelo o del peso y se ven potentes). El frontal-recto es solo para estocadas, embestidas y ataques a distancia.",
+  "  - Combos: encadena orígenes distintos (p.ej. zarpazo ascendente → hachazo descendente) para que no se repita la misma trayectoria.",
+
+  "FASES (sea cual sea el tipo elegido):",
+  "1) CARGA/ANTICIPACIÓN: el cuerpo se COILA en dirección CONTRARIA al golpe acumulando torsión — el miembro atacante se retrae hacia el origen del impulso elegido (abajo para ascendente, arriba para descendente, atrás para frontal), el hombro rota, el codo se flexiona, la garra se arma; el peso baja a las piernas (rodillas flexionadas), cadera y torso rotan cargando tensión. Cola/alas/otra mano contrapesan.",
+  "2) GOLPE (látigo de la cadena cinética): la fuerza SALE DEL SUELO → piernas empujan → cadera rota → torso → hombro → codo → muñeca → garra/arma, EN ESE ORDEN, NUNCA arrancando del centro del cuerpo. El miembro describe el ARCO propio del tipo elegido (arco que sube, arco que baja, o lunge recto); el cuerpo entero se desplaza e inclina siguiendo el golpe y el peso se transfiere al pie adelantado.",
+  "3) IMPACTO: 1-2 fotogramas de contacto con máxima extensión y tensión, cuerpo en su punto más comprometido (más arriba / más abajo / más adelantado según el tipo), con ligera deformación y estela de velocidad (smear).",
+  "4) FOLLOW-THROUGH: el miembro NO frena en seco — sigue su arco por inercia MÁS ALLÁ del objetivo y el torso sigue rotando antes de frenar.",
+  "5) RECUPERACIÓN: el cuerpo vuelve a la guardia amortiguando y reasentando el peso, sin teletransportarse a la pose inicial.",
+  "Timing: muchos fotogramas lentos en la carga y la recuperación, poquísimos y muy rápidos en el golpe (snap). Que se SIENTA de dónde nace el impulso, el peso real y la velocidad.",
+  "SILUETA Y POSES CLAVE (clave para que NO se vea plano): la pose de CARGA y la de GOLPE deben ser GRANDES, dinámicas y MUY distintas del idle y entre sí — brazo/garra claramente armados (arriba, atrás o abajo según el tipo), cuerpo torsionado, base amplia y silueta legible de un vistazo, como una pose de acción de lucha. PROHIBIDO quedarse en un encogimiento/cuclillas tímido con el brazo pegado al cuerpo: eso es \"0 impulso\" y queda feo. El miembro atacante debe EXTENDERSE al máximo comprometiéndose con el golpe.",
 ].join("\n");
 
 const ATTACK_RE = /atac|ataque|golpe|combo|especial|cargar|lanz|hechizo|disparo|corte|embest|garra|zarpa|mordis|pisot|barrid|estocad|puñet|punet|patad|latig|placaj|tajo|swing|punch|kick|slash|claw/;
@@ -321,6 +345,7 @@ export function animPrompt(slug: string, name: string, anim: string, description
     `Es EXACTAMENTE el mismo personaje del turnaround (\`individuales/\`): idéntico diseño, proporciones, paleta y línea. Úsalo como \`--ref\` en cada tira.`,
     vistaNote(slug, view),
     preserve ? STRICT : "",
+    COLOR,
     paletteNote(palette),
     CLEAN,
     ANATOMY,

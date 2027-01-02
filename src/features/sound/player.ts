@@ -126,8 +126,10 @@ export const useSoundPlayer = create<PlayerState>((set, get) => ({
       stopSource();
       set({ playing: false, pos });
     } else {
-      begin(get().pos);
-      set({ playing: true });
+      // If the track finished (playhead at the end), play again from the start instead of doing nothing.
+      const from = get().pos >= get().duration - 0.05 ? 0 : get().pos;
+      begin(from);
+      set({ playing: true, pos: from });
       track();
     }
   },
