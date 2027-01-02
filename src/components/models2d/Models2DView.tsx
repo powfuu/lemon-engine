@@ -287,7 +287,7 @@ function Detail({ root, c }: { root: string; c: Char2D }) {
   const fallback = useSettings((s) => s.engine);
   useEngines((s) => s.byEngine);
   const engine = usableEngine(ai.engine, fallback);
-  const regen = (anim: string) => void generateMore(root, c.slug, { anims: [anim], redoAngles: false, description: "", engine, efforts: ai.efforts, preserve: true, refs: [] });
+  const regen = (anim: string) => void generateMore(root, c.slug, { anims: [anim], redoAngles: false, description: "", engine, efforts: ai.efforts, preserve: true, refs: [], view: 90 });
   const place = async () => {
     setPlacing(true);
     try {

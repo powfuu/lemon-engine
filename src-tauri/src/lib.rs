@@ -308,6 +308,7 @@ pub fn run() {
             commands::recording::godot_web_screenshot,
             commands::recording::godot_record_start,
             commands::recording::godot_record_stop,
+            commands::recording::godot_web_clip,
             commands::assets::assets_index,
             commands::assets::project_files,
             commands::assets::test_scripts,

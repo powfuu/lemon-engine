@@ -1,6 +1,6 @@
 import { BookText, Columns2, Eye, Hash, ImagePlus, Languages, Loader2, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { attachMedia, createNote, loadNotes, renameNote, selectNote, trashNote, useStories, type Note, CSV_PATH, loadDialogues, saveDialogues, storiesChat, localeName, localeOk, type Dialogues } from "../../features/stories/stories";
+import { attachMedia, createNote, loadNotes, renameNote, selectNote, trashNote, useStories, type Note, CSV_PATH, loadDialogues, saveDialogues, storiesChat, localeName, localeOk, type Dialogues, fillDialogues } from "../../features/stories/stories";
 import { fs } from "../../services/workspace";
 import { useStudio } from "../../features/studio/studio";
 import { toast } from "../../stores/toastStore";
@@ -43,18 +43,32 @@ const MODES = [["edit", "Editar", Pencil], ["split", "Dividido", Columns2], ["re
 
 function NoteEditor({ root, note }: { root: string; note: Note }) {
   const mode = useStories((s) => s.mode);
+  const viewLocale = useStories((s) => s.viewLocale);
   const [file, setFile] = useState<{ text: string; version: string }>();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dlg, setDlg] = useState<Dialogues>({ locales: [], rows: [] });
   const ref = useRef<HTMLTextAreaElement>(null);
   const dirty = !!file && text !== file.text;
   const chs = useMemo(() => chapters(text), [text]);
+  // The reader shows translated text: `{KEY}` placeholders become the dialogue's value for this language.
+  const locale = dlg.locales.includes(viewLocale) ? viewLocale : dlg.locales[0] ?? "";
+  const shown = useMemo(() => (locale ? fillDialogues(text, dlg, locale) : text), [text, dlg, locale]);
 
   useEffect(() => {
     let on = true;
     void fs.read({ game: root, studio: null }, note.path).then((r) => { if (on) { setFile(r); setText(r.text); } }, oops("No se pudo abrir la nota"));
     return () => { on = false; };
   }, [root, note.path]);
+
+  // Dialogues for placeholder substitution in the reader; refreshed so edits in the Diálogos tab show up.
+  useEffect(() => {
+    let on = true;
+    const look = () => void loadDialogues(root).then((r) => { if (on) setDlg(r.data); }, () => undefined);
+    look();
+    const t = window.setInterval(() => { if (!document.hidden) look(); }, 2500);
+    return () => { on = false; window.clearInterval(t); };
+  }, [root]);
 
   // The latest text/file, so the flush-on-leave (below) never writes a stale snapshot.
   const latest = useRef({ text, file });
@@ -107,6 +121,15 @@ function NoteEditor({ root, note }: { root: string; note: Note }) {
           {busy ? <Loader2 size={13} className="animate-spin text-accent" /> : <ImagePlus size={13} />} <span className="hidden @min-[520px]:inline">Adjuntar</span>
           <input type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
         </label>
+        {mode !== "edit" && locale && (
+          <label className="flex items-center gap-1.5 text-[11.5px] text-muted" title="Idioma del visor · traduce los {CLAVE}">
+            <Languages size={13} className="text-accent" />
+            <select value={locale} onChange={(e) => useStories.setState({ viewLocale: e.target.value })}
+              className="h-7 rounded-md bg-surface px-2 text-[12px] text-fg outline-none hover:bg-surface-2">
+              {dlg.locales.map((l) => <option key={l} value={l}>{localeName(l)}</option>)}
+            </select>
+          </label>
+        )}
         <div className="flex gap-0.5 rounded-lg bg-surface p-0.5" role="tablist">
           {MODES.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={mode === id} title={label} onClick={() => useStories.setState({ mode: id })} className={cn("grid h-6 w-7 place-items-center rounded-md", mode === id ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}><Icon size={13} /></button>)}
         </div>
@@ -127,7 +150,7 @@ function NoteEditor({ root, note }: { root: string; note: Note }) {
         )}
         {mode !== "edit" && (
           <div data-resize-hold className="min-h-0 min-w-0 flex-1 overflow-y-auto p-5 text-[13px] leading-relaxed text-fg-2">
-            {text.trim() ? <RichText text={text} root={root} /> : <p className="text-faint">Nada que previsualizar todavía.</p>}
+            {text.trim() ? <RichText text={shown} root={root} /> : <p className="text-faint">Nada que previsualizar todavía.</p>}
           </div>
         )}
       </div>

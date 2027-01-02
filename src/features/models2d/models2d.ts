@@ -11,7 +11,7 @@ import { useChats } from "../chat/chatStore";
 import type { Engine } from "../chat/effort";
 import {
   animDir, animSlug, batchPrompt, charDir, charSlug, modifySetPrompt, refsDir, sources,
-  type Char2D, type Source2D,
+  type Char2D, type Source2D, type View,
 } from "./spec2d";
 
 export interface SheetResult { slug: string; cell: [number, number]; frames: number; missing: number[]; layouts: string[]; animations: string[] }
@@ -130,7 +130,7 @@ export function askChar(root: string, slug: string, text: string) {
   void useChats.getState().send(charChat(root, slug), text, []);
 }
 
-export interface NewChar { name: string; description: string; engine: Engine; efforts: Record<string, string>; base?: Source2D; refs: { from: File | Source2D }[]; preserve: boolean; turnaround: boolean; anims: string[] }
+export interface NewChar { name: string; description: string; engine: Engine; efforts: Record<string, string>; base?: Source2D; refs: { from: File | Source2D }[]; preserve: boolean; turnaround: boolean; anims: string[]; view: View }
 
 /** Top opaque colours of the image (hex), most frequent first, so generations keep the exact palette. */
 function extractPalette(ctx: CanvasRenderingContext2D, w: number, h: number): string[] {
@@ -197,7 +197,7 @@ export async function createChar(root: string, n: NewChar): Promise<string> {
   const id = charChat(root, slug, n);
   void useChats.getState().send(id, batchPrompt(slug, name, {
     turnaround: n.turnaround ? { from: n.base?.slug ? undefined : baseRef, keepFront: false } : null,
-    anims: n.anims, description: n.description, refs, preserve: n.preserve, palette,
+    anims: n.anims, description: n.description, refs, preserve: n.preserve, palette, view: n.view,
   }), []);
   return slug;
 }
@@ -207,7 +207,7 @@ async function readPalette(root: string, slug: string): Promise<string[]> {
   return fs.read(game(root), `${charDir(slug)}/paleta.json`).then((r) => JSON.parse(r.text) as string[], () => []);
 }
 
-export interface GenerateMore { anims: string[]; redoAngles: boolean; description: string; engine: Engine; efforts: Record<string, string>; preserve: boolean; refs: (File | Source2D)[] }
+export interface GenerateMore { anims: string[]; redoAngles: boolean; description: string; engine: Engine; efforts: Record<string, string>; preserve: boolean; refs: (File | Source2D)[]; view: View }
 
 /** From an existing character: generate more animations (and optionally redo the angles) on top of it. */
 export async function generateMore(root: string, slug: string, g: GenerateMore): Promise<void> {
@@ -219,7 +219,7 @@ export async function generateMore(root: string, slug: string, g: GenerateMore):
   const id = charChat(root, slug, { engine: g.engine, efforts: g.efforts });
   void useChats.getState().send(id, batchPrompt(slug, name, {
     turnaround: g.redoAngles ? { from: { path: "", slug } } : null,
-    anims: g.anims, description: g.description, refs, preserve: g.preserve, palette: await readPalette(root, slug),
+    anims: g.anims, description: g.description, refs, preserve: g.preserve, palette: await readPalette(root, slug), view: g.view,
   }), []);
 }
 
@@ -247,10 +247,10 @@ export async function placeChar(root: string, slug: string): Promise<string> {
 }
 
 /** Modify one set (the turnaround or an animation) of an existing character, using its current frames. */
-export async function modifySet(root: string, slug: string, set: string, o: { description: string; engine: Engine; efforts: Record<string, string>; refs: (File | Source2D)[] }): Promise<void> {
+export async function modifySet(root: string, slug: string, set: string, o: { description: string; engine: Engine; efforts: Record<string, string>; refs: (File | Source2D)[]; view: View }): Promise<void> {
   const name = (await loadChars(root)).find((c) => c.slug === slug)?.name ?? slug;
   const refs: string[] = [];
   for (const r of o.refs) refs.push(await setReference(root, slug, r, refs));
   const id = charChat(root, slug, { engine: o.engine, efforts: o.efforts });
-  void useChats.getState().send(id, modifySetPrompt(slug, name, set, o.description, await readPalette(root, slug)), []);
+  void useChats.getState().send(id, modifySetPrompt(slug, name, set, o.description, await readPalette(root, slug), o.view), []);
 }

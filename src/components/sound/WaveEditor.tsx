@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, Scissors, Repeat, Volume2, Sparkles, X } from "lucide-react";
 import { concatSamples, encodeWav, fadeSamples, gainSamples, trimSamples } from "../../features/sound/audio";
-import { askSound, readAudio, setLoop, writeAudio } from "../../features/sound/sound";
+import { askSound, readAudio, setLoop, writeAudio, useSounds } from "../../features/sound/sound";
+import { useSoundPlayer } from "../../features/sound/player";
 import { modifySegmentPrompt, type SoundEntry } from "../../features/sound/spec";
 import { toast } from "../../stores/toastStore";
 import { cn } from "../../lib/cn";
@@ -13,27 +14,24 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry }) {
   const { slug, meta } = entry;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const ctxRef = useRef<AudioContext | null>(null);
+  const ctxRef = useRef<AudioContext | null>(null); // decode-only context; playback lives in the shared player
   const bufRef = useRef<AudioBuffer | null>(null);
-  const srcRef = useRef<AudioBufferSourceNode | null>(null);
-  const startRef = useRef<{ at: number; off: number } | null>(null); // ctx time + buffer offset when playback began
   const [dur, setDur] = useState(0);
   const [rev, setRev] = useState(0); // bumps when a buffer finishes loading, to force a redraw
-  const [pos, setPos] = useState(0); // playhead seconds
+  const [seekPos, setSeekPos] = useState(0); // playhead when this track is not the one playing
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
-  const [playing, setPlaying] = useState(false);
   const [err, setErr] = useState("");
   const [modify, setModify] = useState("");
 
-  const ctx = () => (ctxRef.current ??= new AudioContext());
+  // Playback is shared (the bottom mini-player controls the same audio). This editor reflects it only
+  // when *this* track is the one playing; otherwise it shows its own seek head.
+  const active = useSoundPlayer((s) => s.slug === slug);
+  const playerPos = useSoundPlayer((s) => s.pos);
+  const playerPlaying = useSoundPlayer((s) => s.playing);
+  const playing = active && playerPlaying;
+  const pos = active ? playerPos : seekPos;
 
-  const loopWrap = useCallback((raw: number, duration: number) => {
-    if (meta.loop && raw >= meta.loop.end) {
-      const len = meta.loop.end - meta.loop.start;
-      return meta.loop.start + ((raw - meta.loop.start) % len);
-    }
-    return Math.min(raw, duration);
-  }, [meta.loop]);
+  const ctx = () => (ctxRef.current ??= new AudioContext());
 
   const draw = useCallback(() => {
     const cv = canvasRef.current, buf = bufRef.current;
@@ -71,7 +69,7 @@ export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry })
       const bytes = await (await fetch(url)).arrayBuffer();
       bufRef.current = await ctx().decodeAudioData(bytes);
       setDur(bufRef.current.duration);
-      setPos(0);
+      setSeekPos(0);
       setSel(null);
       setRev((r) => r + 1); // force a draw now that the buffer exists
     } catch (e) {
@@ -82,40 +80,14 @@ export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry })
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { draw(); }, [draw, rev]);
-  useEffect(() => () => { srcRef.current?.stop(); void ctxRef.current?.close(); ctxRef.current = null; }, []);
+  // Only close the decode context on unmount — playback keeps going in the shared player.
+  useEffect(() => () => { void ctxRef.current?.close(); ctxRef.current = null; }, []);
 
-  // Animated playhead while playing.
-  useEffect(() => {
-    if (!playing) return;
-    let on = true;
-    const loop = () => {
-      if (!on) return;
-      const buf = bufRef.current, st = startRef.current, c = ctxRef.current;
-      if (buf && st && c) setPos(loopWrap(st.off + (c.currentTime - st.at), buf.duration));
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-    return () => { on = false; };
-  }, [playing, loopWrap]);
-
-  const stop = () => { const s = srcRef.current; srcRef.current = null; startRef.current = null; s?.stop(); setPlaying(false); };
-
-  const play = (from = pos) => {
-    const buf = bufRef.current; if (!buf) return;
-    const s = srcRef.current; srcRef.current = null; s?.stop();
-    const c = ctx();
-    void c.resume();
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    src.connect(c.destination);
-    if (meta.loop) { src.loop = true; src.loopStart = meta.loop.start; src.loopEnd = meta.loop.end; }
-    src.onended = () => { if (srcRef.current === src) { srcRef.current = null; startRef.current = null; setPlaying(false); setPos(0); } };
-    const off = Math.min(Math.max(0, from), buf.duration - 0.001);
-    src.start(0, off);
-    startRef.current = { at: c.currentTime, off };
-    srcRef.current = src;
-    setPlaying(true);
+  const play = () => {
+    const list = useSounds.getState().items[root] ?? [entry];
+    useSoundPlayer.getState().play(root, entry, list);
   };
+  const toggle = () => { if (active) useSoundPlayer.getState().toggle(); else play(); };
 
   const onPointer = (e: React.PointerEvent) => {
     const buf = bufRef.current, cv = canvasRef.current; if (!buf || !cv) return;
@@ -134,7 +106,7 @@ export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry })
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      if (!moved) { setSel(null); setPos(a); if (srcRef.current) play(a); } // click = seek
+      if (!moved) { setSel(null); if (active) useSoundPlayer.getState().seek(a); else setSeekPos(a); } // click = seek
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -145,6 +117,7 @@ export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry })
 
   const apply = async (samples: Float32Array) => {
     try {
+      if (active) useSoundPlayer.getState().close(); // the buffer is about to change under it
       await writeAudio(root, slug, meta, encodeWav(samples, rate()));
       toast({ kind: "success", title: "Audio actualizado" });
       await load();
@@ -168,8 +141,8 @@ export function WaveEditor({ root, entry }: { root: string; entry: SoundEntry })
   return (
     <div className="flex flex-col gap-2 border-b border-line p-3">
       <div className="flex items-center gap-2 text-[11px] text-muted">
-        <button onClick={playing ? stop : () => play()} disabled={!dur} className={cn(btn, "bg-accent/15 text-accent hover:bg-accent/25")}>
-          {playing ? <Pause size={13} /> : <Play size={13} />} {playing ? "Parar" : "Reproducir"}
+        <button onClick={toggle} disabled={!dur} className={cn(btn, "bg-accent/15 text-accent hover:bg-accent/25")}>
+          {playing ? <Pause size={13} /> : <Play size={13} />} {playing ? "Pausar" : "Reproducir"}
         </button>
         <span className="tabular-nums text-fg-2">{fmt(pos)}</span>
         <span className="tabular-nums">/ {fmt(dur)}</span>

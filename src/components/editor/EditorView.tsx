@@ -10,6 +10,7 @@ import { ProjectTerminal } from "./ProjectTerminal";
 import { Box, Brain, Check, FlaskConical, Workflow, Music } from "lucide-react";
 import { Models2DView } from "../models2d/Models2DView";
 import { SoundView } from "../sound/SoundView";
+import { SoundPlayerBar } from "../sound/SoundPlayerBar";
 import { StoriesView } from "../stories/StoriesView";
 import { DriveView } from "../drive/DriveView";
 import { KnowledgeView } from "../knowledge/KnowledgeView";
@@ -539,6 +540,7 @@ function StatusBar({ path }: { path: string }) {
       <UsageChip />
       <span className="hidden max-w-[40%] truncate text-faint lg:block" title={path}>{projectName(path)}</span>
       <div className="flex-1" />
+      <SoundPlayerBar />
       {status && <span className="flex items-center gap-1"><GitBranch size={10} />{status.branch}{status.files.length ? ` · ${status.files.length}` : ""}</span>}
       <span className={cn("flex items-center gap-1.5", g.status === "running" && "text-success", g.status === "error" && "text-error")}>
         <span className={cn("h-1.5 w-1.5 rounded-full bg-current", g.status === "running" && "animate-pulse")} /> {STATUS[g.status]} · {g.mode === "web" ? "Web" : g.mode === "integrated" ? "Integrado" : "Ventana"}

@@ -352,6 +352,26 @@ fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Web recording: the game frame produced a finished webm clip (video + its own audio). Save it and
+/// copy it to the clipboard, like the native MP4 path.
+#[tauri::command(async)]
+pub async fn godot_web_clip(request: tauri::ipc::Request<'_>) -> Result<Recorded, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Se esperaba un vídeo".into()) };
+    if bytes.is_empty() { return Err("No se grabó ningún vídeo".into()); }
+    if bytes.len() > 512 * 1024 * 1024 { return Err("Grabación demasiado grande".into()); }
+    let seconds = request.headers().get("x-lemon-seconds").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let out = std::env::temp_dir().join(format!("Lemon-grabacion-{stamp}.webm"));
+        std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
+        copy_file_to_clipboard(&out)?;
+        Ok(Recorded { path: out.to_string_lossy().into(), frames: 0, seconds, bytes: bytes.len() as u64 })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub fn godot_record_start(rec: State<Recording>, godot: State<GodotNative>, web: bool) -> Result<(), String> {
     let mut slot = rec.0.lock().unwrap();

@@ -120,6 +120,17 @@ html.is-resizing { user-select: none; }
 @keyframes shimmer2d { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .rise { animation: rise .42s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
+/* Animated golden "PRO" wordmark (Astra PRO boost). */
+@keyframes pro-gold { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+.pro-gold {
+  background-image: linear-gradient(100deg, #b8860b 0%, #ffd700 25%, #fff6c4 50%, #ffd700 75%, #b8860b 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pro-gold 2.4s linear infinite;
+}
+
 /* Scrollable strips without a visible scrollbar (WebKit ignores scrollbar-width). */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

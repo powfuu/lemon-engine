@@ -17,6 +17,8 @@ export interface SelectOption<V extends string> {
   icon?: ReactNode;
   /** CSS font-family to preview the label in (font pickers). */
   fontFamily?: string;
+  /** Extra classes on the label text (e.g. the golden PRO effort). */
+  labelClass?: string;
 }
 
 interface Props<V extends string> {
@@ -121,7 +123,7 @@ export function Select<V extends string>({ value, options, onChange, ariaLabel, 
         )}
       >
         {current?.icon}
-        <span className="min-w-0 flex-1 truncate" style={current?.fontFamily ? { fontFamily: current.fontFamily } : undefined}>{current?.label ?? "Select…"}</span>
+        <span className={cn("min-w-0 flex-1 truncate", current?.labelClass)} style={current?.fontFamily ? { fontFamily: current.fontFamily } : undefined}>{current?.label ?? "Select…"}</span>
         <ChevronDown size={13} className={cn("shrink-0 text-faint transition-transform", open && "rotate-180")} />
       </button>
       {createPortal(
@@ -160,7 +162,7 @@ export function Select<V extends string>({ value, options, onChange, ariaLabel, 
                         className={cn("flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[12.5px] transition-colors", i === active ? "bg-fg/[0.07] text-fg" : "text-fg-2")}
                       >
                         {o.icon}
-                        <span className="min-w-0 flex-1 truncate" style={o.fontFamily ? { fontFamily: o.fontFamily } : undefined}>{o.label}</span>
+                        <span className={cn("min-w-0 flex-1 truncate", o.labelClass)} style={o.fontFamily ? { fontFamily: o.fontFamily } : undefined}>{o.label}</span>
                         {o.hint && <span className="max-w-[45%] truncate font-mono text-[10.5px] text-faint">{o.hint}</span>}
                         <Check size={12} className={cn("shrink-0 text-accent", o.value !== value && "invisible")} />
                       </button>

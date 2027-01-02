@@ -29,13 +29,15 @@ interface State {
   chat: Record<string, string>;
   chatOpen: boolean;
   chatWidth: number;
+  /** Language the note reader substitutes `{KEY}` placeholders into ("" = first available). */
+  viewLocale: string;
 }
 
 export const useStories = create<State>()(
-  persist((): State => ({ items: {}, selected: {}, mode: "split", section: "historia", chat: {}, chatOpen: true, chatWidth: 380 }), {
+  persist((): State => ({ items: {}, selected: {}, mode: "split", section: "historia", chat: {}, chatOpen: true, chatWidth: 380, viewLocale: "" }), {
     ...persistOptions,
     name: "lemon.stories",
-    partialize: ({ selected, mode, section, chat, chatOpen, chatWidth }) => ({ selected, mode, section, chat, chatOpen, chatWidth }),
+    partialize: ({ selected, mode, section, chat, chatOpen, chatWidth, viewLocale }) => ({ selected, mode, section, chat, chatOpen, chatWidth, viewLocale }),
   }),
 );
 
@@ -117,6 +119,21 @@ export interface Dialogues { locales: string[]; rows: DialogueRow[] }
 export const LOCALE_NAMES: Record<string, string> = { es: "Español", en: "English", fr: "Français", de: "Deutsch", it: "Italiano", pt: "Português", "pt_BR": "Português (BR)", ja: "日本語", ko: "한국어", zh: "中文", ru: "Русский", ar: "العربية", nl: "Nederlands", pl: "Polski", tr: "Türkçe", uk: "Українська" };
 export const localeName = (l: string) => LOCALE_NAMES[l] ?? l;
 export const localeOk = (l: string) => /^[a-z]{2,3}(_[A-Za-z0-9]+)?$/.test(l.trim());
+
+/**
+ * Replaces dialogue-key placeholders in a note with their translation for `locale`, so the reader
+ * sees the real text instead of the `{KEY}` code. A `{KEY}` with no matching dialogue is left as-is;
+ * a known key with no text in `locale` falls back to any language that has it, then to the key.
+ */
+export function fillDialogues(text: string, d: Dialogues, locale: string): string {
+  if (!d.rows.length) return text;
+  const byKey = new Map(d.rows.map((r) => [r.key.toUpperCase(), r]));
+  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (whole, key: string) => {
+    const row = byKey.get(key.toUpperCase());
+    if (!row) return whole;
+    return row.values[locale]?.trim() || d.locales.map((l) => row.values[l]).find((v) => v?.trim()) || key;
+  });
+}
 
 /** Reads the dialogues CSV, or a seeded empty one (with project locales) when there is none yet. */
 export async function loadDialogues(root: string): Promise<{ data: Dialogues; version: string | null }> {

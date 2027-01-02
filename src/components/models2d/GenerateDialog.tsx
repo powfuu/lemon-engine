@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { generateMore, useChars } from "../../features/models2d/models2d";
-import type { Source2D } from "../../features/models2d/spec2d";
+import type { Source2D, View } from "../../features/models2d/spec2d";
 import { findAgent } from "../../features/agents/seed";
 import { usableEngine, useEngines } from "../../features/chat/engines";
 import { useSettings } from "../../stores/settingsStore";
@@ -11,6 +11,7 @@ import { EngineControls } from "../chat/EngineControls";
 import { Modal } from "../ui/Modal";
 import { Picker, RefTile } from "./NewCharDialog";
 import { TargetGrid } from "./TargetGrid";
+import { ViewToggle } from "./ViewToggle";
 
 const field = "w-full rounded-md bg-bg px-2.5 py-2 text-[12.5px] text-fg outline-none placeholder:text-faint focus:ring-1 focus:ring-accent/60";
 
@@ -21,6 +22,7 @@ export function GenerateDialog({ root, slug, onClose }: { root: string; slug: st
   const [description, setDescription] = useState("");
   const [refs, setRefs] = useState<(File | Source2D)[]>([]);
   const [preserve, setPreserve] = useState(true);
+  const [view, setView] = useState<View>(90);
   const [picking, setPicking] = useState(false);
   const run = useChars((s) => s.ai);
   const fallback = useSettings((s) => s.engine);
@@ -32,7 +34,7 @@ export function GenerateDialog({ root, slug, onClose }: { root: string; slug: st
     if (!ready || busy) return;
     setBusy(true);
     try {
-      await generateMore(root, slug, { anims, redoAngles, description, engine, efforts: run.efforts, preserve, refs });
+      await generateMore(root, slug, { anims, redoAngles, description, engine, efforts: run.efforts, preserve, refs, view });
       onClose();
     } catch (e) {
       toast({ kind: "error", title: "No se pudo generar", detail: e instanceof Error ? e.message : String(e) });
@@ -50,6 +52,9 @@ export function GenerateDialog({ root, slug, onClose }: { root: string; slug: st
       <form className="flex flex-col gap-4 p-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <div className="text-[11.5px] text-muted">¿Qué generamos sobre este personaje? (varios a la vez)
           <div className="mt-1.5"><TargetGrid turnaround={redoAngles} onTurnaround={setRedoAngles} turnaroundLabel="Rehacer ángulos" anims={anims} onAnims={setAnims} /></div>
+        </div>
+        <div className="text-[11.5px] text-muted">Vista de las animaciones
+          <div className="mt-1.5"><ViewToggle view={view} onView={setView} /></div>
         </div>
         <label className="text-[11.5px] text-muted">Indicaciones (opcional)
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Ej.: ataques de katana en 3 golpes; correr de perfil en bucle de 8 fotogramas." className={cn(field, "mt-1 resize-none leading-relaxed")} />

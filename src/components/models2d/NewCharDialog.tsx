@@ -1,8 +1,9 @@
 import { FolderSearch, ImagePlus, Loader2, Plus, Search, User, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createChar, projectSources, useChars } from "../../features/models2d/models2d";
-import type { Source2D } from "../../features/models2d/spec2d";
+import type { Source2D, View } from "../../features/models2d/spec2d";
 import { TargetGrid } from "./TargetGrid";
+import { ViewToggle } from "./ViewToggle";
 import { findAgent } from "../../features/agents/seed";
 import { assetUrl } from "../../features/studio/assets";
 import { usableEngine, useEngines } from "../../features/chat/engines";
@@ -109,6 +110,7 @@ export function NewCharDialog({ root, onClose }: { root: string; onClose: () => 
   const [preserve, setPreserve] = useState(true);
   const [turnaround, setTurnaround] = useState(true);
   const [anims, setAnims] = useState<string[]>([]);
+  const [view, setView] = useState<View>(90);
   const [picking, setPicking] = useState<"base" | "ref">();
   const run = useChars((s) => s.ai);
   const fallback = useSettings((s) => s.engine);
@@ -120,7 +122,7 @@ export function NewCharDialog({ root, onClose }: { root: string; onClose: () => 
     if (!ready || busy) return;
     setBusy(true);
     try {
-      await createChar(root, { name, description, engine, efforts: run.efforts, base: mode === "modify" ? base : undefined, refs: refs.map((from) => ({ from })), preserve, turnaround, anims });
+      await createChar(root, { name, description, engine, efforts: run.efforts, base: mode === "modify" ? base : undefined, refs: refs.map((from) => ({ from })), preserve, turnaround, anims, view });
       onClose();
     } catch (e) {
       toast({ kind: "error", title: "No se pudo crear el personaje", detail: e instanceof Error ? e.message : String(e) });
@@ -164,6 +166,9 @@ export function NewCharDialog({ root, onClose }: { root: string; onClose: () => 
         </label>
         <div className="text-[11.5px] text-muted">¿Qué generamos? (varios a la vez)
           <div className="mt-1.5"><TargetGrid turnaround={turnaround} onTurnaround={setTurnaround} turnaroundLabel="Ángulos de giro (9 vistas)" anims={anims} onAnims={setAnims} /></div>
+        </div>
+        <div className="text-[11.5px] text-muted">Vista de las animaciones
+          <div className="mt-1.5"><ViewToggle view={view} onView={setView} /></div>
         </div>
         <div className="text-[11.5px] text-muted">Referencias (opcional): pose, anatomía o manos
           <div className="mt-1 grid grid-cols-5 gap-2">

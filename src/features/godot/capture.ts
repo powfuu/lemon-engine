@@ -35,37 +35,37 @@ export async function screenshot() {
 }
 
 interface Recorded { seconds: number; bytes: number; frames: number }
-export async function startRecording(web: boolean, onError: (error: unknown) => void) {
-  const frame = web ? gameFrame() : null;
-  if (web && !frame) throw new Error("Espera a que termine de cargar el juego");
-  await invoke("godot_record_start", { web });
-  let stopped = false;
-  const session = String(Date.now());
-  // Overlap readback and IPC, but bound the queue and preserve capture order.
-  let pending = Promise.resolve();
-  let active = 0;
+
+/** Web game: record one webm clip (canvas video + the game's own audio) inside the game frame via
+ *  MediaRecorder, then hand the bytes to Rust to copy to the clipboard. Audio is included only when
+ *  the game actually produced sound. */
+function startWebClip(frame: Window, onError: (error: unknown) => void) {
+  const { port1, port2 } = new MessageChannel();
   const started = performance.now();
-  let lastTick = -1;
-  let timer = 0;
-  if (frame) {
-    const tick = () => {
-      if (stopped || active >= 2) return;
-      const slot = Math.round((performance.now() - started) / 25);
-      if (slot <= lastTick) return;
-      lastTick = slot;
-      active++;
-      const shot = captureFrame(frame, session);
-      pending = Promise.all([pending, shot]).then(async ([, bytes]) => {
-        await invoke("godot_web_frame", bytes, { headers: { "x-lemon-tick": String(slot) } });
-      }).catch((error) => { if (!stopped) onError(error); }).finally(() => { active--; });
-    };
-    timer = window.setInterval(tick, 25);
-    tick();
-  }
+  let settle: { res: (b: ArrayBuffer) => void; rej: (e: unknown) => void };
+  const clip = new Promise<ArrayBuffer>((res, rej) => { settle = { res, rej }; });
+  let stopped = false;
+  port1.onmessage = ({ data }) => {
+    if (data instanceof Blob) void data.arrayBuffer().then(settle.res, settle.rej);
+    else { const err = new Error(typeof data === "string" ? data : "Grabación no válida"); if (!stopped) onError(err); settle.rej(err); }
+  };
+  frame.postMessage({ type: "lemon-record", on: true, fps: 40 }, "*", [port2]);
   return async () => {
     stopped = true;
-    clearInterval(timer);
-    await pending;
-    return invoke<Recorded>("godot_record_stop");
+    frame.postMessage({ type: "lemon-record", on: false }, "*");
+    const bytes = await clip;
+    port1.close();
+    const seconds = (performance.now() - started) / 1000;
+    return invoke<Recorded>("godot_web_clip", bytes, { headers: { "x-lemon-seconds": seconds.toFixed(3) } });
   };
+}
+
+export async function startRecording(web: boolean, onError: (error: unknown) => void) {
+  if (web) {
+    const frame = gameFrame();
+    if (!frame) throw new Error("Espera a que termine de cargar el juego");
+    return startWebClip(frame, onError);
+  }
+  await invoke("godot_record_start", { web: false });
+  return async () => invoke<Recorded>("godot_record_stop");
 }

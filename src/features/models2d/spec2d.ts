@@ -234,7 +234,7 @@ export const ATTACK_PRESETS: { id: string; label: string }[] = [
 export const ANIM_PRESETS = [...MOVE_PRESETS, ...ATTACK_PRESETS];
 
 /** What to generate in one go: the turnaround and/or several animations, in order. */
-export interface Plan { turnaround: null | { from?: Pick<Source2D, "path" | "slug">; keepFront?: boolean }; anims: string[]; description: string; refs: readonly string[]; preserve: boolean; palette?: readonly string[] }
+export interface Plan { turnaround: null | { from?: Pick<Source2D, "path" | "slug">; keepFront?: boolean }; anims: string[]; description: string; refs: readonly string[]; preserve: boolean; palette?: readonly string[]; view?: View }
 
 /** One agent message that generates everything selected, in order (angles first, then animations). */
 export function batchPrompt(slug: string, name: string, o: Plan): string {
@@ -243,12 +243,12 @@ export function batchPrompt(slug: string, name: string, o: Plan): string {
   const total = (o.turnaround ? 1 : 0) + o.anims.length;
   if (total > 1) parts.push(`Vas a generar ${total} conjuntos para «${name}» (\`${slug}\`), EN ORDEN: primero los ángulos (si hay), luego las animaciones usando los ángulos ya hechos como referencia de identidad. Tras cada conjunto, monta las hojas con \`lemon-2d sheet ${slug}\`.`);
   if (o.turnaround) parts.push(o.turnaround.from ? modifyPrompt(slug, name, o.turnaround.from, o.description, o.refs, o.preserve, !!o.turnaround.keepFront, pal) : createPrompt(slug, name, o.description, o.refs, o.preserve, pal));
-  for (const a of o.anims) parts.push(animPrompt(slug, name, animSlug(a), o.turnaround ? "" : o.description, o.refs, false, o.preserve, pal));
+  for (const a of o.anims) parts.push(animPrompt(slug, name, animSlug(a), o.turnaround ? "" : o.description, o.refs, false, o.preserve, pal, o.view ?? 90));
   return parts.join("\n\n──────────\n\n");
 }
 
 /** Modify ONE set (the turnaround or a specific animation) using its current frames as the base. */
-export function modifySetPrompt(slug: string, name: string, set: string, description: string, palette: readonly string[] = []): string {
+export function modifySetPrompt(slug: string, name: string, set: string, description: string, palette: readonly string[] = [], view: View = 90): string {
   const isAnim = set !== "apose";
   const where = isAnim ? animDir(slug, set) : posesDir(slug);
   return [
@@ -257,7 +257,7 @@ export function modifySetPrompt(slug: string, name: string, set: string, descrip
     `CAMBIO PEDIDO (aplica SOLO esto, nada más): ${description.trim() || "mejóralo manteniendo todo lo demás."}`,
     paletteNote(palette),
     CLEAN,
-    isAnim ? [ANATOMY, MOVEMENT, ATTACK_RE.test(set) ? ATTACK_MOTION : "", LOOP_RE.test(set) ? LOOP : ""].filter(Boolean).join("\n\n") : "",
+    isAnim ? [vistaNote(slug, view), ANATOMY, MOVEMENT, ATTACK_RE.test(set) ? ATTACK_MOTION : "", LOOP_RE.test(set) ? LOOP : ""].filter(Boolean).join("\n\n") : "",
     isAnim
       ? `Regenera los fotogramas como antes (tiras de 8, pasando como \`--ref\` los fotogramas actuales y el personaje) y recórtalos con \`lemon-2d slice ${slug} --anim ${set} --from ${animDir(slug, set)}/strip-k.png --cols 8 --start <k·8>\`. Al terminar: \`lemon-2d sheet ${slug}\`.`
       : `Regenera la rejilla 3×3 (pasando como \`--ref\` las vistas actuales) y recórtala con \`lemon-2d slice ${slug} --from ${charDir(slug)}/grid.png --cols 3 --rows 3\`. Al terminar: \`lemon-2d sheet ${slug}\`.`,
@@ -271,6 +271,15 @@ export function fixPrompt(slug: string, missing: readonly number[]): string {
 }
 
 /** First message to create (or extend) an animation of a character: run, attack, … */
+/** The gameplay view an animation is drawn in: 90° profile (side-scroller) or 0° front (town NPCs). */
+export type View = 90 | 0;
+function vistaNote(slug: string, view: View): string {
+  if (view === 0) {
+    return `VISTA DE JUEGO (obligatorio salvo que se pida otro ángulo): este personaje es un NPC/diálogo, así que la animación va en vista FRONTAL a 0° (de cara), mirando al jugador. Dibuja TODOS los fotogramas de frente — nunca de perfil, de espaldas ni en 3/4. Toma la identidad, el tamaño y las proporciones de la vista 0° (\`${posesDir(slug)}/${poseFile(0)}\`); pásala como \`--ref\`.`;
+  }
+  return `VISTA DE JUEGO (obligatorio salvo que se pida otro ángulo): es un juego 2D de scroll LATERAL, así que esta animación va en vista de PERFIL a 90° (de lado), con el personaje mirando a la DERECHA. Dibuja TODOS los fotogramas en ese perfil — nunca de frente, de espaldas ni en 3/4. Toma la identidad, el tamaño y las proporciones de la vista 90° del turnaround (\`${posesDir(slug)}/${poseFile(90)}\`); pásala como \`--ref\`.`;
+}
+
 /** Animation-quality guidance: hyper-real, physics-driven, every part alive. */
 const ANATOMY = [
   "ESTUDIA EL PERSONAJE ANTES DE ANIMAR: mira sus vistas e identifica CADA parte real de ESTE enemigo — cabeza, mandíbula/hocico, ojos, orejas/cuernos/cresta/espinas, cuello, hombros, brazos, codos, muñecas, manos/garras y cada dedo, pecho, torso, caderas, muslos, rodillas, pies/zarpas, y los extras propios (alas, cola, melena, tela, cadenas, púas). La animación debe mover TODAS esas partes con su propia inercia y desfase. NADA estático: si algo no es el foco de la acción, igualmente respira, oscila o reacciona (cola que contrapesa, orejas que vibran, pecho que sube y baja, dedos que se tensan).",
@@ -301,15 +310,16 @@ const ATTACK_RE = /atac|ataque|golpe|combo|especial|cargar|lanz|hechizo|disparo|
 const LOOP_RE = /idle|camin|corr|trot|sprint|flot|nad|vuel|respir|espera|quiet|run|walk|fly|swim|hover/;
 const LOOP = "BUCLE PERFECTO (esta animación se REPITE): el salto del ÚLTIMO fotograma al PRIMERO debe ser EXACTAMENTE igual de pequeño que entre cualquier par de fotogramas consecutivos — sin tirón. NO termines en una pose de reposo ni repitas el primer fotograma al final; el último fotograma deja el cuerpo justo ANTES de la pose inicial, de forma que al volver al fotograma 1 el movimiento CONTINÚE. Revisa: último → primero debe ser solo un paso más del ciclo.";
 
-export function animPrompt(slug: string, name: string, anim: string, description: string, refs: readonly string[], exists: boolean, preserve = true, palette: readonly string[] = []): string {
+export function animPrompt(slug: string, name: string, anim: string, description: string, refs: readonly string[], exists: boolean, preserve = true, palette: readonly string[] = [], view: View = 90): string {
   const dir = animDir(slug, anim);
-  const front = `${posesDir(slug)}/${poseFile(0)}`;
+  const front = `${posesDir(slug)}/${poseFile(view)}`; // gameplay animations use the priority view (90° profile / 0° front)
   return [
     exists
       ? `Rehaz o completa la animación «${anim}» del personaje «${name}» en \`${dir}/\`.`
       : `Añade al personaje «${name}» la animación «${anim}» en \`${dir}/\`.`,
     description.trim() || `Anima la acción «${anim}» de forma fluida, realista y con peso, en bucle.`,
     `Es EXACTAMENTE el mismo personaje del turnaround (\`individuales/\`): idéntico diseño, proporciones, paleta y línea. Úsalo como \`--ref\` en cada tira.`,
+    vistaNote(slug, view),
     preserve ? STRICT : "",
     paletteNote(palette),
     CLEAN,

@@ -1,4 +1,4 @@
-import { Gauge, Zap } from "lucide-react";
+import { Gauge, Sparkles, Zap } from "lucide-react";
 import { useEffect } from "react";
 import { resolveModel, type Role } from "../../features/agents/roles";
 import { useCodexStatus } from "../../features/chat/codexStatus";
@@ -34,6 +34,8 @@ export function EngineControls({ engine, onEngine, role, agentId, efforts, onEff
   const apiModel = resolveModel({ role }, models);
   const effort = effortOptions(engine, engine === "codex" ? codexModel : isClaude(engine) ? claudeModels[role] || claudeModel : apiModel, agentId, status, efforts);
   const fast = !!effort.choice.fast;
+  // Astra PRO = the model's top reasoning level, shown as a golden "PRO" at the end of the effort list.
+  const proTop = effort.levels[effort.levels.length - 1];
   return (
     <>
       <div className="composer-model">
@@ -52,7 +54,9 @@ export function EngineControls({ engine, onEngine, role, agentId, efforts, onEff
         <Select className="composer-effort" ariaLabel="Esfuerzo de razonamiento" value={effort.value}
           disabled={!effort.levels.length}
           options={[{ value: "", icon: <Gauge size={14} />, label: effort.fallback ? `Auto · ${effort.fallback}` : effort.levels.length || (engine === "codex" && !status) ? "Auto" : "No aplica", hint: "Predeterminado" },
-            ...effort.levels.map((value) => ({ value, label: value, icon: <Gauge size={14} /> }))]}
+            ...effort.levels.map((value) => value === proTop
+              ? { value, label: "PRO", icon: <Sparkles size={14} className="text-amber-400" />, labelClass: "pro-gold font-semibold tracking-wide", hint: `máx · ${value}` }
+              : { value, label: value, icon: <Gauge size={14} /> })]}
           onChange={(v) => onEffort(effort.key, v)} />
       </div>
       {!isClaude(engine) && <button type="button" disabled={!effort.canFast} aria-pressed={fast}

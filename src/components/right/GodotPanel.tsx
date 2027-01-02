@@ -398,13 +398,13 @@ function RecordButton({ live, web }: { live: boolean; web: boolean }) {
     setBusy(true);
     try {
       const r = await finalize();
-      toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `MP4 · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
+      toast({ kind: "success", title: "Vídeo copiado al portapapeles", detail: `${web ? "WebM" : "MP4"} · ${r.seconds.toFixed(1)} s · ${(r.bytes / 1048576).toFixed(1)} MB — pégalo en Discord, Slack o Finder` });
     } catch (e) {
       toast({ kind: "error", title: "No se pudo completar la grabación", detail: String(e) });
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [web]);
   useEffect(() => {
     if (since === null) return;
     const t = window.setInterval(() => {
