@@ -52,7 +52,13 @@ function begin(from: number) {
   // "Repetir" loops the whole track; otherwise honour the track's own seamless-loop points.
   if (useSoundPlayer.getState().repeat) { s.loop = true; s.loopStart = 0; s.loopEnd = buf!.duration; }
   else if (lp) { s.loop = true; s.loopStart = lp.start; s.loopEnd = lp.end; }
-  s.onended = () => { if (src === s) { src = null; useSoundPlayer.getState().next(true); } };
+  s.onended = () => {
+    if (src !== s) return;
+    src = null;
+    // Chain to the next track only when "reproducir todo" is on; otherwise just stop at the end.
+    if (useSoundPlayer.getState().playAll) useSoundPlayer.getState().next(true);
+    else useSoundPlayer.setState({ playing: false, pos: buf ? buf.duration : 0 });
+  };
   const off = Math.min(Math.max(0, from), buf!.duration - 0.001);
   s.start(0, off);
   startAt = c.currentTime;
@@ -85,6 +91,8 @@ interface PlayerState {
   playing: boolean;
   loading: boolean;
   repeat: boolean;
+  /** When a track ends, auto-advance to the next one. Off by default. */
+  playAll: boolean;
   pos: number;
   /** Play a track; `list` is the library order so prev/next can walk it. */
   play(atRoot: string, entry: SoundEntry, list: SoundEntry[]): void;
@@ -93,6 +101,7 @@ interface PlayerState {
   next(auto?: boolean): void;
   prev(): void;
   setRepeat(on: boolean): void;
+  setPlayAll(on: boolean): void;
   close(): void;
 }
 
@@ -103,6 +112,7 @@ export const useSoundPlayer = create<PlayerState>((set, get) => ({
   playing: false,
   loading: false,
   repeat: false,
+  playAll: false,
   pos: 0,
   play(atRoot, entry, list) {
     root = atRoot;
@@ -142,6 +152,9 @@ export const useSoundPlayer = create<PlayerState>((set, get) => ({
   setRepeat(on) {
     set({ repeat: on });
     if (get().playing && buf) begin(get().pos); // re-arm the source with the new loop setting
+  },
+  setPlayAll(on) {
+    set({ playAll: on });
   },
   close() {
     token++;

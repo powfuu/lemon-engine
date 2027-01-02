@@ -16,6 +16,9 @@ export interface SoundMeta {
 export interface SoundEntry {
   slug: string;
   meta: SoundMeta;
+  /** Size of the audio file in bytes. Lets the poller notice when the agent finally
+   *  writes (or rewrites) the audio, even though `meta` is unchanged. */
+  bytes?: number;
 }
 
 /** CenterDoc kind under which the Sounds tab is registered (see stores/uiStore.ts). */

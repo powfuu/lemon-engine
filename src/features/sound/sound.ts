@@ -51,7 +51,7 @@ export async function loadSounds(root: string): Promise<SoundEntry[]> {
     if (!raw && !audio) continue; // empty / not a track yet
     const meta = parseMeta(raw ?? { title: d.name, file: audio?.name ?? "audio.wav" });
     if (audio && !files.some((f) => f.name === meta.file)) meta.file = audio.name;
-    entries.push({ slug: d.name, meta });
+    entries.push({ slug: d.name, meta, bytes: audio?.size });
   }
   entries.sort((a, b) => a.slug.localeCompare(b.slug));
   if (JSON.stringify(useSounds.getState().items[root]) !== JSON.stringify(entries))
