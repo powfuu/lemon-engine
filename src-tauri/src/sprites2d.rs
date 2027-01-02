@@ -35,6 +35,14 @@ fn crop(src: &RgbaImage, x: u32, y: u32, w: u32, h: u32) -> RgbaImage {
     imageops::crop_imm(src, x.min(src.width()), y.min(src.height()), w, h).to_image()
 }
 
+/// Removes the faint "haze/glow" the image model leaves around sprites: near-transparent pixels become
+/// fully transparent. Conservative threshold so real anti-aliased edges (higher alpha) survive.
+fn clean_alpha(img: &mut RgbaImage) {
+    for p in img.pixels_mut() {
+        if p[3] < 40 { *p = image::Rgba([0, 0, 0, 0]); }
+    }
+}
+
 /// Overlays `src` onto `dst` at cell (col, row), centred horizontally and bottom-aligned (feet on pivot).
 fn blit(dst: &mut RgbaImage, src: &RgbaImage, col: u32, row: u32, cw: u32, ch: u32) {
     let ox = col * cw + cw.saturating_sub(src.width()) / 2;
@@ -108,7 +116,8 @@ pub fn build_sheet(root: &Path, slug: &str) -> Result<SheetInfo, String> {
 
 /// Cuts a turnaround strip into the individual angle WEBP files. `keep_front` skips 0° (kept original).
 pub fn slice_strip(root: &Path, slug: &str, from: &Path, cols: u32, rows: u32, keep_front: bool) -> Result<Vec<f32>, String> {
-    let img = load(from).ok_or_else(|| format!("No se pudo leer la imagen {}", from.display()))?;
+    let mut img = load(from).ok_or_else(|| format!("No se pudo leer la imagen {}", from.display()))?;
+    clean_alpha(&mut img);
     let angles: Vec<f32> = if keep_front { ANGLES[1..].to_vec() } else { ANGLES.to_vec() };
     let (cols, rows) = (cols.max(1), rows.max(1));
     let (cw, ch) = (img.width() / cols, img.height() / rows);
@@ -127,7 +136,8 @@ pub fn slice_strip(root: &Path, slug: &str, from: &Path, cols: u32, rows: u32, k
 /// Cuts an animation strip into `animaciones/<anim>/frame-NN.webp`, numbering from `start` (so several
 /// strips can be appended into one long, smooth animation).
 pub fn slice_anim(root: &Path, slug: &str, anim: &str, from: &Path, cols: u32, rows: u32, start: u32) -> Result<usize, String> {
-    let img = load(from).ok_or_else(|| format!("No se pudo leer la imagen {}", from.display()))?;
+    let mut img = load(from).ok_or_else(|| format!("No se pudo leer la imagen {}", from.display()))?;
+    clean_alpha(&mut img);
     let (cols, rows) = (cols.max(1), rows.max(1));
     let (cw, ch) = (img.width() / cols, img.height() / rows);
     if cw == 0 || ch == 0 { return Err("La imagen es demasiado pequeña para recortarla.".into()); }
@@ -251,6 +261,41 @@ pub fn char2d_trash(root: String, slug: String) -> Result<(), String> {
     let trash = Path::new(&root).join(".lemon").join("papelera").join("2d");
     std::fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
     let _ = std::fs::rename(&dir, trash.join(format!("{}-{}", slug, mtime(&dir))));
+    Ok(())
+}
+
+/// Builds the sheets and copies the character, organised, into the game: `assets/sprites/<slug>/` with
+/// `individuales/`, `animaciones/`, `laminas/` and `personaje.json`. Returns the destination path.
+#[tauri::command]
+pub async fn char2d_place(root: String, slug: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = Path::new(&root);
+        let _ = build_sheet(r, &slug); // refresh sheets; ignore if no angles yet
+        let src = char_dir(r, &slug);
+        let dest = r.join("assets").join("sprites").join(&slug);
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+        for sub in ["individuales", "animaciones", "laminas"] {
+            let s = src.join(sub);
+            if s.is_dir() { copy_dir_clean(&s, &dest.join(sub)).map_err(|e| e.to_string())?; }
+        }
+        let spec = src.join("personaje.json");
+        if spec.is_file() { std::fs::copy(&spec, dest.join("personaje.json")).map_err(|e| e.to_string())?; }
+        Ok(format!("assets/sprites/{slug}"))
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Like copy_dir but skips dotfiles/markers (.keep, .original) and temp strips — clean game assets.
+fn copy_dir_clean(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let name = e.file_name();
+        let n = name.to_string_lossy();
+        if n.starts_with('.') || n.starts_with("strip") || n == "grid.png" { continue; }
+        let (s, d) = (e.path(), to.join(&name));
+        if s.is_dir() { copy_dir_clean(&s, &d)?; } else { std::fs::copy(&s, &d)?; }
+    }
     Ok(())
 }
 

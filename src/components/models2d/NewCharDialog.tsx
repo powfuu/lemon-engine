@@ -1,5 +1,5 @@
 import { FolderSearch, ImagePlus, Loader2, Plus, Search, User, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createChar, projectSources, useChars } from "../../features/models2d/models2d";
 import type { Source2D } from "../../features/models2d/spec2d";
 import { TargetGrid } from "./TargetGrid";
@@ -41,10 +41,14 @@ export function Picker({ root, onBack, onPick, onUpload }: { root: string; onBac
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => { void projectSources(root).then(setItems, () => setItems([])); }, [root]);
-  // Debounce so typing does not re-render the grid on every keystroke.
-  useEffect(() => { const t = setTimeout(() => setQuery(q.trim().toLowerCase()), 140); return () => clearTimeout(t); }, [q]);
-  const matches = (items ?? []).filter((s) => !query || s.label.toLowerCase().includes(query) || s.path.toLowerCase().includes(query));
-  const shown = matches.slice(0, CAP);
+  // Debounce so typing does not re-filter/re-render on every keystroke.
+  useEffect(() => { const t = setTimeout(() => setQuery(q.trim().toLowerCase()), 180); return () => clearTimeout(t); }, [q]);
+  // Memoized: the filter over (possibly thousands of) assets runs only when the settled query changes.
+  const matches = useMemo(
+    () => (items ?? []).filter((s) => !query || s.label.toLowerCase().includes(query) || s.path.toLowerCase().includes(query)),
+    [items, query],
+  );
+  const shown = useMemo(() => matches.slice(0, CAP), [matches]);
   return (
     <div className="flex max-h-[70vh] flex-col p-4">
       <div className="relative mb-3 shrink-0">

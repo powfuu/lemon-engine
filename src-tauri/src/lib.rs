@@ -332,6 +332,7 @@ pub fn run() {
             commands::blender::model3d_duplicate,
             sprites2d::char2d_list,
             sprites2d::char2d_sheet,
+            sprites2d::char2d_place,
             sprites2d::char2d_trash,
             sprites2d::char2d_duplicate,
             eod::eod_status,

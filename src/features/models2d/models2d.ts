@@ -10,7 +10,7 @@ import { toast } from "../../stores/toastStore";
 import { useChats } from "../chat/chatStore";
 import type { Engine } from "../chat/effort";
 import {
-  animDir, animSlug, batchPrompt, charDir, charSlug, poseFile, posesDir, refsDir, sources,
+  animDir, animSlug, batchPrompt, charDir, charSlug, modifySetPrompt, refsDir, sources,
   type Char2D, type Source2D,
 } from "./spec2d";
 
@@ -173,19 +173,19 @@ export async function createChar(root: string, n: NewChar): Promise<string> {
   for (const r of n.refs) if (r.from instanceof File) checkUpload(r.from); // before anything is created
   await fs.write(game(root), "personajes2d/.gdignore", "").catch(() => undefined);
   const name = n.name.trim() || slug;
-  let keepFront = false;
   let palette: string[] = [];
+  let baseRef: { path: string } | undefined;
   if (n.base?.slug) {
     await invoke("char2d_duplicate", { root, slug: n.base.slug, to: slug });
     palette = await readPalette(root, n.base.slug);
   } else if (n.base?.image) {
-    // The design you provide becomes the front (0°) view, kept as the ORIGINAL the rest must match.
+    // The original is a REFERENCE (kept at its native size). The agent detects which of the 9 angles it
+    // is and draws the whole grid from it, so every view shares the same size, proportions and palette.
     const { png, palette: pal } = await analyzeBase(root, n.base);
     palette = pal;
-    await fs.writeBase64(game(root), `${posesDir(slug)}/${poseFile(0)}`, png);
-    await fs.write(game(root), `${posesDir(slug)}/.original`, "");
+    await fs.writeBase64(game(root), `${refsDir(slug)}/original.webp`, png);
     await fs.write(game(root), `${charDir(slug)}/paleta.json`, JSON.stringify(palette));
-    keepFront = true;
+    baseRef = { path: `${refsDir(slug)}/original.webp` };
   } else {
     await fs.write(game(root), `${charDir(slug)}/individuales/.keep`, "");
   }
@@ -196,7 +196,7 @@ export async function createChar(root: string, n: NewChar): Promise<string> {
   selectChar(root, slug);
   const id = charChat(root, slug, n);
   void useChats.getState().send(id, batchPrompt(slug, name, {
-    turnaround: n.turnaround ? { from: n.base?.slug ? undefined : n.base, keepFront } : null,
+    turnaround: n.turnaround ? { from: n.base?.slug ? undefined : baseRef, keepFront: false } : null,
     anims: n.anims, description: n.description, refs, preserve: n.preserve, palette,
   }), []);
   return slug;
@@ -239,21 +239,18 @@ export async function trashChar(root: string, slug: string): Promise<void> {
   await loadChars(root);
 }
 
-/** Copies the assembled sheets and spec into `assets/sprites/<slug>/` so the game can use them. */
+/** Builds the sheets and places the character, organised, into the game (assets/sprites/<slug>/). */
 export async function placeChar(root: string, slug: string): Promise<string> {
-  const dest = `assets/sprites/${slug}`;
-  const chars = useChars.getState().items[root] ?? [];
-  const sheets = chars.find((c) => c.slug === slug)?.files.filter((f) => f.startsWith("laminas/") && f.endsWith(".webp")) ?? ["laminas/apose-9x1.webp", "laminas/apose-3x3.webp"];
-  for (const rel of sheets) {
-    const name = rel.replace(/^laminas\//, "");
-    const b64 = await fs.readBase64(game(root), `${charDir(slug)}/${rel}`).catch(() => null);
-    if (b64) await fs.writeBase64(game(root), `${dest}/${name}`, b64);
-  }
-  const spec = await fs.read(game(root), `${charDir(slug)}/personaje.json`).catch(() => null);
-  if (spec) await fs.write(game(root), `${dest}/personaje.json`, spec.text);
+  const dest = await invoke<string>("char2d_place", { root, slug });
   await loadChars(root);
   return dest;
 }
 
-/** Path of an angle image for previewing. */
-export const poseThumb = (slug: string, grados: number) => `${charDir(slug)}/individuales/${poseFile(grados)}`;
+/** Modify one set (the turnaround or an animation) of an existing character, using its current frames. */
+export async function modifySet(root: string, slug: string, set: string, o: { description: string; engine: Engine; efforts: Record<string, string>; refs: (File | Source2D)[] }): Promise<void> {
+  const name = (await loadChars(root)).find((c) => c.slug === slug)?.name ?? slug;
+  const refs: string[] = [];
+  for (const r of o.refs) refs.push(await setReference(root, slug, r, refs));
+  const id = charChat(root, slug, { engine: o.engine, efforts: o.efforts });
+  void useChats.getState().send(id, modifySetPrompt(slug, name, set, o.description, await readPalette(root, slug)), []);
+}

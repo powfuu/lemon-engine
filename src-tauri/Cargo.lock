@@ -4789,7 +4789,7 @@ dependencies = [
 
 [[package]]
 name = "team-lemon-motor"
-version = "0.2.49"
+version = "0.2.50"
 dependencies = [
  "base64 0.21.7",
  "futures-util",

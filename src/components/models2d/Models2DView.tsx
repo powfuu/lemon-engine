@@ -1,8 +1,8 @@
-import { Copy, Gamepad2, Grid3x3, Hammer, Loader2, Pause, Play, Plus, RefreshCw, Star, Trash2, User, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Copy, Gamepad2, Grid3x3, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Star, Trash2, User, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  buildSheet, charChat, duplicateChar, generateMore, keyOf, loadChars, placeChar, selectChar, trashChar, useChars,
+  charChat, duplicateChar, generateMore, keyOf, loadChars, placeChar, selectChar, trashChar, useChars,
 } from "../../features/models2d/models2d";
 import { MFU, ORIGINAL_ANGLE, animFrames, charDir, hasOriginal, isStale, listAnims, poseExists, poseName, sheetsDir, type Char2D } from "../../features/models2d/spec2d";
 import { assetUrl } from "../../features/studio/assets";
@@ -18,6 +18,7 @@ import { ChatView } from "../chat/ChatView";
 import { useSplit } from "../../hooks/useResize";
 import { NewCharDialog } from "./NewCharDialog";
 import { GenerateDialog } from "./GenerateDialog";
+import { ModifyDialog } from "./ModifyDialog";
 
 const PANES = { frames: "Fotogramas", play: "Reproducir", sheet: "Hoja" } as const;
 type Pane = keyof typeof PANES;
@@ -102,7 +103,7 @@ function Frames({ root, c, set, busy, onRegen, onZoom }: { root: string; c: Char
   const ghost = useImg(root, `${posePath(c, ORIGINAL_ANGLE)}`, c.source, hasPose(c, ORIGINAL_ANGLE));
   if (set === "apose") {
     const orig = hasOriginal(c.files);
-    return <div className="grid grid-cols-3 gap-3 overflow-auto p-4 @[720px]:grid-cols-5">{MFU.angles.map((g) => <Tile key={g} root={root} path={`${posePath(c, g)}`} bust={c.source} label={`${g}°`} aspect="aspect-[3/5]" has={hasPose(c, g)} original={orig && g === ORIGINAL_ANGLE} ghost={ghost} onZoom={onZoom} />)}</div>;
+    return <div className="absolute inset-0 grid auto-rows-max grid-cols-3 gap-3 overflow-y-auto p-4 @[720px]:grid-cols-5">{MFU.angles.map((g) => <Tile key={g} root={root} path={`${posePath(c, g)}`} bust={c.source} label={`${g}°`} aspect="aspect-[3/5]" has={hasPose(c, g)} original={orig && g === ORIGINAL_ANGLE} ghost={ghost} onZoom={onZoom} />)}</div>;
   }
   const frames = animFrames(c.slug, c.files, set);
   if (frames.length === 0) {
@@ -122,7 +123,7 @@ function Frames({ root, c, set, busy, onRegen, onZoom }: { root: string; c: Char
       </div>
     );
   }
-  return <div className="grid grid-cols-4 gap-3 overflow-auto p-4 @[720px]:grid-cols-6">{frames.map((f, i) => <Tile key={f} root={root} path={f} bust={c.source} label={String(i + 1)} aspect="aspect-square" has={true} ghost={ghost} onZoom={onZoom} />)}</div>;
+  return <div className="absolute inset-0 grid auto-rows-max grid-cols-4 gap-3 overflow-y-auto p-4 @[720px]:grid-cols-6">{frames.map((f, i) => <Tile key={f} root={root} path={f} bust={c.source} label={String(i + 1)} aspect="aspect-square" has={true} ghost={ghost} onZoom={onZoom} />)}</div>;
 }
 
 /** Resolves the project URL of several sprites (bust-cached) for playback. */
@@ -176,28 +177,29 @@ function Player({ root, c, set }: { root: string; c: Char2D; set: string }) {
   );
 }
 
-/** Always-on strip of the 9 turnaround angles at the top, like the reference sheet. Click to zoom. */
-function AngleStrip({ root, c, onZoom }: { root: string; c: Char2D; onZoom: (z: ZoomTarget) => void }) {
+/** Strip of the SELECTED set at the top: the 9 turnaround angles, or the chosen animation's frames. */
+function AngleStrip({ root, c, set, onZoom }: { root: string; c: Char2D; set: string; onZoom: (z: ZoomTarget) => void }) {
   const orig = hasOriginal(c.files);
+  const items: { path: string; label: string; has: boolean; original?: boolean }[] = set === "apose"
+    ? MFU.angles.map((g) => ({ path: posePath(c, g), label: `${g}°`, has: hasPose(c, g), original: orig && g === ORIGINAL_ANGLE }))
+    : animFrames(c.slug, c.files, set).map((f, i) => ({ path: f, label: String(i + 1), has: true }));
+  if (items.length === 0) return null;
   return (
     <div className="shrink-0 border-b border-line bg-bg-2/60">
       <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
-        {MFU.angles.map((g) => (
-          <AngleThumb key={g} root={root} c={c} grados={g} original={orig && g === ORIGINAL_ANGLE} onZoom={onZoom} />
-        ))}
+        {items.map((it) => <StripThumb key={it.path} root={root} bust={c.source} {...it} onZoom={onZoom} />)}
       </div>
     </div>
   );
 }
 
-function AngleThumb({ root, c, grados, original, onZoom }: { root: string; c: Char2D; grados: number; original?: boolean; onZoom: (z: ZoomTarget) => void }) {
-  const has = hasPose(c, grados);
-  const url = useImg(root, `${posePath(c, grados)}`, c.source, has);
+function StripThumb({ root, path, bust, label, has, original, onZoom }: { root: string; path: string; bust: number; label: string; has: boolean; original?: boolean; onZoom: (z: ZoomTarget) => void }) {
+  const url = useImg(root, path, bust, has);
   return (
-    <button type="button" disabled={!url} onClick={() => url && onZoom({ url, label: `${grados}°` })} title={`${grados}°`}
+    <button type="button" disabled={!url} onClick={() => url && onZoom({ url, label })} title={label}
       className={cn("relative grid h-20 w-12 shrink-0 place-items-center overflow-hidden rounded-md border", CHECKER, original ? "border-accent ring-1 ring-accent/60" : "border-line-soft", url ? "cursor-zoom-in hover:border-accent/70" : "")}>
-      {url ? <img src={url} alt={`${grados}°`} className="size-full object-contain" /> : <span className="text-[9px] text-faint">{grados}°</span>}
-      <span className={cn("absolute inset-x-0 bottom-0 bg-black/45 py-px text-center text-[8.5px]", original ? "text-white" : "text-white/85")}>{original ? "orig" : `${grados}°`}</span>
+      {url ? <img src={url} alt={label} className="size-full object-contain" /> : <span className="text-[9px] text-faint">{label}</span>}
+      <span className={cn("absolute inset-x-0 bottom-0 bg-black/45 py-px text-center text-[8.5px]", original ? "text-white" : "text-white/85")}>{original ? "orig" : label}</span>
     </button>
   );
 }
@@ -271,17 +273,15 @@ function Side({ root, c }: { root: string; c: Char2D }) {
 }
 
 function Detail({ root, c }: { root: string; c: Char2D }) {
-  const key = keyOf(root, c.slug);
-  const building = useChars((s) => !!s.building[key]);
   const [set, setSet] = useState("apose");
   const [pane, setPane] = useState<Pane>("frames");
   const [placing, setPlacing] = useState(false);
   const [gen, setGen] = useState(false);
+  const [modify, setModify] = useState(false);
   const [zoom, setZoom] = useState<ZoomTarget | null>(null);
   const anims = listAnims(c.files);
   const animsKey = anims.join();
   useEffect(() => { if (set !== "apose" && !anims.includes(set)) setSet("apose"); }, [animsKey, set]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hasAny = MFU.angles.some((g) => hasPose(c, g)) || anims.length > 0;
   const busy = useChatBusy(root, c.slug);
   const ai = useChars((s) => s.ai);
   const fallback = useSettings((s) => s.engine);
@@ -309,15 +309,16 @@ function Detail({ root, c }: { root: string; c: Char2D }) {
             {(Object.keys(PANES) as Pane[]).map((p) => <button key={p} role="tab" aria-selected={pane === p} onClick={() => setPane(p)} className={cn("h-7 rounded-md px-2.5 text-[12px]", pane === p ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>{PANES[p]}</button>)}
           </div>
           <div className="flex-1" />
-          <button title="Montar todas las hojas (ángulos y animaciones)" onClick={() => void buildSheet(root, c.slug)} disabled={!hasAny || building} className={cn("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] hover:bg-surface-2 disabled:opacity-40", isStale(c) ? "text-accent" : "text-fg-2")}>{building ? <Loader2 size={13} className="animate-spin text-accent" /> : <Hammer size={13} />} <span className="hidden @min-[520px]:inline">Montar hoja</span></button>
-          <button onClick={() => void place()} disabled={!canPlace || placing} aria-label="Implementar" title="Copia las hojas a assets/sprites del juego" className="btn-primary flex h-7 items-center gap-1.5 rounded-md px-3 text-[12px] disabled:opacity-40">{placing ? <Loader2 size={13} className="animate-spin" /> : <Gamepad2 size={13} />} <span className="hidden @min-[400px]:inline">Implementar</span></button>
+          <button title={`Modificar ${set === "apose" ? "los ángulos" : `«${set}»`}: escribe el cambio y el agente lo aplica sobre lo actual`} onClick={() => setModify(true)} className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-fg-2 hover:bg-surface-2"><Pencil size={13} /> <span className="hidden @min-[520px]:inline">Modificar</span></button>
+          <button onClick={() => void place()} disabled={!canPlace || placing} aria-label="Implementar" title="Monta las hojas y copia el personaje, organizado, a assets/sprites del juego" className="btn-primary flex h-7 items-center gap-1.5 rounded-md px-3 text-[12px] disabled:opacity-40">{placing ? <Loader2 size={13} className="animate-spin" /> : <Gamepad2 size={13} />} <span className="hidden @min-[400px]:inline">Implementar</span></button>
         </div></div>
-        <AngleStrip root={root} c={c} onZoom={setZoom} />
+        <AngleStrip root={root} c={c} set={set} onZoom={setZoom} />
         <div className="relative min-h-0 flex-1">{pane === "sheet" ? <SheetView root={root} c={c} set={set} onZoom={setZoom} /> : pane === "play" ? <Player root={root} c={c} set={set} /> : <Frames root={root} c={c} set={set} busy={busy} onRegen={regen} onZoom={setZoom} />}</div>
         <AnimatePresence>{zoom && <Zoom target={zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
       </section>
       <Side root={root} c={c} />
       <AnimatePresence>{gen && <GenerateDialog root={root} slug={c.slug} onClose={() => { setGen(false); void loadChars(root); }} />}</AnimatePresence>
+      <AnimatePresence>{modify && <ModifyDialog root={root} slug={c.slug} set={set} onClose={() => { setModify(false); void loadChars(root); }} />}</AnimatePresence>
     </>
   );
 }

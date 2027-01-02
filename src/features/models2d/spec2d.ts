@@ -162,6 +162,12 @@ const refsNote = (slug: string, refs: readonly string[]) =>
 const paletteNote = (palette: readonly string[]) =>
   palette.length ? `PALETA EXACTA DEL PERSONAJE (muestreada del original). Usa EXCLUSIVAMENTE estos colores con sus mismos valores hex, sin cambiarlos, aclararlos, oscurecerlos ni re-iluminar: ${palette.join(", ")}. El resultado debe tener la MISMA paleta que el original.` : "";
 
+/** Clean-background rule: the #1 artifact is a faint haze/glow around the body. Forbid it hard. */
+const CLEAN = [
+  "FONDO Y BORDES (obligatorio): fondo 100% transparente y totalmente limpio. PROHIBIDO cualquier cosa alrededor del personaje: nada de neblina, bruma, niebla, humo, polvo, aura, resplandor/glow, halo, partículas, destellos, viñeta, degradado de fondo, luz de ambiente ni sombra proyectada al suelo. SOLO el personaje, recortado con bordes nítidos sobre transparencia total; el resto de la imagen debe ser píxeles 100% transparentes (alfa 0).",
+  "NO cambies ningún color ni tono: usa los hex EXACTOS del original, sin re-iluminar, sin tintes, sin variar saturación o brillo.",
+].join("\n");
+
 /** The one-image-then-slice instruction. ONE generation keeps the character consistent; the studio
  *  cuts it into the individual angles, so nothing drifts and the files land in the right place. */
 function stripInstr(slug: string, keepFront: boolean, fromPath: string, p: Pattern = MFU): string {
@@ -173,6 +179,8 @@ function stripInstr(slug: string, keepFront: boolean, fromPath: string, p: Patte
     : `\`lemon-image ${fromPath ? `--ref ${fromPath} ` : ""}--prompt "…" --size ${size} --out ${grid}\``;
   return [
     `CÓMO GENERAR (clave para que el personaje NO cambie entre vistas): NO generes una imagen por ángulo por separado — eso hace que el diseño derive y cambie. Genera UNA SOLA imagen con las ${angles.length} vistas del MISMO personaje en una rejilla de ${cols}×${rows} (orden por filas, de izquierda a derecha): ${angles.map((g) => `${g}°`).join(", ")}. Fondo transparente, todas a la misma altura y con los pies alineados; idéntico rostro, ropa, colores, proporciones y línea en todas.`,
+    fromPath ? `El diseño de referencia (\`${fromPath}\`) puede estar en CUALQUIER ángulo: MÍRALO e identifica a cuál de los ${angles.length} corresponde; dibuja esa vista igual al original y el resto girando alrededor. NO asumas que es el frontal.` : "",
+    `TAMAÑO Y PROPORCIONES IDÉNTICOS: el personaje debe ocupar la MISMA altura y escala en las ${angles.length} vistas${fromPath ? " y respecto al original" : ""} — mismas proporciones de cabeza, torso, extremidades; NO lo agrandes, encojas ni estilices entre vistas. El escorzo solo acorta la proyección, no cambia el tamaño real.`,
     `Comando: ${cmd}.`,
     `Luego recórtala en vistas individuales \`.webp\` con \`lemon-2d slice ${slug} --from ${grid} --cols ${cols} --rows ${rows}${keepFront ? " --keep-front" : ""}\` (el recorte escribe los \`.webp\`; borra \`grid.png\` al terminar). MÍRALAS: si alguna no es claramente el MISMO personaje con el mismo estilo, vuelve a generar la rejilla (no la aceptes). Al final monta las hojas con \`lemon-2d sheet ${slug}\`.`,
   ].join("\n");
@@ -186,6 +194,7 @@ export function createPrompt(slug: string, name: string, description: string, re
     patternBrief(p),
     preserve ? STRICT : "",
     paletteNote(palette),
+    CLEAN,
     refsNote(slug, refs),
     stripInstr(slug, false, "", p),
     QUALITY,
@@ -204,6 +213,7 @@ export function modifyPrompt(slug: string, name: string, from: Pick<Source2D, "p
     description.trim() ? `Cambios pedidos (solo estos, nada más): ${description.trim()}` : "No cambies el diseño; solo complétalo en todos los ángulos.",
     preserve ? STRICT : "",
     paletteNote(palette),
+    CLEAN,
     patternBrief(p),
     refsNote(slug, refs),
     stripInstr(slug, keepFront, keepFront ? `${posesDir(slug)}/${poseFile(0)}` : from.path, p),
@@ -237,23 +247,59 @@ export function batchPrompt(slug: string, name: string, o: Plan): string {
   return parts.join("\n\n──────────\n\n");
 }
 
+/** Modify ONE set (the turnaround or a specific animation) using its current frames as the base. */
+export function modifySetPrompt(slug: string, name: string, set: string, description: string, palette: readonly string[] = []): string {
+  const isAnim = set !== "apose";
+  const where = isAnim ? animDir(slug, set) : posesDir(slug);
+  return [
+    `MODIFICA ${isAnim ? `la animación «${set}»` : "el turnaround (9 ángulos)"} del personaje «${name}».`,
+    `Parte de lo que YA existe en \`${where}/\` como base y referencia: míralo y consérvalo, salvo lo que se pida cambiar. Mantén identidad, estilo, proporciones, TAMAÑO y paleta EXACTOS.`,
+    `CAMBIO PEDIDO (aplica SOLO esto, nada más): ${description.trim() || "mejóralo manteniendo todo lo demás."}`,
+    paletteNote(palette),
+    CLEAN,
+    isAnim ? [ANATOMY, MOVEMENT, ATTACK_RE.test(set) ? ATTACK_MOTION : "", LOOP_RE.test(set) ? LOOP : ""].filter(Boolean).join("\n\n") : "",
+    isAnim
+      ? `Regenera los fotogramas como antes (tiras de 8, pasando como \`--ref\` los fotogramas actuales y el personaje) y recórtalos con \`lemon-2d slice ${slug} --anim ${set} --from ${animDir(slug, set)}/strip-k.png --cols 8 --start <k·8>\`. Al terminar: \`lemon-2d sheet ${slug}\`.`
+      : `Regenera la rejilla 3×3 (pasando como \`--ref\` las vistas actuales) y recórtala con \`lemon-2d slice ${slug} --from ${charDir(slug)}/grid.png --cols 3 --rows 3\`. Al terminar: \`lemon-2d sheet ${slug}\`.`,
+    QUALITY,
+  ].filter(Boolean).join("\n\n");
+}
+
 /** Ask the chat to redraw the angles that came out off-model or missing. */
 export function fixPrompt(slug: string, missing: readonly number[]): string {
   return `Del personaje \`${slug}\` faltan o están fuera de modelo estos ángulos: ${missing.map((g) => `${g}°`).join(", ")}. Vuelve a generarlos iguales al resto (misma identidad y paleta) y vuelve a montar la hoja con \`lemon-2d sheet ${slug}\`.`;
 }
 
 /** First message to create (or extend) an animation of a character: run, attack, … */
-/** Animation-quality guidance: make the motion read as alive and natural, part by part. */
-const MOVEMENT = [
-  "MOVIMIENTO (obligatorio, que se sienta vivo, realista y con peso):",
-  "- Anima TODO el cuerpo de forma coherente, no solo una parte: cabeza, orejas/cuernos/cresta, cuello, torso, hombros, brazos, codos, manos/garras, caderas, piernas, rodillas, pies, y los detalles (cola, melena, tela) según la acción.",
-  "- Aplica los principios de animación: anticipación, peso, arcos de movimiento, timing con aceleración y desaceleración (ease in/out), solapamiento y recuperación (follow-through). Nada rígido ni teletransportado entre fotogramas.",
-  "- El cambio entre fotogramas consecutivos debe ser PEQUEÑO y continuo (por eso tantos fotogramas), y el bucle debe cerrar sin corte (el último encaja con el primero).",
+/** Animation-quality guidance: hyper-real, physics-driven, every part alive. */
+const ANATOMY = [
+  "ESTUDIA EL PERSONAJE ANTES DE ANIMAR: mira sus vistas e identifica CADA parte real de ESTE enemigo — cabeza, mandíbula/hocico, ojos, orejas/cuernos/cresta/espinas, cuello, hombros, brazos, codos, muñecas, manos/garras y cada dedo, pecho, torso, caderas, muslos, rodillas, pies/zarpas, y los extras propios (alas, cola, melena, tela, cadenas, púas). La animación debe mover TODAS esas partes con su propia inercia y desfase. NADA estático: si algo no es el foco de la acción, igualmente respira, oscila o reacciona (cola que contrapesa, orejas que vibran, pecho que sube y baja, dedos que se tensan).",
 ].join("\n");
 
-const ATTACK_MOTION = "ATAQUE IMPULSADO (obligatorio): el golpe debe tener fuerza real y verse impulsado — 1) carga/anticipación (el cuerpo se echa atrás, acumula tensión, flexiona rodillas/codos), 2) golpe explosivo hacia delante llevando el peso con cadera y hombro, brazo/arma extendiéndose con arco, 3) fotograma de IMPACTO más intenso (con estela/deformación de velocidad si procede), 4) recuperación hasta la pose base. Que se note la potencia y el peso.";
+const MOVEMENT = [
+  "MOVIMIENTO HIPERREALISTA (obligatorio, con física de verdad y peso real):",
+  "- Cadena cinemática desde el SUELO: las piernas empujan → la cadera rota → el torso → los hombros → brazos → codos → muñecas → manos. El movimiento nace de la pelvis y las piezas lejanas van RETRASADAS (overlapping/drag), no todas a la vez.",
+  "- Física: gravedad, inercia, transferencia y cambio de peso entre pies, contacto con el suelo creíble (sin deslizar), arcos amplios (nada de trayectorias rectas), y conservación del momento.",
+  "- Principios: anticipación (carga) → acción → recuperación; ease in/out (aceleración y frenado), squash & stretch sutil, follow-through y solapamiento. Las piezas blandas (pecho, melena, cola, tela) arrancan y frenan con retraso y rebote amortiguado.",
+  "- Reparte los fotogramas por DINÁMICA, no uniforme: más dibujos donde el movimiento es lento o cambia de dirección, muy pocos en los golpes/impactos rápidos (snap), para que se sienta la velocidad. Entre fotogramas consecutivos, cambios pequeños y continuos; el ciclo cierra sin corte.",
+  "- PROHIBIDO lo estático o rígido: nada de mover el dibujo entero como un bloque, ni partes congeladas, ni poses que se teletransportan.",
+].join("\n");
 
-const ATTACK_RE = /atac|ataque|golpe|combo|especial|cargar|lanz|hechizo|disparo|corte|embest/;
+const ATTACK_MOTION = [
+  "ATAQUE HIPERREALISTA (obligatorio — con impulso y física reales; un golpe plano desde el centro sin carga está PROHIBIDO por irreal):",
+  "1) CARGA/ANTICIPACIÓN: el cuerpo se COILA en dirección CONTRARIA al golpe acumulando torsión — el brazo atacante se echa atrás/arriba, el hombro rota hacia atrás, el codo se flexiona, la garra se arma; el peso baja a las piernas (rodillas flexionadas), cadera y torso rotan cargando tensión. Cola/alas/otra mano contrapesan.",
+  "2) GOLPE (látigo de la cadena cinética): la fuerza SALE DEL SUELO → piernas empujan → cadera rota → torso → hombro → codo → muñeca → garra, EN ESE ORDEN (nunca desde el centro del cuerpo). El brazo se EXTIENDE describiendo un arco amplio y potente; el cuerpo se desplaza e inclina siguiendo el golpe; el peso se transfiere al pie adelantado.",
+  "3) IMPACTO: 1-2 fotogramas de contacto con máxima extensión y tensión, cuerpo en su punto más adelantado, ligera deformación/estela de velocidad (smear).",
+  "4) FOLLOW-THROUGH: el brazo/garra NO frena en seco — sigue su arco por inercia MÁS ALLÁ del objetivo y el torso sigue rotando.",
+  "5) RECUPERACIÓN: el cuerpo vuelve a la guardia amortiguando y reasentando el peso.",
+  "Timing: muchos fotogramas lentos en la carga y la recuperación, poquísimos y muy rápidos en el golpe. Que se SIENTA la potencia, el peso y la velocidad.",
+].join("\n");
+
+const ATTACK_RE = /atac|ataque|golpe|combo|especial|cargar|lanz|hechizo|disparo|corte|embest|garra|zarpa|mordis|pisot|barrid|estocad|puñet|punet|patad|latig|placaj|tajo|swing|punch|kick|slash|claw/;
+
+/** Cyclic animations that must loop seamlessly (vs one-shots like attack/die/jump). */
+const LOOP_RE = /idle|camin|corr|trot|sprint|flot|nad|vuel|respir|espera|quiet|run|walk|fly|swim|hover/;
+const LOOP = "BUCLE PERFECTO (esta animación se REPITE): el salto del ÚLTIMO fotograma al PRIMERO debe ser EXACTAMENTE igual de pequeño que entre cualquier par de fotogramas consecutivos — sin tirón. NO termines en una pose de reposo ni repitas el primer fotograma al final; el último fotograma deja el cuerpo justo ANTES de la pose inicial, de forma que al volver al fotograma 1 el movimiento CONTINÚE. Revisa: último → primero debe ser solo un paso más del ciclo.";
 
 export function animPrompt(slug: string, name: string, anim: string, description: string, refs: readonly string[], exists: boolean, preserve = true, palette: readonly string[] = []): string {
   const dir = animDir(slug, anim);
@@ -266,8 +312,11 @@ export function animPrompt(slug: string, name: string, anim: string, description
     `Es EXACTAMENTE el mismo personaje del turnaround (\`individuales/\`): idéntico diseño, proporciones, paleta y línea. Úsalo como \`--ref\` en cada tira.`,
     preserve ? STRICT : "",
     paletteNote(palette),
+    CLEAN,
+    ANATOMY,
     MOVEMENT,
     ATTACK_RE.test(anim) ? ATTACK_MOTION : "",
+    LOOP_RE.test(anim) ? LOOP : "",
     `FOTOGRAMAS: por defecto 32 (muy fluido), salvo que se pida otro número — en ese caso respétalo. Como no caben tantos en una imagen, genera la animación en 4 TIRAS de 8 fotogramas (1×8) EN ORDEN; cada tira CONTINÚA el movimiento de la anterior. Pasa SIEMPRE como \`--ref\` el personaje (\`${front}\`) y, en las tiras 2–4, también el último fotograma de la tira anterior, para que el movimiento sea continuo y no cambie el diseño.`,
     `Por cada tira k = 0,1,2,3: \`lemon-image --ref ${front} --prompt "tira k: fotogramas (k·8)…(k·8+7) de «${anim}», movimiento continuo…" --size 1536x1024 --out ${dir}/strip-k.png\` y recórtala con \`lemon-2d slice ${slug} --anim ${anim} --from ${dir}/strip-k.png --cols 8 --start <k·8>\` (start 0, 8, 16, 24). Borra las \`strip-k.png\` al terminar; los fotogramas finales son \`.webp\` (los escribe el recorte).`,
     `MÍRALAS en orden; si el movimiento salta o el personaje cambia, repite esa tira. Al final monta las hojas con \`lemon-2d sheet ${slug}\` (crea \`laminas/${anim}.webp\`).`,
