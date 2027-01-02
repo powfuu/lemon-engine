@@ -8,6 +8,7 @@ import { fs } from "../../services/workspace";
 import { isTauri, isWindows } from "../../lib/platform";
 import { toast } from "../../stores/toastStore";
 import { IconButton } from "../ui/IconButton";
+import { Select } from "../ui/Select";
 import { Empty } from "./GodotPanel";
 
 export function WebPanel({ root }: { root: string | null }) {
@@ -43,16 +44,8 @@ export function WebPanel({ root }: { root: string | null }) {
   return (
     <div data-resize-hold className="absolute inset-0 flex flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-2">
-        <select
-          value={file ?? ""}
-          onChange={(e) => setWebFile(root, e.target.value)}
-          className="min-w-0 flex-1 rounded-md bg-surface/60 px-2 py-1 text-[11.5px] text-fg-2 outline-none"
-          aria-label="Archivo HTML"
-        >
-          <option value="" disabled>Elige un HTML…</option>
-          {file && !files.includes(file) && <option value={file}>{file}</option>}
-          {files.map((f) => <option key={f} value={f}>{f}</option>)}
-        </select>
+        <Select ariaLabel="Archivo HTML" className="min-w-0 flex-1" value={file ?? ""} onChange={(v) => setWebFile(root, v)}
+          options={[{ value: "", label: "Elige un HTML…" }, ...(file && !files.includes(file) ? [{ value: file, label: file }] : []), ...files.map((f) => ({ value: f, label: f }))]} />
         <IconButton icon={FolderOpen} label="Abrir HTML…" size="sm" onClick={() => void pick()} />
       </div>
       <div className="relative min-h-0 flex-1 bg-white">

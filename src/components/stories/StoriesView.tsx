@@ -10,6 +10,7 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { promptDialog } from "../ui/PromptDialog";
 import { useSplit } from "../../hooks/useResize";
 import { ChatView, RichText } from "../chat/ChatView";
+import { Select } from "../ui/Select";
 
 const oops = (title: string) => (e: unknown) => toast({ kind: "error", title, detail: e instanceof Error ? e.message : String(e) });
 
@@ -122,13 +123,8 @@ function NoteEditor({ root, note }: { root: string; note: Note }) {
           <input type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
         </label>
         {mode !== "edit" && locale && (
-          <label className="flex items-center gap-1.5 text-[11.5px] text-muted" title="Idioma del visor · traduce los {CLAVE}">
-            <Languages size={13} className="text-accent" />
-            <select value={locale} onChange={(e) => useStories.setState({ viewLocale: e.target.value })}
-              className="h-7 rounded-md bg-surface px-2 text-[12px] text-fg outline-none hover:bg-surface-2">
-              {dlg.locales.map((l) => <option key={l} value={l}>{localeName(l)}</option>)}
-            </select>
-          </label>
+          <Select ariaLabel="Idioma del visor" value={locale} onChange={(v) => useStories.setState({ viewLocale: v })}
+            options={dlg.locales.map((l) => ({ value: l, label: localeName(l), icon: <Languages size={13} className="text-accent" />, hint: l }))} />
         )}
         <div className="flex gap-0.5 rounded-lg bg-surface p-0.5" role="tablist">
           {MODES.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={mode === id} title={label} onClick={() => useStories.setState({ mode: id })} className={cn("grid h-6 w-7 place-items-center rounded-md", mode === id ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}><Icon size={13} /></button>)}

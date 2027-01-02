@@ -8,8 +8,9 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 test("viewport toolbar: modes, resolution, scale, pause/step/screenshot, fullscreen", () => {
   const s = read("../components/right/GodotPanel.tsx");
   const toolbar = read("../components/editor/EditorView.tsx");
-  assert.match(toolbar, /label="Web".*?g.setMode\("web"\).*?label="Nativo".*?g.setMode\("native"\)/s);
-  assert.doesNotMatch(toolbar, /!isWindows && <>.*?label="Nativo"/s);
+  // The Web/Native run toggle was removed: the game is always native (web stays behind the scenes).
+  assert.doesNotMatch(toolbar, /g\.setMode\("web"\)/);
+  assert.doesNotMatch(toolbar, /g\.setMode\("native"\)/);
   const bounds = s.slice(s.indexOf('invoke("godot_set_bounds"'), s.indexOf("const unsub = useUi.subscribe"));
   assert.match(bounds, /if \(isWindows\) return;\s*current\.stop\(\);/, "Windows keeps the native game running while waiting for its window");
   assert.doesNotMatch(bounds, /current\.setMode\("web"\)/);

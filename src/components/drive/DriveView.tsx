@@ -8,6 +8,7 @@ import { ChatView, RichText } from "../chat/ChatView";
 import { uid } from "../../lib/id";
 import { cn } from "../../lib/cn";
 import { confirmDialog } from "../ui/ConfirmDialog";
+import { Select } from "../ui/Select";
 
 const input = "w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12.5px] text-fg outline-none placeholder:text-faint focus:border-accent/60";
 const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted";
@@ -258,9 +259,8 @@ function WaveForm({ w, onDone }: { w: Wave; onDone: () => void }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={label}>Tiempo de trabajo</label>
-            <select value={d.budget} onChange={(e) => set({ budget: Number(e.target.value) })} className={input}>
-              {BUDGETS.map((b) => <option key={b.minutes} value={b.minutes}>{b.label}</option>)}
-            </select>
+            <Select ariaLabel="Tiempo de trabajo" value={String(d.budget)} onChange={(v) => set({ budget: Number(v) })} className="w-full"
+              options={BUDGETS.map((b) => ({ value: String(b.minutes), label: b.label }))} />
             <p className="mt-1 text-[11px] text-faint">Si acaba el plan antes, sigue con revisiones y ciclos de mejora hasta agotar el tiempo. El equipo no se suspende mientras trabaja.</p>
           </div>
           <div>

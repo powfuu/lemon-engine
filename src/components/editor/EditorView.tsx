@@ -14,7 +14,7 @@ import { SoundPlayerBar } from "../sound/SoundPlayerBar";
 import { StoriesView } from "../stories/StoriesView";
 import { DriveView } from "../drive/DriveView";
 import { KnowledgeView } from "../knowledge/KnowledgeView";
-import { Images, BookOpen, BookText, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Monitor, Play, Settings, Smartphone, Square, Terminal, X, Maximize2 } from "lucide-react";
+import { Images, BookOpen, BookText, ChevronDown, ChevronRight, ChevronUp, File, Folder, Gamepad2, GitBranch, Globe, Hash, Play, Settings, Smartphone, Square, Terminal, X, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLibrary, projectName } from "../../features/library/libraryStore";
 import { gameBounds, useGodot } from "../../features/godot/godotStore";
@@ -100,9 +100,6 @@ function Toolbar({ path }: { path: string }) {
       <div className="flex items-center gap-1 rounded-xl bg-bg-2/80 p-1 backdrop-blur">
         <ToolButton icon={<Play size={14} fill="currentColor" />} label="Jugar" tone="play" active={playing} onClick={() => void g.reload()} disabled={g.status === "exporting"} />
         <ToolButton icon={<Square size={12} fill="currentColor" />} tone="stop" label="Detener" onClick={g.stop} disabled={g.status === "idle"} />
-        <div className="mx-0.5 h-4 w-px bg-line" />
-        <ToolButton icon={<Globe size={13} />} label="Web" active={g.mode === "web"} onClick={() => g.setMode("web")} />
-        <ToolButton icon={<Monitor size={13} />} label="Nativo" active={g.mode !== "web"} disabled={!isTauri} onClick={() => g.setMode("native")} />
       </div>
       <div className="flex-1" />
 

@@ -109,6 +109,8 @@ export async function importDropped(root: string, entries: FileSystemEntry[] | F
   return { dest, names: [...renamed.values()], count: files.length - skipped.length, skipped };
 }
 
+const PAGE = 60; // render the grid in chunks so thousands of assets never mount at once (that lagged)
+
 /** Filter, search and thumbnail size outlive the tab: leaving Assets and coming back keeps them. */
 const useAssetView = create<{ kind: AssetKind | "all"; q: string; size: number }>()(() => ({ kind: "all", q: "", size: 112 }));
 const setKind = (kind: AssetKind | "all") => useAssetView.setState({ kind });
@@ -162,6 +164,20 @@ export function AssetBrowser({ root }: { root: string }) {
 
   const counts = useMemo(() => items.reduce<Record<string, number>>((m, a) => ({ ...m, [a.kind]: (m[a.kind] ?? 0) + 1 }), {}), [items]);
   const list = useMemo(() => items.filter((a) => (kind === "all" || a.kind === kind) && a.path.toLowerCase().includes(q.toLowerCase())), [items, kind, q]);
+
+  // Incremental rendering: show a first page, then load more as the bottom sentinel scrolls into view.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => { setShown(PAGE); if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [kind, q, root]);
+  const visible = useMemo(() => list.slice(0, shown), [list, shown]);
+  useEffect(() => {
+    const rootEl = scrollRef.current, el = sentinelRef.current;
+    if (!rootEl || !el) return;
+    const io = new IntersectionObserver((es) => { if (es[0]?.isIntersecting) setShown((s) => s + PAGE); }, { root: rootEl, rootMargin: "500px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [list.length, shown]);
 
   const newAnimation = async (from: Asset) => {
     const base = from.path.replace(/\.[^.]+$/, "");
@@ -235,9 +251,9 @@ export function AssetBrowser({ root }: { root: string }) {
           <input type="range" min={72} max={220} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Tamaño de miniaturas" className="w-28 accent-[var(--color-accent)]" />
           <button onClick={() => void load(root)} title="Volver a escanear" className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"><RefreshCw size={13} className={loading ? "animate-spin" : undefined} /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-3">
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
-            {list.map((a) => (
+            {visible.map((a) => (
               <FileActions key={a.path} root={root} path={a.path} references={a.usedBy} actions={actions(a)}>
               <button
                 {...drag(a)} onClick={() => setSel(a)}
@@ -254,6 +270,7 @@ export function AssetBrowser({ root }: { root: string }) {
               </FileActions>
             ))}
           </div>
+          {shown < list.length && <div ref={sentinelRef} className="flex items-center justify-center py-6 text-[11.5px] text-faint"><RefreshCw size={13} className="mr-1.5 animate-spin" />Cargando más… ({visible.length}/{list.length})</div>}
           {!list.length && !loading && <div className="flex flex-col items-center gap-2 py-16 text-center text-[12.5px] text-faint"><FolderInput size={22} />No hay assets en esta categoría.<span className="text-muted">Arrastra aquí carpetas o archivos desde el Finder para añadirlos.</span></div>}
         </div>
       </div>
